@@ -13,6 +13,9 @@
         <testsuite name="Site">
             <directory>tests/Site</directory>
         </testsuite>
+        <testsuite name="Folio">
+            <directory>tests/Folio</directory>
+        </testsuite>
         <testsuite name="Api">
             <directory>tests/Api</directory>
         </testsuite>

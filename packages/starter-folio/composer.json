@@ -19,6 +19,7 @@
         "preflow/form": "^0.94",
         "preflow/folio": "^0.94",
         "preflow/blocks": "^0.94",
+        "preflow/block-library": "^0.94",
         "preflow/publishing": "^0.94",
         "preflow/media": "^0.94",
         "preflow/rbac": "^0.94",

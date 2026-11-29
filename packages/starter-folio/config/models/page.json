@@ -39,7 +39,17 @@
                 "hero",
                 "text",
                 "latest_jobs",
-                "latest_news"
+                "latest_news",
+                "image",
+                "gallery",
+                "quote",
+                "call_to_action",
+                "cards",
+                "video",
+                "table",
+                "faq",
+                "columns",
+                "divider"
             ]
         }
     }

@@ -27,8 +27,12 @@ trait StarterApp
      */
     private const array NOT_COPIED = ['vendor', 'storage', 'tests', '.env', '.git'];
 
-    /** Left out of an API-only copy (the README says to delete the same three paths). */
-    private const array SITE_PATHS = ['app/Components', 'app/pages', 'app/Controllers/Site'];
+    /**
+     * Left out of an API-only copy (the README says to delete the same paths). config/blocks.php
+     * switches on the block library, whose hero and text the site's own replace: without those,
+     * the seeded home page would be checked against the library's hero.
+     */
+    private const array SITE_PATHS = ['app/Components', 'app/pages', 'app/Controllers/Site', 'config/blocks.php'];
 
     private string $starterRoot = '';
 
