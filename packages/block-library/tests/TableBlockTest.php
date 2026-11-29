@@ -86,4 +86,14 @@ final class TableBlockTest extends BlockLibraryAppTestCase
         $this->assertSame(2, substr_count($html, '<figure class="pf-table">'));
         $this->assertSame(1, substr_count($html, 'The table block (preflow/block-library)'));
     }
+
+    public function test_a_caption_of_invisible_spaces_shows_no_figcaption(): void
+    {
+        $page = [['_uid' => 't1', '_block' => 'table', 'table' => ['head' => null, 'rows' => [['a']]], 'caption' => "\u{00A0}\u{FEFF}"]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringContainsString('<figure class="pf-table"><div class="pf-table__scroll">', $html);
+        $this->assertStringNotContainsString('<figcaption', $html, 'no-break and zero-width spaces are blank too');
+    }
 }

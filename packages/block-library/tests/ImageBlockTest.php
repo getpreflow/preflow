@@ -76,4 +76,15 @@ final class ImageBlockTest extends BlockLibraryAppTestCase
         $this->assertMatchesRegularExpression('#<div id="Image-[0-9a-f]+-i4">\s*</div>#', $html);
         $this->assertSame(1, substr_count($html, 'The image block (preflow/block-library)'), 'the CSS once for five images');
     }
+
+    public function test_a_caption_of_invisible_spaces_shows_no_figcaption(): void
+    {
+        $id = $this->image('door', ['en' => 'A red door']);
+        $page = [['_uid' => 'i1', '_block' => 'image', 'image' => $id, 'caption' => " \u{00A0}\u{200B} "]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringContainsString('<figure class="pf-image pf-image--content">', $html);
+        $this->assertStringNotContainsString('<figcaption', $html, 'no-break and zero-width spaces are blank too');
+    }
 }

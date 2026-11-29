@@ -28,7 +28,7 @@ use Preflow\Validation\ValidatorFactory;
  * values, in the default language: each field's "validate" ("required" included), a select's
  * options (SelectRules, "options_from" reading the same block), the field type's checks
  * (FieldKinds::rules(): since 0.94 a nested blocks field's "min" and "max", Rules\BlockCount, keyed
- * "<field>.<uid>.<child>") and the rules an adapter adds (extraRules()). A field its show_when hides
+ * "<field>.<uid>.<child>") and the rules an adapter or package adds (extraRules(), BlockRuleSources). A field its show_when hides
  * is not checked, nor is a field of the record its show_when hides or that the caller gives no
  * rules ([]: Folio's read-only fields). Lists nest to any depth; a block no class declares (any
  * more) is skipped.
@@ -41,6 +41,10 @@ use Preflow\Validation\ValidatorFactory;
  * fields are not checked. In an area (a page's, an areas field's) that does not take the block at
  * all ("allowed" leaves it out, or "except" names it) the area's own check refuses it
  * (validation.layout.area_block, AreaContents), so it is not refused a second time here.
+ * Since 0.96 a nested-only block already stored is kept: given the stored value, a block whose
+ * [_uid, _block] pair the stored value holds in the same list (the same field or area, under the
+ * same parent blocks) is not refused, as AreaContents keeps a stored block; one added, or moved
+ * into another list, is.
  *
  * Error keys: "<field>.<uid>.<leaf>", nested "<field>.<uid>.<child>.<cuid>.<leaf>", page areas
  * "_areas.<area>.<uid>.<leaf>", an areas field "<field>.areas.<area>.<uid>.<leaf>".
@@ -65,6 +69,8 @@ final class BlockValueChecks
         private readonly ?AreaLayoutSets $sets = null,
         /** @var (\Closure(string): string)|null a block's label as a refusal names it (since 0.95: translated); null: the label as declared */
         private readonly ?\Closure $blockLabels = null,
+        /** The packages' rule sources (0.96), asked on every check: a source added later (in a provider's boot()) applies too. */
+        private readonly ?BlockRuleSources $sources = null,
     ) {}
 
     /**
@@ -83,18 +89,23 @@ final class BlockValueChecks
      *
      * @param array<string, mixed>       $values the record's values
      * @param array<string, list<mixed>> $given  the rules the caller gave per field ([] for a field: not checked)
+     * @param array<string, mixed>|(\Closure(): ?array<string, mixed>)|null $stored the stored record's values (since 0.96):
+     *        the nested-only blocks they hold in a list are kept there; null: every one is new. A closure
+     *        giving them is called once at most, and only when a nested-only block would be refused
+     *        (so a write that refuses none reads no stored record).
      * @return array<string, list<string>>
      */
-    public function errors(TypeDefinition $def, array $values, array $given = []): array
+    public function errors(TypeDefinition $def, array $values, array $given = [], array|\Closure|null $stored = null): array
     {
         $errors = [];
+        $kept = $this->keptOnce(fn (): array => ($storedValues = $stored instanceof \Closure ? $stored() : $stored) === null ? [] : $this->keptIn($this->listsOf($def, $storedValues)));
         $hidden = array_flip(FieldVisibility::hiddenFieldsOf($def, $values));
         foreach ($def->fields as $name => $field) {
             if (isset($hidden[$name]) || ($given[$name] ?? null) === []) {
                 continue;
             }
             foreach (BlockLists::of($field, $values[$name] ?? null, $this->sets) as $path => $list) {
-                $errors += $this->listErrors($list, $def->locales, $name . '.' . ($path === '' ? '' : $path . '.'), ...$this->offeredIn($field, $values[$name] ?? null, $path));
+                $errors += $this->listErrors($list, $def->locales, $name . '.' . ($path === '' ? '' : $path . '.'), $kept, ...$this->offeredIn($field, $values[$name] ?? null, $path));
             }
         }
 
@@ -103,7 +114,7 @@ final class BlockValueChecks
             $resolved = $this->layouts->resolveValues($def, $values);
             foreach ($resolved?->placement->placed() ?? [] as $area => $list) {
                 $definition = $resolved->layout?->areas[$area] ?? null;
-                $errors += $this->listErrors($list, $def->locales, PageLayouts::AREAS . '.' . $area . '.', $definition->allowed ?? [], $definition);
+                $errors += $this->listErrors($list, $def->locales, PageLayouts::AREAS . '.' . $area . '.', $kept, $definition->allowed ?? [], $definition);
             }
         }
 
@@ -116,11 +127,89 @@ final class BlockValueChecks
      * @param list<array<string, mixed>> $list
      * @param list<string>|null $offered the keys the list's field or area lists in "allowed" (since 0.95): a
      *                                   nested-only block it does not list is refused; null: not checked
+     * @param array<mixed>|null $stored the stored value of the same list (since 0.96): the nested-only blocks it
+     *                                  holds are kept, in their lists; null: every one is new
      * @return array<string, list<string>>
      */
-    public function blocks(array $list, Locales $locales, string $prefix = '', ?array $offered = null): array
+    public function blocks(array $list, Locales $locales, string $prefix = '', ?array $offered = null, ?array $stored = null): array
     {
-        return $this->listErrors($list, $locales, $prefix, $offered, null);
+        $kept = $this->keptOnce(fn (): array => $stored === null ? [] : $this->keptIn([rtrim($prefix, '.') => $stored]));
+
+        return $this->listErrors($list, $locales, $prefix, $kept, $offered, null);
+    }
+
+    /**
+     * $kept, called once at most: on first use, its result kept for the walk.
+     *
+     * @param \Closure(): array<string, list<array{string, string}>> $kept
+     * @return \Closure(): array<string, list<array{string, string}>>
+     */
+    private function keptOnce(\Closure $kept): \Closure
+    {
+        $pairs = null;
+
+        return static function () use (&$pairs, $kept): array {
+            return $pairs ??= $kept();
+        };
+    }
+
+    /**
+     * The block lists of a record's values, keyed by their error prefix without its last dot:
+     * "<field>", "<field>.areas.<area>", "_areas.<area>" (the areas its layout shows).
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, array<mixed>>
+     */
+    private function listsOf(TypeDefinition $def, array $values): array
+    {
+        $lists = [];
+        foreach ($def->fields as $name => $field) {
+            foreach (BlockLists::of($field, $values[$name] ?? null, $this->sets) as $path => $list) {
+                $lists[$name . ($path === '' ? '' : '.' . $path)] = $list;
+            }
+        }
+        if ($this->layouts?->forType($def->key) !== null) {
+            foreach ($this->layouts->resolveValues($def, $values)?->placement->placed() ?? [] as $area => $list) {
+                $lists[PageLayouts::AREAS . '.' . $area] = $list;
+            }
+        }
+
+        return $lists;
+    }
+
+    /**
+     * The [_uid, _block] pairs of the blocks in $lists, at any depth, keyed by the error prefix of
+     * the list that holds them ("<field>.", "<field>.<uid>.<child>."): a block is kept only in the
+     * list it is stored in, wherever that list's parents moved to.
+     *
+     * @param array<string, array<mixed>> $lists keyed by their prefix without its last dot
+     * @return array<string, list<array{string, string}>>
+     */
+    private function keptIn(array $lists): array
+    {
+        $kept = [];
+        $errorPathOf = []; // a block's walk path ("sections.0") => its error path ("sections.<uid>")
+        BlockWalk::each($this->blocks, $lists, static function (array $block, ?BlockDefinition $definition, string $at) use (&$kept, &$errorPathOf): void {
+            $dot = strrpos($at, '.');
+            $list = $dot === false ? '' : substr($at, 0, $dot);
+            $index = $dot === false ? $at : substr($at, $dot + 1);
+            // The list's error path: its parent block's, with the rest of the list's walk path.
+            $listPath = $list;
+            for ($parent = $list; ($cut = strrpos($parent, '.')) !== false;) {
+                $parent = substr($parent, 0, $cut);
+                if (isset($errorPathOf[$parent])) {
+                    $listPath = $errorPathOf[$parent] . substr($list, strlen($parent));
+                    break;
+                }
+            }
+            $errorPathOf[$at] = ($listPath === '' ? '' : $listPath . '.') . BlockLists::uidOf($block, (int) $index);
+            $uid = $block['_uid'] ?? null;
+            if (is_string($uid) && $uid !== '' && is_string($block['_block'] ?? null)) {
+                $kept[$listPath === '' ? '' : $listPath . '.'][] = [$uid, $block['_block']];
+            }
+        }, '', $this->sets);
+
+        return $kept;
     }
 
     /**
@@ -128,10 +217,11 @@ final class BlockValueChecks
      * does not take is left to the area's check (AreaContents), which refuses it already.
      *
      * @param list<array<string, mixed>> $list
+     * @param \Closure(): array<string, list<array{string, string}>> $kept the stored [_uid, _block] pairs per list prefix (keptIn()), asked only for a block it would refuse
      * @param list<string>|null $offered
      * @return array<string, list<string>>
      */
-    private function listErrors(array $list, Locales $locales, string $prefix, ?array $offered, ?AreaDefinition $area): array
+    private function listErrors(array $list, Locales $locales, string $prefix, \Closure $kept, ?array $offered, ?AreaDefinition $area): array
     {
         $errors = [];
         foreach (array_values(array_filter($list, 'is_array')) as $index => $block) {
@@ -140,7 +230,9 @@ final class BlockValueChecks
                 continue;
             }
             $uid = BlockLists::uidOf($block, $index);
-            if ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true) && ($area === null || $area->accepts($definition->key))) {
+            // A nested-only block the list does not offer, unless the stored value holds it there.
+            if ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true) && ($area === null || $area->accepts($definition->key))
+                && !(is_string($block['_uid'] ?? null) && in_array([$block['_uid'], $definition->key], $kept()[$prefix] ?? [], true))) {
                 $key = $prefix . $uid . '._block';
                 $errors += $this->validators->make([$key => [new MessageRule(new Message('validation.blocks.nested_only', ['block' => $this->blockLabels !== null ? ($this->blockLabels)($definition->label) : $definition->label]))]], [])->validate()->errors();
                 continue;
@@ -156,7 +248,7 @@ final class BlockValueChecks
                     $data[$name] = $block[$name] ?? null;
                     if (!isset($hidden[$name])) {
                         foreach ($nested as $path => $children) {
-                            $errors += $this->listErrors($children, $locales, $prefix . $uid . '.' . $name . '.' . ($path === '' ? '' : $path . '.'), ...$this->offeredIn($field, $block[$name] ?? null, $path));
+                            $errors += $this->listErrors($children, $locales, $prefix . $uid . '.' . $name . '.' . ($path === '' ? '' : $path . '.'), $kept, ...$this->offeredIn($field, $block[$name] ?? null, $path));
                         }
                     }
                 } else {
@@ -167,7 +259,7 @@ final class BlockValueChecks
                 if (isset($hidden[$name])) {
                     continue;
                 }
-                $fieldRules = $this->rulesOf($field, $definition);
+                $fieldRules = $this->rulesOf($field, $definition, $locales);
                 if ($fieldRules !== []) {
                     $rules[$name] = $fieldRules;
                 }
@@ -207,15 +299,19 @@ final class BlockValueChecks
 
     /**
      * A block field's rules: its "validate", a select's options, its type's checks, the adapters'
-     * rules; a rule name once, a rule object once.
+     * rules, the packages' rule sources (given the locales the block values are checked in); a rule
+     * name once, a rule object once.
      *
      * @return list<string|ValidationRule>
      */
-    private function rulesOf(TypeFieldDefinition $field, BlockDefinition $block): array
+    private function rulesOf(TypeFieldDefinition $field, BlockDefinition $block, Locales $locales): array
     {
         $lists = [$field->validate, SelectRules::of($field, $block->fields, $this->kinds, $this->labels !== null ? ($this->labels)() : null), $this->kinds->rulesOf($field)];
         foreach ($this->extraRules as $extra) {
             $lists[] = $extra($field, $block);
+        }
+        foreach ($this->sources?->all() ?? [] as $source) {
+            $lists[] = $source($field, $block, $locales);
         }
         $rules = [];
         $seen = [];

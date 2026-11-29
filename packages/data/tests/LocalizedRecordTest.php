@@ -79,6 +79,26 @@ final class LocalizedRecordTest extends TestCase
         $this->assertSame('published', $record->localized('de')->get('status'));
     }
 
+    public function test_non_translatable_string_holding_a_map_with_a_dropped_locale_reads_its_default_entry(): void
+    {
+        // A string field that was translatable, on a site that dropped "xx": its leftover map reads
+        // its default locale's entry (the lenient reading), never the whole map.
+        $locales = new Locales(['en'], 'en');
+
+        $this->assertSame('A', $this->record($locales, ['uuid' => '1', 'status' => ['en' => 'A', 'xx' => 'B']])->localized('en')->get('status'));
+        $this->assertSame('A', $this->record($locales, ['uuid' => '1', 'status' => '{"en":"A","xx":"B"}'])->localized('en')->get('status'), 'also as JSON text (SQL drivers)');
+    }
+
+    public function test_translatable_field_on_a_one_language_site_keeps_a_dropped_locale_in_its_map(): void
+    {
+        // A field declared translatable on a site that dropped "fr": its stored map still reads as one
+        // (the lenient reading), its default locale's entry.
+        $locales = new Locales(['en'], 'en');
+
+        $this->assertSame('A', $this->record($locales, ['uuid' => '1', 'title' => ['en' => 'A', 'fr' => 'B']])->localized('en')->get('title'));
+        $this->assertSame('A', $this->record($locales, ['uuid' => '1', 'title' => '{"en":"A","fr":"B"}'])->localized('en')->get('title'), 'also as JSON text (SQL drivers)');
+    }
+
     public function test_available_locales_defaults_and_filters(): void
     {
         $locales = new Locales(['en', 'de'], 'en');

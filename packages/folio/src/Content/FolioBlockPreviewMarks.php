@@ -6,6 +6,7 @@ namespace Preflow\Folio\Content;
 
 use Preflow\Blocks\BlockDefinition;
 use Preflow\Blocks\BlockPreviewMarks;
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Folio\FolioText;
 use Preflow\I18n\Translator;
 
@@ -37,7 +38,7 @@ final class FolioBlockPreviewMarks implements BlockPreviewMarks
     {
         // The admin's language of the preview being rendered (since 0.94.0); none: Folio's texts as the render has them.
         $language = \Preflow\Core\Context\Contexts::peek()?->get(PreviewLabelLanguage::class)?->locale;
-        if ($language !== null && $this->translator !== null && preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $label) === 1) {
+        if ($language !== null && $this->translator !== null && DeclaredLabels::isKey($label)) {
             $text = ($this->translator)()?->get($label, [], $language);
             if ($text !== null && $text !== $label) {
                 return $text;
@@ -45,7 +46,7 @@ final class FolioBlockPreviewMarks implements BlockPreviewMarks
         }
         $text = FolioText::label($label);
         $translator = $text === $label && $this->translator !== null ? ($this->translator)() : null;
-        if ($translator === null || preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $label) !== 1) {
+        if ($translator === null || !DeclaredLabels::isKey($label)) {
             return $text;
         }
 

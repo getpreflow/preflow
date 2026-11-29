@@ -127,6 +127,7 @@ return [
             'image' => ['label' => 'Image', 'help' => 'Above the title. Its alt text comes from the media library.'],
             'link' => ['label' => 'Link', 'help' => 'A click anywhere on the card follows it. The card\'s title names the link; the link\'s own label is not shown.'],
         ],
+        'needs_title' => 'A card needs a title, or a link to a page whose title it shows.',
     ],
     'video' => [
         'label' => 'Video',

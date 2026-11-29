@@ -10,9 +10,11 @@ use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
 use Preflow\Core\Context\Contexts;
 use Preflow\I18n\Translator;
+use Preflow\Media\Asset;
 use Preflow\Media\ImageTag;
 use Preflow\Media\LocaleProvider;
 use Preflow\Media\MediaLibrary;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 use Preflow\View\JsPosition;
 
@@ -26,11 +28,15 @@ use Preflow\View\JsPosition;
  * thumbnail then opens the image in a <dialog> with previous, next and close buttons instead.
  *
  * The template gets items (the images the library still has, in the editor's order, each
- * {id, label}; none: the block renders nothing), columns ("2", "3" or "4"), lightbox and sizes
- * (the thumbnails' sizes attribute for that many columns). An item's label is null when its image
- * has an alt text in the page's language (the alt names the link around it); without one it is
- * "Image 2 of 5" (block-library.gallery.open), printed as the link's aria-label, so no link is
- * left without a name.
+ * {id, label, large}; none: the block renders nothing), columns ("2", "3" or "4"), lightbox and
+ * sizes (the thumbnails' sizes attribute for that many columns and the gaps between them, as
+ * Gallery.css lays them out with its defaults). An
+ * item's label is null when its image has an alt text in the page's language (the alt names the
+ * link around it); without one (or a blank one) it is "Image 2 of 5" (block-library.gallery.open),
+ * printed as the link's aria-label, so no link is left without a name. Its large (since 0.96) is
+ * the address of the widest WebP variant the media package makes of the image (ImageTag::sizes()),
+ * else the file's (media_url()), worked out only with the lightbox on (else ''): the link carries
+ * it as data-pf-gallery-large, which the lightbox loads; the link's href stays the file.
  *
  * @since 0.95.0
  */
@@ -52,7 +58,7 @@ final class Gallery extends BlockComponent
     #[BlockField(type: 'boolean', label: 'block-library.gallery.fields.lightbox.label', help: 'block-library.gallery.fields.lightbox.help')]
     public bool $lightbox = false;
 
-    /** @var list<array{id: string, label: ?string}> */
+    /** @var list<array{id: string, label: ?string, large: string}> */
     public array $items = [];
 
     public string $sizes = '';
@@ -75,17 +81,33 @@ final class Gallery extends BlockComponent
         $count = count($this->images);
         $this->items = [];
         foreach ($this->images as $i => $id) {
-            $alt = trim($this->library->find($id)?->altFor($locale, $this->locales->default()) ?? '');
-            $this->items[] = ['id' => $id, 'label' => $alt !== '' ? null : $this->translator->get('block-library.gallery.open', ['n' => $i + 1, 'count' => $count])];
+            $asset = $this->library->find($id);
+            $alt = $asset?->altFor($locale, $this->locales->default()) ?? '';
+            $this->items[] = [
+                'id' => $id,
+                'label' => !Blank::text($alt) ? null : $this->translator->get('block-library.gallery.open', ['n' => $i + 1, 'count' => $count]),
+                'large' => $this->lightbox ? $this->large($id, $asset) : '',
+            ];
         }
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
-        // A thumbnail is a column wide from about 40rem up, the whole width below (Gallery.css).
-        $this->sizes = '(min-width: 40rem) ' . intdiv(100, (int) $this->columns) . 'vw, 100vw';
+        // As Gallery.css lays them out with its defaults: a column is the width less the gaps
+        // between the columns (0.75rem each), shared by them, once that many columns of at least
+        // 8rem fit; the whole width below.
+        $columns = (int) $this->columns;
+        $this->sizes = '(min-width: ' . ($columns * 8 + ($columns - 1) * 0.75) . 'rem) calc((100vw - ' . ($columns - 1) * 0.75 . 'rem) / ' . $columns . '), 100vw';
 
         BlockStyles::add($this->assets, __DIR__ . '/Gallery.css', 'pf-gallery');
         if ($this->lightbox && $this->items !== []) {
             // Scripts are not scoped (unlike CSS): added as it is, once per page under its key.
             $this->assets->addJs((string) file_get_contents(__DIR__ . '/Gallery.js'), JsPosition::Body, 'pf-gallery');
         }
+    }
+
+    /** The lightbox's image: the widest WebP variant the media package makes, else the file. */
+    private function large(string $id, ?Asset $asset): string
+    {
+        $sizes = $asset !== null ? $this->imageTag->sizes($asset) : [];
+
+        return $sizes !== [] ? $sizes[max(array_keys($sizes))] : $this->imageTag->url($id);
     }
 }

@@ -6,6 +6,7 @@ namespace Preflow\Folio;
 
 use Preflow\Blocks\Layouts\AreaDefinition;
 use Preflow\Core\Context\Contexts;
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\I18n\Translator;
 
 /**
@@ -73,7 +74,7 @@ final class FolioText
      */
     public static function label(string $text, array $params = []): string
     {
-        if (preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $text) !== 1) {
+        if (!DeclaredLabels::isKey($text)) {
             return $text;
         }
 

@@ -39,6 +39,7 @@ use Preflow\Data\DynamicRecord;
 use Preflow\Data\FieldKinds;
 use Preflow\Data\Html\HtmlCleaner;
 use Preflow\Data\Html\SymfonyHtmlCleaner;
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Data\Locales;
 use Preflow\Data\Migration\MigrationRegistry;
 use Preflow\Data\Records\InputPart;
@@ -119,6 +120,10 @@ final class BlocksServiceProvider extends ServiceProvider
         // Packages add their checks of block fields in register() (preflow/fields does); one instance, whoever registers first.
         if (!$container->bound(BlockFieldChecks::class)) {
             $container->instance(BlockFieldChecks::class, new BlockFieldChecks());
+        }
+        // Packages add rules for block fields in register() or boot(); asked on every check, so add one any time (0.96).
+        if (!$container->bound(BlockRuleSources::class)) {
+            $container->instance(BlockRuleSources::class, new BlockRuleSources());
         }
 
         // Built once per request (discovery reflects over every component); conflicting keys fail when it is built.
@@ -222,7 +227,7 @@ final class BlocksServiceProvider extends ServiceProvider
 
         if ($container->has(TemplateEngineInterface::class)) {
             // blocks(items, preview = null): a blocks field rendered through its blocks' components;
-            // without the flag, marked in a Purpose::Preview render (since 0.95), false: never marked.
+            // without the flag, marked in a Purpose::Preview render (since 0.95), false: not marked unless inside a marked block.
             $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
                 name: 'blocks',
                 callable: static fn (mixed $blocks, ?bool $preview = null): string => $container->get(BlockRenderer::class)->render($blocks, $preview),
@@ -352,12 +357,19 @@ final class BlocksServiceProvider extends ServiceProvider
         }
 
         $classes = [];
+        // The classes an earlier package decided on (since 0.96): a class two packages declare is
+        // registered once, by the first package in config/blocks.php order that has it switched on or
+        // off (its group order, its "except"); a later package's declaration is the same class.
+        $decided = [];
         foreach ($installed as $name => $package) {
             $always = self::declaredBy($package, 'blocks');
             // Checked whether or not the site asks for them, so a package's mistake shows where it is installed.
             $onRequest = self::declaredBy($package, 'blocks-on-request');
+            $offered = isset($except[$name]) ? [...$onRequest, ...$always] : $always;
+            $own = array_values(array_diff($always, $decided));
             if (!isset($except[$name])) {
-                $classes = [...$classes, ...self::inGroupOrder($always, [...$onRequest, ...$always])];
+                $classes = [...$classes, ...self::inGroupOrder($own, [...$onRequest, ...$always])];
+                $decided = [...$decided, ...$offered];
                 continue;
             }
             $keys = [];
@@ -373,10 +385,11 @@ final class BlocksServiceProvider extends ServiceProvider
             // package's group order (inGroupOrder()).
             $switchedOn = [];
             foreach ([...$always, ...array_keys($keys)] as $class) {
-                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $switchedOn, true)) {
+                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $switchedOn, true) && !in_array($class, $decided, true)) {
                     $switchedOn[] = $class;
                 }
             }
+            $decided = [...$decided, ...$offered];
             $classes = [...$classes, ...self::inGroupOrder($switchedOn, [...$onRequest, ...$always])];
         }
 
@@ -721,7 +734,8 @@ final class BlocksServiceProvider extends ServiceProvider
     /**
      * The block value checks (BlockValueChecks), with the data package run on every validated
      * write of a typed record: the values inside its block lists and, for a type with layouts, its
-     * placed areas. Folio adds its field types' block rules to the same instance.
+     * placed areas. Folio adds its field types' block rules to the same instance; a package adds
+     * its own through BlockRuleSources (0.96), which the checks ask on every check.
      */
     private static function registerValueChecks(Container $container): void
     {
@@ -738,9 +752,20 @@ final class BlocksServiceProvider extends ServiceProvider
             $data->fieldLabels(...),
             $c->get(AreaLayoutSets::class),
             self::blockLabels($c),
+            // The packages' block field rules (0.96), asked on every check: added in register() or boot().
+            $c->get(BlockRuleSources::class),
         ));
         // Built on the first validated write, not at boot (the registry reflects over every block).
-        $data->recordRules()->check(static fn (DynamicRecord $record, array $given): array => $container->get(BlockValueChecks::class)->errors($record->getType(), $record->toArray(), $given));
+        // A nested-only block already stored is kept (0.96): the stored record is read (findIn(), as
+        // the areas check below reads it) only when one would be refused.
+        $data->recordRules()->check(static function (DynamicRecord $record, array $given) use ($container, $data): array {
+            $def = $record->getType();
+            $values = $record->toArray();
+            $id = $values[$def->idField] ?? null;
+            $stored = is_scalar($id) && (string) $id !== '' ? static fn (): ?array => $data->findIn($def, (string) $id)?->toArray() : null;
+
+            return $container->get(BlockValueChecks::class)->errors($def, $values, $given, $stored);
+        });
 
         // A blocks field's "min" and "max" (0.94; Folio's check before): the kind's check, so a record's
         // field and one nested in a block (BlockValueChecks reads the kinds) are counted, with or
@@ -808,7 +833,7 @@ final class BlocksServiceProvider extends ServiceProvider
     private static function blockLabels(Container $container): \Closure
     {
         return static function (string $label) use ($container): string {
-            if (preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $label) !== 1 || !class_exists(Translator::class) || !$container->bound(Translator::class)) {
+            if (!DeclaredLabels::isKey($label) || !class_exists(Translator::class) || !$container->bound(Translator::class)) {
                 return $label;
             }
             $text = $container->get(Translator::class)->get($label);

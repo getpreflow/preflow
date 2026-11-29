@@ -368,17 +368,19 @@ final class DataManager
             return true;
         }
         $driver = $this->resolveDriver($def->storage);
-        $fields = $this->storageValuesOf($def, $fields, $id);
         if ($driver instanceof ConditionalUpdates) {
+            $fields = $this->storageValuesOf($def, $fields, $id);
             $written = $driver->updateIfVersion($def->table, $id, $fields, $versionField, $expected, $def->idField);
         } else {
             self::noticeNotVersioned($driver);
+            // The one read serves the version check and the search text's merge.
             $stored = $driver->findOne($def->table, $id, $def->idField);
+            $fields = $this->storageValuesOf($def, $fields, $id, $stored, true);
             $value = $stored[$versionField] ?? null;
             $none = $value === null || $value === '';
             $written = $stored !== null && ($expected === null ? $none : !$none && is_scalar($value) && (string) $value === (string) $expected);
             if ($written) {
-                $driver->save($def->table, $id, $this->storageValues($def, array_replace($stored, $fields)), $def->idField);
+                $driver->save($def->table, $id, $this->storageValuesOf($def, array_replace($stored, $fields), $id, $stored, true), $def->idField);
             }
         }
         if ($written) {
@@ -1400,22 +1402,25 @@ final class DataManager
         }
 
         $versionField = $this->versionFieldOf($def);
+        $stored = null;
+        $held = false;
         if ($dateKey !== null && $versionField === null && !$inserting && !self::emptyId($id)) {
             $stored = $driver->findOne($def->table, $id, $def->idField);
-            $record->set($dateKey, $this->changeDateFor($def, $dateKey, null, $stored, $stored === null || $this->contentChanged($def, $this->storageData($record), $stored, '')));
+            $held = true;
+            $record->set($dateKey, $this->changeDateFor($def, $dateKey, null, $stored, $stored === null || $this->contentChanged($def, $this->storageData($record, $stored, $held), $stored, '')));
         }
-        $data = $this->storageData($record);
+        $data = $this->storageData($record, $stored, $held);
         $written = true;
         $this->guarded($record, function () use ($driver, $def, $id, &$data, $versionField, $inserting, $given, $dateKey, &$written): void {
             if ($inserting && $given && $driver instanceof InsertsNew) {
                 // Checked again in the write itself: a writer in between is a duplicate, not an overwrite.
-                $written = $driver->insertNew($def->table, $this->storageValues($def, $versionField === null ? $data : [...$data, $versionField => 1]), $def->idField);
+                $written = $driver->insertNew($def->table, $this->settled($def, $versionField === null ? $data : [...$data, $versionField => 1]), $def->idField);
 
                 return;
             }
             if (self::emptyId($id)) {
                 // An auto-increment id: the storage gives it (a first write, version 1).
-                $driver->save($def->table, 0, $this->storageValues($def, $versionField === null ? $data : [...$data, $versionField => 1]), $def->idField);
+                $driver->save($def->table, 0, $this->settled($def, $versionField === null ? $data : [...$data, $versionField => 1]), $def->idField);
 
                 return;
             }
@@ -1424,7 +1429,7 @@ final class DataManager
 
                 return;
             }
-            $driver->save($def->table, $id, $this->storageValues($def, $data), $def->idField);
+            $driver->save($def->table, $id, $this->settled($def, $data), $def->idField);
         });
         if (!$written) {
             return $this->duplicateId($model, $id, $mode === 'ignore');
@@ -1465,11 +1470,11 @@ final class DataManager
             // Unchanged: the stored version stays (none stays none).
             $version = $changed ? [$versionField => ($current ?? 0) + 1] : ($current === null ? [] : [$versionField => $current]);
             if ($stored === null || !$driver instanceof ConditionalUpdates || $attempt >= self::BUMP_ATTEMPTS) {
-                $driver->save($def->table, $id, $this->storageValues($def, [...$data, ...$version]), $def->idField);
+                $driver->save($def->table, $id, $this->storageValuesOf($def, [...$data, ...$version], $id, $stored, true), $def->idField);
 
                 return;
             }
-            $fields = array_diff_key($this->storageValues($def, [...$data, ...$version]), [$def->idField => true]);
+            $fields = array_diff_key($this->storageValuesOf($def, [...$data, ...$version], $id, $stored, true), [$def->idField => true]);
             if ($driver->updateIfVersion($def->table, $id, $fields, $versionField, $current, $def->idField)) {
                 return;
             }
@@ -1792,9 +1797,9 @@ final class DataManager
                 // backfill's locked write does (on SQL it is one conditional statement).
                 $step = function () use ($driver, $record, $typeDef, $id, $dateKey): void {
                     $stored = $driver->findOne($typeDef->table, $id, $typeDef->idField);
-                    $changed = $stored === null || $this->contentChanged($typeDef, $this->storageData($record), $stored, '');
+                    $changed = $stored === null || $this->contentChanged($typeDef, $this->storageData($record, $stored, true), $stored, '');
                     $record->set($dateKey, $this->changeDateFor($typeDef, $dateKey, $record->get($dateKey), $stored, $changed));
-                    $this->guarded($record, fn () => $driver->save($typeDef->table, $id, $this->storageData($record), $typeDef->idField));
+                    $this->guarded($record, fn () => $driver->save($typeDef->table, $id, $this->storageData($record, $stored, true), $typeDef->idField));
                 };
                 $driver instanceof ExclusiveWrites && !$driver instanceof RunsSql ? $driver->exclusive($typeDef->table, $step) : $step();
             } elseif ($versionField === null) {
@@ -1905,18 +1910,18 @@ final class DataManager
             for ($attempt = 1; ; $attempt++) {
                 $stored = $driver->findOne($def->table, $id, $def->idField);
                 $current = (int) ($stored[$versionField] ?? 0);
-                $changed = $stored === null || $this->contentChanged($def, $this->storageData($record), $stored, $versionField);
+                $changed = $stored === null || $this->contentChanged($def, $this->storageData($record, $stored, true), $stored, $versionField);
                 $record->set($versionField, $changed ? $current + 1 : $current);
                 if ($dateKey !== null) {
                     // The date moves with the version: a save that keeps the version keeps the date.
                     $record->set($dateKey, $this->changeDateFor($def, $dateKey, $given, $stored, $changed));
                 }
                 if (!$driver instanceof VersionedStorage || $attempt >= self::BUMP_ATTEMPTS) {
-                    $driver->save($def->table, $id, $this->storageData($record), $def->idField);
+                    $driver->save($def->table, $id, $this->storageData($record, $stored, true), $def->idField);
 
                     return;
                 }
-                if ($driver->saveIfVersion($def->table, $id, $this->storageData($record), $versionField, $current, $def->idField)) {
+                if ($driver->saveIfVersion($def->table, $id, $this->storageData($record, $stored, true), $versionField, $current, $def->idField)) {
                     return;
                 }
             }
@@ -1977,7 +1982,7 @@ final class DataManager
                 $stored = $driver->findOne($typeDef->table, $id, $typeDef->idField);
                 $written = $stored === null ? $expected === 0 : (int) ($stored[$versionField] ?? 0) === $expected;
                 if ($written) {
-                    $driver->save($typeDef->table, $id, $this->storageData($record), $typeDef->idField);
+                    $driver->save($typeDef->table, $id, $this->storageData($record, $stored, true), $typeDef->idField);
                 }
 
                 return $written;
@@ -2049,10 +2054,16 @@ final class DataManager
         return $changes;
     }
 
-    /** @return array<string, mixed> */
-    private function storageData(DynamicRecord $record): array
+    /**
+     * @param array<string, mixed>|null $stored the stored row, when the caller read it already
+     * @return array<string, mixed>
+     */
+    private function storageData(DynamicRecord $record, ?array $stored = null, bool $held = false): array
     {
-        return $this->storageValues($record->getType(), $record->toArray());
+        $def = $record->getType();
+        $data = $record->toArray();
+
+        return $this->storageValuesOf($def, $data, $data[$def->idField] ?? null, $stored, $held);
     }
 
     /**
@@ -2095,23 +2106,44 @@ final class DataManager
      * storageValues() of a write to the record $id, which a partial write's search text is merged
      * from (null: none; the text is made from $data alone).
      *
+     * $stored is the row the caller has read already, so the merge does not read it again;
+     * $held says the caller did read it, and null then means no row is stored (nothing is read
+     * either). Without it the one read happens here, and only when the write carries some but
+     * not all of the search text's sources: no write reads the row twice for its text. A concurrent write
+     * between the caller's read and its own is not seen (updateWhen(), updateIf()): the words
+     * follow the row as it was read, and the next save of the record corrects them.
+     *
+     * @param array<string, mixed> $data
+     * @param ?array<string, mixed> $stored
+     * @return array<string, mixed>
+     */
+    private function storageValuesOf(TypeDefinition $def, array $data, mixed $id, ?array $stored = null, bool $held = false): array
+    {
+        $data = $this->withSearchText($def, $this->converted($def, $data), $id, $stored, $held);
+
+        return self::canonicalOrder($data, array_keys($def->fields), $def->idField);
+    }
+
+    /**
+     * $data that storageValuesOf() has made already (a record's storageData(), with its search
+     * text): cleaned and ordered again for the driver, the search text as it is, no read.
+     *
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */
-    private function storageValuesOf(TypeDefinition $def, array $data, mixed $id): array
+    private function settled(TypeDefinition $def, array $data): array
     {
-        $data = $this->withSearchText($def, $this->converted($def, $data), $id);
-
-        return self::canonicalOrder($data, array_keys($def->fields), $def->idField);
+        return self::canonicalOrder($this->converted($def, $data), array_keys($def->fields), $def->idField);
     }
 
     /**
      * $data with the search text of $def made (storageValues()), when the type keeps one.
      *
      * @param array<string, mixed> $data cleaned and converted (converted())
+     * @param ?array<string, mixed> $stored the row the caller read (storageValuesOf())
      * @return array<string, mixed>
      */
-    private function withSearchText(TypeDefinition $def, array $data, mixed $id): array
+    private function withSearchText(TypeDefinition $def, array $data, mixed $id, ?array $stored, bool $held): array
     {
         $search = $this->searchTexts();
         if (!$search->applies($def)) {
@@ -2128,8 +2160,10 @@ final class DataManager
             return $data;
         }
         $values = $data;
-        if (count($carried) < count($sources) && (is_string($id) || is_int($id)) && !self::emptyId($id)) {
-            $stored = $this->resolveDriver($def->storage)->findOne($def->table, $id, $def->idField);
+        if (count($carried) < count($sources) && ($held || ((is_string($id) || is_int($id)) && !self::emptyId($id)))) {
+            if (!$held) {
+                $stored = $this->resolveDriver($def->storage)->findOne($def->table, $id, $def->idField);
+            }
             if ($stored !== null) {
                 $values = array_replace($this->converted($def, $stored), $data);
             }
@@ -2504,7 +2538,7 @@ final class DataManager
                         $values[$field] = $value->applyTo($row[$field] ?? null, (string) $field);
                     }
                 }
-                $driver->save($def->table, $id, $this->storageValues($def, array_replace($row, $values)), $def->idField);
+                $driver->save($def->table, $id, $this->storageValuesOf($def, array_replace($row, $values), $id, $row, true), $def->idField);
             }
             $this->reportWrite($def->storage, $def->table, (string) $id);
 
@@ -2649,8 +2683,9 @@ final class DataManager
             if ($operation === 'delete') {
                 $driver->delete($def->table, $id, $def->idField);
             } else {
-                $stored = $driver->findOne($def->table, $id, $def->idField) ?? [];
-                $driver->save($def->table, $id, $this->storageValues($def, array_replace($stored, $this->storageValues($def, $fields))), $def->idField);
+                $stored = $driver->findOne($def->table, $id, $def->idField);
+                $values = $this->storageValuesOf($def, $fields, null); // its text is made again from the merged row below
+                $driver->save($def->table, $id, $this->storageValuesOf($def, array_replace($stored ?? [], $values), $id, $stored, true), $def->idField);
             }
             $this->reportWrite($def->storage, $def->table, (string) $id);
 

@@ -57,7 +57,7 @@ final class BlocksFieldTypeTest extends TestCase
         $fields->register(new TextFieldType());
         $fields->register(new AssetFieldType($this->uploads, '/folio/_uploads'));
         $blocks = new BlocksFieldType(
-            new BlockRegistry([HeroBlock::class, LinkBlock::class, TradeoffNoteBlock::class, \Preflow\Folio\Tests\Fixtures\Blocks\GalleryBlock::class]),
+            new BlockRegistry([HeroBlock::class, LinkBlock::class, TradeoffNoteBlock::class, \Preflow\Folio\Tests\Fixtures\Blocks\GalleryBlock::class, \Preflow\Folio\Tests\Fixtures\Blocks\NestedOnlyNoteBlock::class]),
             $fields,
             $maxDepth,
             new ValidatorFactory(new RuleFactory()),
@@ -231,6 +231,26 @@ final class BlocksFieldTypeTest extends TestCase
         $keys = array_keys($type->validateBlocks($value, [], Locales::single('en')));
 
         $this->assertSame([self::A . '.columns.areas.c1.' . self::B . '.headline'], $keys, 'the column "full" does not show (c2) is not checked');
+    }
+
+    public function test_folio_form_refuses_nested_only_before_save(): void
+    {
+        $note = [['_uid' => self::A, '_block' => 'nested_note', 'text' => 'x']];
+
+        $errors = $this->type()->validateBlocks($note, ['allowed' => ['other']], Locales::single('en'));
+
+        $this->assertSame([self::A . '._block'], array_keys($errors), 'a nested-only block the field does not offer is refused before the save');
+        $this->assertSame([], $this->type()->validateBlocks($note, ['allowed' => ['nested_note']], Locales::single('en')), 'one the field offers is not');
+        $this->assertSame([self::A . '._block'], array_keys($this->type()->validateBlocks($note, [], Locales::single('en'))), 'a field without "allowed" offers none');
+    }
+
+    public function test_folio_form_keeps_stored_nested_only_block(): void
+    {
+        $stored = [['_uid' => self::A, '_block' => 'nested_note', 'text' => 'x']];
+        $added = [...$stored, ['_uid' => self::B, '_block' => 'nested_note', 'text' => 'y']];
+
+        $this->assertSame([], $this->type()->validateBlocks($stored, [], Locales::single('en'), '', json_encode($stored)), 'the stored one is kept (stored as JSON text too)');
+        $this->assertSame([self::B . '._block'], array_keys($this->type()->validateBlocks($added, [], Locales::single('en'), '', $stored)), 'a new one is refused');
     }
 
     public function test_single_locale_stores_plain_leaves(): void
@@ -429,5 +449,51 @@ final class BlocksFieldTypeTest extends TestCase
         $this->assertSame('Aktion', $field['groups']['Werbung'][0]['label']);
         $this->assertSame('Ein Angebot hervorheben', $field['groups']['Werbung'][0]['description']);
         $this->assertSame('Link', $field['groups']['Blöcke'][0]['label']);
+    }
+
+    public function test_select_option_labels_given_as_text_show_as_written(): void
+    {
+        $lang = $this->uploads . '/lang';
+        mkdir($lang . '/de', 0777, true);
+        file_put_contents($lang . '/de/site.php', "<?php return ['blocks' => ['print' => ['large' => 'Großdruck']]];");
+        $translator = new \Preflow\I18n\Translator($lang, 'de', 'en');
+        $translator->addDefaults('folio', dirname(__DIR__, 2) . '/lang');
+        $engine = new class implements \Preflow\View\TemplateEngineInterface {
+            /** @var list<array{0: string, 1: array<string, mixed>}> */
+            public array $calls = [];
+            public function render(string $template, array $context = []): string
+            {
+                $this->calls[] = [$template, $context];
+
+                return '';
+            }
+            public function exists(string $template): bool { return true; }
+            public function addFunction(\Preflow\View\TemplateFunctionDefinition $function): void {}
+            public function addGlobal(string $name, mixed $value): void {}
+            public function getTemplateExtension(): string { return 'twig'; }
+            public function addNamespace(string $namespace, string $path): void {}
+        };
+        $fields = new FieldTypeRegistry();
+        $fields->register(new \Preflow\Folio\Field\Types\SelectFieldType());
+        $blocks = new BlocksFieldType(new BlockRegistry([\Preflow\Folio\Tests\Fixtures\Blocks\PrintSizeBlock::class]), $fields, 4, null, $engine);
+        $fields->register($blocks);
+
+        self::inAdmin($translator, static fn () => $blocks->renderEditor(new \Preflow\Folio\Field\FieldContext(
+            name: 'body',
+            value: [['_block' => 'print_size', '_uid' => self::A, 'size' => 's']],
+            locale: 'en',
+            locales: Locales::single('en'),
+        )));
+
+        $card = null;
+        foreach ($engine->calls as [$template, $context]) {
+            if ($template === '@folio/admin/blocks/card.twig') {
+                $card = implode('', $context['fields']);
+            }
+        }
+        $this->assertNotNull($card);
+        $this->assertMatchesRegularExpression('~<option value="s"[^>]*>Small print</option>~', $card, 'a plain label stays as written');
+        $this->assertMatchesRegularExpression('~<option value="l"[^>]*>Großdruck</option>~', $card, 'a key in the interface language');
+        $this->assertStringNotContainsString('site.blocks', $card);
     }
 }

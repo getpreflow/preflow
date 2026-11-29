@@ -8,6 +8,7 @@ use Preflow\BlockLibrary\BlockStyles;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Validation\Blank;
 use Preflow\Fields\Values\Link;
 use Preflow\View\AssetCollector;
 
@@ -52,11 +53,11 @@ final class CallToAction extends BlockComponent
 
     public function resolveState(): void
     {
-        $this->title = trim($this->title);
+        $this->title = Blank::text($this->title) ? '' : trim($this->title);
         $text = str_replace(["\r\n", "\r"], "\n", $this->text);
         $this->paragraphs = array_values(array_filter(
             array_map('trim', preg_split('/\n[ \t]*\n/', $text) ?: []),
-            static fn (string $paragraph): bool => $paragraph !== '',
+            static fn (string $paragraph): bool => !Blank::text($paragraph),
         ));
         $this->button = self::labelled($this->button) ? $this->button : [];
         $this->second_button = $this->has_second && self::labelled($this->second_button) ? $this->second_button : [];

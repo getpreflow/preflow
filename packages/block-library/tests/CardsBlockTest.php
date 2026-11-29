@@ -9,6 +9,9 @@ use Preflow\BlockLibrary\Tests\Fixtures\Live\LiveAddressesProvider;
 use Preflow\Blocks\BlockRegistry;
 use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Blocks\Describe\ContentDescription;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\RenderContext;
+use Preflow\Core\Context\SystemClock;
 use Preflow\Data\DataManager;
 use Preflow\Data\Records\RecordInput;
 use Preflow\Fields\FieldsServiceProvider;
@@ -193,6 +196,16 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertSame(3, substr_count($preview, '<li '));
     }
 
+    public function test_a_records_title_is_trimmed_of_every_blank_character(): void
+    {
+        $this->post('p1', ['en' => "\u{00A0}\u{200B} Harbour walk\u{2060}\u{00A0}"]);
+        $this->publisher()->publish($this->stored('p1'), null);
+
+        $html = $this->render('site.twig', '{{ blocks(page) }}', ['page' => [self::cards([self::recordCard('k1', 'p1')])]]);
+
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p1">Harbour walk</a>', $html, 'no-break and zero-width characters trimmed as Blank counts them');
+    }
+
     public function test_record_card_without_an_address_on_this_page_is_not_shown(): void
     {
         // p1 is written in English only: on a German page it has no address, though its title falls back.
@@ -220,6 +233,98 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertStringNotContainsString('Harbour walk', $html);
         $this->assertStringContainsString('<li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">Own title</h2></div></li>', $html, 'nothing bound: a record link has no href');
         $this->assertSame(1, substr_count($html, '<li '));
+    }
+
+    public function test_card_without_title_or_page_is_refused(): void
+    {
+        $this->post('p1', ['en' => 'Harbour walk']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $this->post('p2', ['en' => 'Draft only']); // never published: an address and a title in its working copy only
+
+        $refused = [
+            ['_uid' => 'a1a1a1a1a1a1a1a1', '_block' => 'card', 'text' => 'No title, no link'],
+            ['_uid' => 'a2a2a2a2a2a2a2a2', '_block' => 'card', 'title' => ['en' => " \u{00A0}", 'de' => 'Nur Deutsch'], 'link' => ['kind' => 'url', 'target' => '/x']],
+            self::recordCard('a4a4a4a4a4a4a4a4', 'gone'),
+        ];
+        $kept = [
+            self::recordCard('a5a5a5a5a5a5a5a5', 'p1'),
+            ['_uid' => 'a6a6a6a6a6a6a6a6', '_block' => 'card', 'title' => 'Own title'],
+            self::recordCard('a7a7a7a7a7a7a7a7', 'p2', 'Own title too'),
+            // Judged by the working copy, whatever the write reads (0.96): the site leaves it out until p2 is published.
+            self::recordCard('a3a3a3a3a3a3a3a3', 'p2'),
+        ];
+        $expected = static fn (string $text): array => [
+            'sections.c1c1c1c1c1c1c1c1.cards.a1a1a1a1a1a1a1a1.title' => [$text],
+            'sections.c1c1c1c1c1c1c1c1.cards.a2a2a2a2a2a2a2a2.title' => [$text],
+            'sections.c1c1c1c1c1c1c1c1.cards.a4a4a4a4a4a4a4a4.title' => [$text],
+        ];
+
+        $this->assertSame($expected('A card needs a title, or a link to a page whose title it shows.'), $this->landingErrors('l1', [...$refused, ...$kept], 'en'));
+        $this->assertSame($expected('Eine Karte braucht einen Titel oder einen Link auf eine Seite, deren Titel sie zeigt.'), $this->landingErrors('l1', [...$refused, ...$kept], 'de'), 'in the language of the write');
+        $this->assertSame($expected('A card needs a title, or a link to a page whose title it shows.'), $this->landingErrors('l1', [...$refused, ...$kept], 'en', true), 'the same verdict in a write that reads working copies');
+        $this->assertNull($this->app()->container()->get(DataManager::class)->findType('landing', 'l1'));
+
+        $this->assertSame([], $this->landingErrors('l2', $kept, 'en'), 'a title of its own, or a link to a record whose title it shows');
+        $this->assertNotNull($this->app()->container()->get(DataManager::class)->findType('landing', 'l2'));
+        $this->assertStringNotContainsString('Draft only', $this->render('site.twig', '{{ blocks(page) }}', ['page' => [self::cards([self::recordCard('a3a3a3a3a3a3a3a3', 'p2')])]]), 'the site: no card for the draft');
+    }
+
+    public function test_card_linking_a_record_without_a_page_is_refused(): void
+    {
+        // A snippet has a title but no pages; p1 is written in German only: no page in the default language.
+        $this->writeModel('snippet', ['label' => 'Snippets', 'publishing' => true, 'fields' => ['title' => ['type' => 'string', 'validate' => ['required']]]]);
+        $this->writeModel('post', ['label' => 'Posts', 'publishing' => true, 'fields' => ['title' => ['type' => 'string', 'translatable' => true]]]);
+        $data = $this->app()->container()->get(DataManager::class);
+        $snippet = $data->getTypeRegistry()?->get('snippet');
+        $this->assertNotNull($snippet);
+        $data->saveType($this->app()->container()->get(RecordInput::class)->create($snippet, ['uuid' => 's1', 'title' => 'Opening hours']));
+        $this->publisher()->publish($data->findType('snippet', 's1') ?? throw new \RuntimeException('s1'), null);
+        $this->post('p1', ['de' => 'Hafenrundgang']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $snippetCard = ['_uid' => 'a1a1a1a1a1a1a1a1', '_block' => 'card', 'link' => ['kind' => 'record', 'target' => ['type' => 'snippet', 'id' => 's1']]];
+        $germanOnly = ['_uid' => 'a2a2a2a2a2a2a2a2', '_block' => 'card', 'link' => ['kind' => 'record', 'target' => ['type' => 'post', 'id' => 'p1']]];
+
+        $this->assertSame([
+            'sections.c1c1c1c1c1c1c1c1.cards.a1a1a1a1a1a1a1a1.title' => ['A card needs a title, or a link to a page whose title it shows.'],
+            'sections.c1c1c1c1c1c1c1c1.cards.a2a2a2a2a2a2a2a2.title' => ['A card needs a title, or a link to a page whose title it shows.'],
+        ], $this->landingErrors('l1', [$snippetCard, $germanOnly], 'en'), 'a record with a title but no page in the default language: the page would not show the card');
+        $this->assertStringNotContainsString('<li', $this->render('page.twig', '{{ blocks(page) }}', ['page' => [self::cards([$snippetCard, $germanOnly])]]), 'as the page shows neither');
+    }
+
+    public function test_without_record_titles_a_card_linking_a_record_is_kept(): void
+    {
+        // The site's RecordAddresses answers addresses only (no RecordTitles): any record link may be a page.
+        $this->switchOn('true', [BlocksServiceProvider::class, FieldsServiceProvider::class, MediaServiceProvider::class, PublishingServiceProvider::class, BlockLibraryServiceProvider::class]);
+
+        $this->assertSame([], $this->landingErrors('l1', [self::recordCard('a1a1a1a1a1a1a1a1', 'gone')], 'en'));
+        $this->assertSame(
+            ['sections.c1c1c1c1c1c1c1c1.cards.a2a2a2a2a2a2a2a2.title' => ['A card needs a title, or a link to a page whose title it shows.']],
+            $this->landingErrors('l2', [['_uid' => 'a2a2a2a2a2a2a2a2', '_block' => 'card', 'link' => ['kind' => 'url', 'target' => '/x']]], 'en'),
+        );
+    }
+
+    /**
+     * The errors of saving landing $id with one cards block (uid c1c1…) of $cards, written as a console
+     * command writes (reading published copies, or working copies as an admin request reads), in
+     * $locale; [] when it saved.
+     *
+     * @param list<array<string, mixed>> $cards
+     * @return array<string, list<string>>
+     */
+    private function landingErrors(string $id, array $cards, string $locale, bool $workingCopies = false): array
+    {
+        $data = $this->app()->container()->get(DataManager::class);
+        $type = $data->getTypeRegistry()?->get('landing');
+        $this->assertNotNull($type);
+        $record = $this->app()->container()->get(RecordInput::class)->create($type, ['uuid' => $id, 'sections' => [['_uid' => 'c1c1c1c1c1c1c1c1'] + self::cards($cards)]]);
+        try {
+            $ctx = RenderContext::console($this->app()->site(), new SystemClock())->in($locale);
+            Contexts::run($workingCopies ? $ctx->workingCopies() : $ctx, static fn () => $data->saveType($record));
+        } catch (ValidationException $e) {
+            return $e->errors();
+        }
+
+        return [];
     }
 
     /** @param array<string, string> $title */
@@ -263,5 +368,19 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
     private static function recordCard(string $uid, string $id, array|string $title = ''): array
     {
         return ['_uid' => $uid, '_block' => 'card', 'title' => $title, 'link' => ['kind' => 'record', 'target' => ['type' => 'post', 'id' => $id]]];
+    }
+
+    public function test_titles_of_invisible_spaces_are_no_titles(): void
+    {
+        $page = [['_uid' => 'c1', '_block' => 'cards', 'title' => "\u{00A0}", 'cards' => [
+            ['_uid' => 'k1', '_block' => 'card', 'title' => 'One'],
+            ['_uid' => 'k2', '_block' => 'card', 'title' => " \u{00A0}\u{200B}", 'text' => 'Orphan text'],
+        ]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringNotContainsString('pf-cards__heading', $html, 'no empty heading over the cards');
+        $this->assertStringContainsString('<ul class="pf-cards__list"><li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">One</h2></div></li></ul>', $html, 'the cards are the headings; a card without a visible title is left out');
+        $this->assertStringNotContainsString('Orphan', $html);
     }
 }

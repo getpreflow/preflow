@@ -58,9 +58,19 @@ final class DeclaredLabels implements TypeLabels, FieldLabels
         return $this->fallbackLocale;
     }
 
+    /**
+     * Whether a label is a translation key ("block-library.groups.media") and not a plain text.
+     *
+     * @since 0.96.0
+     */
+    public static function isKey(string $text): bool
+    {
+        return preg_match(self::KEY, $text) === 1;
+    }
+
     private function translated(string $text, string $locale): string
     {
-        if ($this->translate !== null && preg_match(self::KEY, $text) === 1) {
+        if ($this->translate !== null && self::isKey($text)) {
             return ($this->translate)($text, $locale) ?? $text;
         }
 

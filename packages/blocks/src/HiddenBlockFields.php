@@ -97,23 +97,12 @@ final class HiddenBlockFields
      */
     public static function byUid(BlockRegistry $blocks, iterable $lists, array $into = []): array
     {
-        foreach ($lists as $list) {
-            foreach ($list as $block) {
-                if (!is_array($block)) {
-                    continue;
-                }
-                $uid = $block['_uid'] ?? null;
-                if (is_string($uid) && $uid !== '') {
-                    $into[$uid] ??= $block;
-                }
-                $definition = $blocks->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
-                foreach ($definition === null ? [] : $definition->fields as $name => $field) {
-                    if (BlockLists::holds($field) && ($block[$name] ?? null) !== null) {
-                        $into = self::byUid($blocks, BlockLists::of($field, $block[$name]), $into);
-                    }
-                }
+        BlockWalk::each($blocks, $lists, static function (array $block) use (&$into): void {
+            $uid = $block['_uid'] ?? null;
+            if (is_string($uid) && $uid !== '') {
+                $into[$uid] ??= $block;
             }
-        }
+        });
 
         return $into;
     }
@@ -154,10 +143,9 @@ final class HiddenBlockFields
      */
     public static function keepList(BlockRegistry $blocks, array $list, array $stored): array
     {
-        foreach ($list as $i => $block) {
-            $definition = is_array($block) ? $blocks->get(is_string($block['_block'] ?? null) ? $block['_block'] : '') : null;
+        return BlockWalk::map($blocks, $list, static function (array $block, ?BlockDefinition $definition, string $at, \Closure $children) use ($stored): array {
             if ($definition === null) {
-                continue;
+                return $block;
             }
             $was = is_string($block['_uid'] ?? null) ? ($stored[$block['_uid']] ?? []) : [];
             if (($was['_block'] ?? null) !== $definition->key) {
@@ -165,31 +153,28 @@ final class HiddenBlockFields
             }
             // A field its show_when hides keeps the stored value too (given null, another value or
             // left out; none on a new block), as LayoutInput keeps it in areas and RecordInput on a type.
-            $list[$i] = self::keepStored($definition, FieldVisibility::keepStored($definition->fields, self::keepNested($blocks, $definition, $block, $stored), $was), $was);
-        }
-
-        return $list;
+            return self::keepStored($definition, FieldVisibility::keepStored($definition->fields, self::asGivenWhenUnchanged($definition, $block, $children($block)), $was), $was);
+        });
     }
 
     /**
-     * @param array<string, mixed> $block
-     * @param array<string, array<string, mixed>> $stored
+     * The walked block with each nested value that kept nothing as given (its shape, JSON text
+     * included).
+     *
+     * @param array<string, mixed> $given
+     * @param array<string, mixed> $walked $given with its nested lists walked
      * @return array<string, mixed>
      */
-    private static function keepNested(BlockRegistry $blocks, BlockDefinition $definition, array $block, array $stored): array
+    private static function asGivenWhenUnchanged(BlockDefinition $definition, array $given, array $walked): array
     {
         foreach ($definition->fields as $name => $field) {
-            if (!BlockLists::holds($field) || !array_key_exists($name, $block)) {
-                continue;
-            }
-            $kept = BlockLists::map($field, $block[$name], static fn (array $list): array => array_values(self::keepList($blocks, $list, $stored)));
-            // Nothing kept: the value as given (its shape, JSON text included).
-            if ($kept !== BlockLists::map($field, $block[$name], static fn (array $list): array => $list)) {
-                $block[$name] = $kept;
+            if (BlockLists::holds($field) && array_key_exists($name, $given)
+                && $walked[$name] === BlockLists::map($field, $given[$name], static fn (array $list): array => $list)) {
+                $walked[$name] = $given[$name];
             }
         }
 
-        return $block;
+        return $walked;
     }
 
     /**

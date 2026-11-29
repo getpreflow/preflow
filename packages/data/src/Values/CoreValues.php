@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Data\Values;
 
 use Preflow\Data\FieldKinds;
+use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\Html\HtmlCleaner;
 use Preflow\Data\Values\Core\AssetValue;
 use Preflow\Data\Values\Core\BooleanValue;
@@ -16,6 +17,7 @@ use Preflow\Data\Values\Core\SelectValue;
 use Preflow\Data\Values\Core\TagsValue;
 use Preflow\Data\Values\Core\TextValue;
 use Preflow\Validation\Rules\Numeric;
+use Preflow\Validation\Rules\RequiredHtml;
 use Preflow\Validation\Rules\WhenFilled;
 
 /**
@@ -75,6 +77,9 @@ final class CoreValues
         if ($cleaner !== null) {
             $kinds->value('richtext', new RichTextValue($cleaner));
         }
+        // A required rich text field refuses what an empty editor leaves ("<p></p>", "<div><br></div>"),
+        // on every write path (0.96); '' and null are refused by "required" itself.
+        $kinds->rules('richtext', static fn (array $config, ?TypeFieldDefinition $field = null): array => $field !== null && in_array('required', $field->validate, true) ? [new RequiredHtml()] : []);
         // The stored shapes date reads (0.92.1's rule, the core's since 0.93): Folio leaves a kind
         // with rules in place (FieldKinds::hasRules()), and its form runs its narrower input rule.
         $kinds->rules('date', static fn (array $config): array => $date->storedRules($config));

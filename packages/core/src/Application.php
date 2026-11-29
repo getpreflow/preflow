@@ -4146,13 +4146,20 @@ final class Application
      */
     private function scanComponentsRecursive(string $dir, string $namespace, array &$map): void
     {
-        foreach (new \DirectoryIterator($dir) as $item) {
-            if (!$item->isDir() || $item->isDot()) {
+        // In name order (since 0.96): the listing's order is the file system's, and the boot manifest
+        // (and so a duplicate name's winner) must not depend on it.
+        $names = @scandir($dir, SCANDIR_SORT_NONE);
+        if ($names === false) {
+            throw new \UnexpectedValueException("Cannot read the component directory {$dir}; check that it exists and is readable.");
+        }
+        sort($names, SORT_STRING);
+        foreach ($names as $name) {
+            $path = $dir . '/' . $name;
+            if ($name === '.' || $name === '..' || !is_dir($path)) {
                 continue;
             }
 
-            $name = $item->getFilename();
-            $phpFile = $item->getPathname() . '/' . $name . '.php';
+            $phpFile = $path . '/' . $name . '.php';
             $childNamespace = $namespace . '\\' . $name;
 
             if (file_exists($phpFile)) {
@@ -4167,7 +4174,7 @@ final class Application
                 }
             } else {
                 // Not a component — recurse into group directory
-                $this->scanComponentsRecursive($item->getPathname(), $childNamespace, $map);
+                $this->scanComponentsRecursive($path, $childNamespace, $map);
             }
         }
     }

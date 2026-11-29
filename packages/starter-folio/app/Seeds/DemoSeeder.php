@@ -332,7 +332,8 @@ final class DemoSeeder
             'title' => 'Blocks',
             'slug' => 'blocks',
             'sections' => $sections,
-            '_seo' => ['description' => ['en' => 'One of every block of the Preflow block library, as a starter site renders it.']],
+            // In the site's default language, which every page of the site falls back to.
+            '_seo' => ['description' => [$this->locales->default => 'One of every block of the Preflow block library, as a starter site renders it.']],
         ];
     }
 

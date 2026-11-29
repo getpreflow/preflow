@@ -10,13 +10,17 @@ use Preflow\Blocks\BlockField;
 
 /**
  * A component block with a translatable title, an object that is no locale map (an asset's
- * {de, url}: "de" a configured locale, "url" shaped like a code), data-only notes and child figures.
+ * {de, url}: "de" a configured locale, "url" shaped like a code), a caption that is not translatable,
+ * data-only notes and child figures.
  */
 #[Block(key: 'figure', label: 'Figure')]
 final class Figure extends BlockComponent
 {
     #[BlockField(type: 'string', translatable: true)]
     public string $title = '';
+
+    #[BlockField(type: 'string')]
+    public mixed $caption = '';
 
     #[BlockField(type: 'asset')]
     public array $image = [];

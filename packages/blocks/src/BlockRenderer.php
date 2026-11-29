@@ -100,10 +100,15 @@ final class BlockRenderer
         return $out;
     }
 
-    /** @param array<string, mixed> $block */
-    public function renderBlock(array $block, bool $preview = false): string
+    /**
+     * @param array<string, mixed> $block
+     * @param ?bool $preview null (since 0.96, was false): as render() reads it — outside every block, marked
+     *                       when the render context's purpose is Preview; inside a block, as the block was;
+     *                       false: not marked unless inside a marked block; true: marked
+     */
+    public function renderBlock(array $block, ?bool $preview = null): string
     {
-        $preview = $preview || $this->inPreview();
+        $preview = ($preview ?? ($this->depth === 0 && self::previewContext())) || $this->inPreview();
         $definition = $this->blocks->get((string) ($block['_block'] ?? ''));
         if ($definition === null || !$definition->isComponent) {
             return '';

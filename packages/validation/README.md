@@ -8,6 +8,11 @@ Rules for validating arrays and records. A rule is written as a string alias wit
 `required`, `nullable`, `email`, `url`, `numeric`, `integer`, `min:n`, `max:n`, `between:min,max`,
 `step:n`, `in:a,b`, `regex:/pattern/`, `confirmed`, `slug`, `slug:path`, `phone`, `color`, `json`.
 
+- `required` (since 0.96): text that shows nothing counts as empty: spaces, tabs, line breaks,
+  no-break spaces and zero-width characters (`Preflow\Validation\Blank` is the one list of them).
+  `'0'` is still a value. A required `richtext` field also refuses what an empty editor leaves behind
+  (`<p></p>`, `<div><br></div>`, `<p>&nbsp;</p>`), through `Rules\RequiredHtml`, which the richtext
+  field kind adds after `required`; an image, a video or a rule in the HTML counts as content.
 - `step:n` (since 0.46): the value must be a whole multiple of `n` counted from 0 (`step:0.5` accepts
   `2.5`, refuses `2.3`). The check uses the decimal digits of the value and the step, not floats, so
   `0.3` is a multiple of `0.1` and large values stay exact; without bcmath a value too long for an

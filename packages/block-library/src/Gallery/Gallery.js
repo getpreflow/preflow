@@ -1,5 +1,6 @@
 /* preflow/block-library: the gallery block's lightbox, added to a page only when one of its galleries
-   has the lightbox on (data-pf-gallery). A click on a thumbnail opens its image in a <dialog> with
+   has the lightbox on (data-pf-gallery). A click on a thumbnail opens its image (the large variant its
+   link names in data-pf-gallery-large, else the link's file) in a <dialog> with
    close, previous and next buttons; the arrow keys move, Esc and the close button close it, and focus
    goes back to the thumbnail of the image shown last. Without this script (or in a browser without
    <dialog>) a thumbnail stays the link to its image's file. The buttons' words come from the
@@ -35,15 +36,31 @@ function preflowGallery(doc) {
         var link = all[index];
         var thumb = link.querySelector('img');
         var full = dialog.querySelector('img.pf-gallery__full');
-        full.setAttribute('src', link.getAttribute('href'));
+        /* The large variant the server named (the widest the media package makes), else the file. */
+        full.setAttribute('src', link.getAttribute('data-pf-gallery-large') || link.getAttribute('href'));
         /* The thumbnail's alt text; without one, the link's name ("Image 2 of 5"). */
         full.setAttribute('alt', (thumb && thumb.getAttribute('alt')) || link.getAttribute('aria-label') || '');
-        /* Announced on each move (aria-live): "Image 2 of 5", in the gallery's words. */
-        dialog.querySelector('.pf-gallery__status').textContent = (root.getAttribute('data-pf-gallery-position') || '')
+        /* Announced on each move (aria-live): "Image 2 of 5", in the gallery's words. A screen reader
+           announces a change of a live region it already knows, not a region that shows up with its
+           text: a closed dialog's region is not in the accessibility tree, so on opening it is
+           emptied here and filled once the dialog is open (announce()). */
+        dialog.preflowStatus = (root.getAttribute('data-pf-gallery-position') || '')
             .replace(':count', String(count)).replace(':n', String(index + 1));
+        dialog.querySelector('.pf-gallery__status').textContent = dialog.open ? dialog.preflowStatus : '';
         dialog.querySelector('button.pf-gallery__previous').hidden = count < 2;
         dialog.querySelector('button.pf-gallery__next').hidden = count < 2;
         dialog.preflowIndex = index;
+    }
+
+    /* The status of a dialog just opened, a moment after showModal(), once its live region is in the
+       accessibility tree; the latest one, if the visitor moved meanwhile. */
+    function announce(dialog) {
+        clearTimeout(dialog.preflowAnnounce);
+        dialog.preflowAnnounce = setTimeout(function () {
+            if (dialog.open) {
+                dialog.querySelector('.pf-gallery__status').textContent = dialog.preflowStatus;
+            }
+        }, 100);
     }
 
     /* The gallery's dialog, made on its first use; null in a browser without showModal(). */
@@ -126,6 +143,7 @@ function preflowGallery(doc) {
         show(root, dialog, index);
         if (!dialog.open) {
             dialog.showModal();
+            announce(dialog);
         }
         dialog.querySelector('button.pf-gallery__close').focus();
     });

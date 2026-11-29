@@ -21,7 +21,7 @@ const WORDS = {
     'data-pf-gallery-position': 'Bild :n von :count',
 };
 
-/** A gallery as Gallery.twig renders it: images (file, alt[, the link's aria-label]) as linked thumbnails; lightbox: the hooks and words. */
+/** A gallery as Gallery.twig renders it: images (file, alt[, the link's aria-label[, the large variant]]) as linked thumbnails; lightbox: the hooks and words. */
 function gallery(w, images, { lightbox = true } = {}) {
     const doc = w.document;
     const root = doc.body.appendChild(doc.createElement('div'));
@@ -32,12 +32,13 @@ function gallery(w, images, { lightbox = true } = {}) {
     }
     const list = root.appendChild(doc.createElement('ul'));
     list.className = 'pf-gallery__list';
-    const links = images.map(([file, alt, label]) => {
+    const links = images.map(([file, alt, label, large]) => {
         const item = list.appendChild(doc.createElement('li'));
         item.className = 'pf-gallery__item';
         const link = item.appendChild(doc.createElement('a'));
         link.className = 'pf-gallery__link';
         link.setAttribute('href', file);
+        if (large) { link.setAttribute('data-pf-gallery-large', large); }
         if (label) { link.setAttribute('aria-label', label); }
         const picture = link.appendChild(doc.createElement('picture'));
         const img = picture.appendChild(doc.createElement('img'));
@@ -131,7 +132,7 @@ test('the close button closes it, and the next click opens the same dialog again
     assert.deepEqual(shown(dialog), ['/media/a.png', 'The sea']);
 });
 
-test('each move is announced, and an image without alt text takes its link\'s name', () => {
+test('each move is announced, and an image without alt text takes its link\'s name', async () => {
     const w = createWindow();
     const { root, links } = gallery(w, [['/media/a.png', 'The sea'], ['/media/b.png', '', 'Bild 2 von 2']]);
     load(w, GALLERY_JS);
@@ -141,10 +142,60 @@ test('each move is announced, and an image without alt text takes its link\'s na
     const status = dialog.querySelector('.pf-gallery__status');
 
     assert.equal(status.getAttribute('aria-live'), 'polite');
+    await settle(150);
     assert.equal(status.textContent, 'Bild 1 von 2', 'the gallery\'s words with the place filled in');
     dialog.keydown('ArrowRight');
     assert.equal(status.textContent, 'Bild 2 von 2');
     assert.deepEqual(shown(dialog), ['/media/b.png', 'Bild 2 von 2'], 'no empty alt in the lightbox');
+});
+
+test('on opening, the status is empty and filled a moment after the dialog opened, so it is announced', async () => {
+    const { w, root, links } = page();
+
+    links[1].click();
+    const dialog = dialogOf(root);
+    const status = dialog.querySelector('.pf-gallery__status');
+
+    assert.equal(dialog.open, true);
+    assert.ok(w.document.body.contains(status), 'the live region is in the open dialog');
+    assert.equal(status.textContent, '', 'empty when the dialog opens: a screen reader announces a change, not a region shown with its text');
+    await settle(150);
+    assert.equal(status.textContent, 'Bild 2 von 3', 'its text set after the dialog opened');
+    button(dialog, 'next').click();
+    assert.equal(status.textContent, 'Bild 3 von 3', 'a move inside the open dialog changes the region at once');
+});
+
+test('a reopened dialog announces again, also on the same image', async () => {
+    const { root, links } = page();
+    links[0].click();
+    const dialog = dialogOf(root);
+    const status = dialog.querySelector('.pf-gallery__status');
+    await settle(150);
+    assert.equal(status.textContent, 'Bild 1 von 3');
+
+    for (const [link, text] of [[links[2], 'Bild 3 von 3'], [links[2], 'Bild 3 von 3']]) {
+        button(dialog, 'close').click();
+        await settle();
+        link.click();
+        assert.equal(dialog.open, true);
+        assert.equal(status.textContent, '', 'emptied on opening, before its text is set again');
+        await settle(150);
+        assert.equal(status.textContent, text);
+    }
+});
+
+test('the dialog loads the large variant the link names, the file without one', () => {
+    const w = createWindow();
+    const { root, links } = gallery(w, [['/media/a.png', 'The sea', null, '/media/a-1600.webp'], ['/media/b.png', 'A hill']]);
+    load(w, GALLERY_JS);
+
+    links[0].click();
+    const dialog = dialogOf(root);
+
+    assert.deepEqual(shown(dialog), ['/media/a-1600.webp', 'The sea'], 'data-pf-gallery-large, not the file');
+    dialog.keydown('ArrowRight');
+    assert.deepEqual(shown(dialog), ['/media/b.png', 'A hill'], 'without one: the link\'s href');
+    assert.equal(links[0].getAttribute('href'), '/media/a.png', 'the link itself still leads to the file');
 });
 
 test('a gallery with one image has no previous and next buttons', () => {

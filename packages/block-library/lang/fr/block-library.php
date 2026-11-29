@@ -124,6 +124,7 @@ return [
             'image' => ['label' => 'Image', 'help' => 'Au-dessus du titre. Son texte alternatif vient de la médiathèque.'],
             'link' => ['label' => 'Lien', 'help' => 'Un clic n’importe où sur la carte le suit. Le titre de la carte nomme le lien ; le libellé propre du lien n’est pas affiché.'],
         ],
+        'needs_title' => 'Une carte a besoin d\'un titre, ou d\'un lien vers une page dont elle affiche le titre.',
     ],
     'video' => [
         'label' => 'Vidéo',

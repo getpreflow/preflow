@@ -297,11 +297,14 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
      * Per-instance validation, the core's (BlockValueChecks): keys "<uid>.<field>", nested
      * "<uid>.<child>.<cuid>.<field>", and "" and "<uid>.<child>" for min/max (the core's BlockCount). A record's
      * save runs the same checks in the data layer; this is for callers that judge one value.
+     * Since 0.96 a nested-only block the field's "allowed" does not list is refused here too
+     * ("<uid>._block"), unless $stored (the field's stored value) holds it already.
      *
      * @param array<string, mixed> $config the blocks field's config (allowed/min/max)
+     * @param mixed $stored the field's stored value (since 0.96; a list or its JSON text); null: every block is new
      * @return array<string, list<string>>
      */
-    public function validateBlocks(mixed $value, array $config, Locales $locales, string $prefix = ''): array
+    public function validateBlocks(mixed $value, array $config, Locales $locales, string $prefix = '', mixed $stored = null): array
     {
         $list = $this->fromStorage($value);
         $errors = [];
@@ -314,7 +317,10 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
         }
         $checks = $this->valueChecks();
 
-        return $checks === null ? $errors : $errors + $checks->blocks($list, $locales, $prefix);
+        // The keys the field offers, as the core reads a field's "allowed" (BlockValueChecks::offeredIn()).
+        $offered = array_values(array_filter((array) ($config['allowed'] ?? []), 'is_string'));
+
+        return $checks === null ? $errors : $errors + $checks->blocks($list, $locales, $prefix, $offered, $stored === null ? null : $this->fromStorage($stored));
     }
 
     /**

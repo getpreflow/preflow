@@ -13,6 +13,10 @@ use Preflow\Blocks\BlockField;
  * whose title is empty and whose link points to a record shows the record's title, as the page
  * reads the record (RecordTitles); a card left without a title is not shown.
  *
+ * Since 0.96 a write refuses a card with neither: its title is checked by TitleOrPage (a title, or
+ * a link to a record whose title RecordTitles gives; without RecordTitles, any link to a record),
+ * which BlockLibraryServiceProvider gives the title field, keyed "<…>.<uid>.title".
+ *
  * @since 0.95.0
  */
 #[Block(key: 'card', label: 'block-library.card.label', group: 'block-library.groups.content', icon: 'card', description: 'block-library.card.description', nested: true)]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\BlockLibrary\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Preflow\Blocks\Describe\ContentDescription;
 
 /**
@@ -59,6 +60,28 @@ final class VideoBlockTest extends BlockLibraryAppTestCase
         $de = $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de');
         $this->assertStringContainsString('aria-label="Video abspielen: Unser Hafen"', $de);
         $this->assertStringContainsString('<figcaption class="pf-video__caption">Unser Hafen</figcaption></figure>', $de);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function names(): array
+    {
+        return [
+            'German' => ['de', 'aria-label="Video abspielen: Video"'],
+            'French' => ['fr', 'aria-label="Lire la vidéo : Vidéo"'],
+        ];
+    }
+
+    #[DataProvider('names')]
+    public function test_without_a_caption_the_player_is_named_by_the_block_in_the_pages_language(string $locale, string $name): void
+    {
+        $this->write('config/i18n.php', "<?php\nreturn ['default' => 'en', 'available' => ['en', 'de', 'fr'], 'fallback' => 'en', 'url_strategy' => 'prefix'];\n");
+        // A caption of a no-break space is no caption either.
+        $page = [['_uid' => 'v1', '_block' => 'video', 'video' => self::VIMEO, 'caption' => ['en' => '', $locale => "\u{00A0}"]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page], $locale);
+
+        $this->assertStringContainsString($name, $html);
+        $this->assertStringNotContainsString('<figcaption', $html);
     }
 
     public function test_without_a_caption_the_player_is_named_by_the_block_and_no_figcaption_shows(): void

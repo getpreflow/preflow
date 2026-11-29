@@ -106,6 +106,24 @@ final class BlockLibraryPageTest extends TestCase
         $german->assertSee('<th scope="col">Stellen</th>');
     }
 
+    public function test_blocks_page_seo_text_follows_the_sites_default_locale(): void
+    {
+        file_put_contents($this->starterRoot . '/config/i18n.php', '<?php return ' . var_export([
+            'default' => 'de',
+            'available' => ['de', 'en'],
+            'fallback' => 'de',
+            'url_strategy' => 'prefix',
+            'cookie' => false,
+        ], true) . ';');
+        $this->assertSame(0, $this->console('db:seed', '--class=DemoSeeder'));
+
+        $record = $this->container()->get(DataManager::class)->findType('page', DemoSeeder::BLOCKS_PAGE);
+        $this->assertNotNull($record);
+        $seo = $record->get('_seo');
+        $seo = is_string($seo) ? json_decode($seo, true) : $seo;
+        $this->assertSame(['de'], array_keys((array) ($seo['description'] ?? [])), 'the description in the default language, which every page of the site falls back to');
+    }
+
     /** @return array<string, mixed> the stored blocks page's first block of the kind */
     private function storedBlock(string $kind): array
     {

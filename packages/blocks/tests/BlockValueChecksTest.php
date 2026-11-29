@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Blocks\Tests;
 
 use Preflow\Blocks\BlockValueChecks;
+use Preflow\Blocks\Tests\Fixtures\RuleSources\NoDraftTitlesProvider;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
 use Preflow\Data\TypeRegistry;
@@ -213,6 +214,169 @@ final class BlockValueChecksTest extends BlocksAppTestCase
             $this->assertSame(['sections.' . self::C . '._block' => $message], $e->errors());
         }
         $this->assertNull($this->data()->findType('page', 'p2'));
+    }
+
+    public function test_stored_nested_only_block_is_kept_and_a_new_one_refused(): void
+    {
+        $this->nestedOnlyFixtures();
+        $d = 'dddddddddddddddd';
+        $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
+        $message = ['"Question" can only be placed inside a block that offers it.'];
+        // Stored before the fields stopped offering it (written without the checks).
+        $stored = ['uuid' => 'd1', 'sections' => [$item(self::A), self::section(self::C, ['quotes' => [$item($d)]])], 'aside' => []];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('doc'), $stored), validate: false);
+
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('doc'), $stored));
+        $this->assertSame([], $this->errors('doc', $stored), 'saved unchanged: kept');
+        $checks = $this->app()->container()->get(BlockValueChecks::class);
+        $unread = static fn (): never => throw new \LogicException('the stored values were read');
+        $this->assertSame([], $checks->errors($this->types()->get('doc'), ['uuid' => 'd1', 'sections' => [self::section(self::A)]], [], $unread), 'nothing would be refused: the stored values are not read');
+        $this->assertSame([], $checks->errors($this->types()->get('doc'), $stored, [], static fn (): array => $stored), 'given lazily: kept');
+        $this->assertSame([], $this->errors('doc', ['uuid' => 'd1', 'sections' => [self::section(self::C, ['quotes' => [$item($d)]]), $item(self::A)]]), 'reordered: kept, the nested one too');
+        $this->assertSame(['sections.' . self::B . '._block' => $message], $this->errors('doc', ['uuid' => 'd1', 'sections' => [$item(self::A), $item(self::B)]]), 'a new one beside it is refused');
+        $this->assertSame(['aside.' . self::A . '._block' => $message], $this->errors('doc', ['uuid' => 'd1', 'sections' => [], 'aside' => [$item(self::A)]]), 'moved into another field that does not offer it: refused');
+        $this->assertSame(['sections.' . self::A . '._block' => $message], $this->errors('doc', ['uuid' => 'd2', 'sections' => [$item(self::A)]]), 'another record: new');
+
+        // A page area, the same.
+        $page = ['uuid' => 'l1', 'title' => 'Landing', 'slug' => 'landing', '_layout' => 'standard', '_areas' => ['main' => [$item(self::A)]]];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('landing'), $page), validate: false);
+        $this->assertSame([], $this->errors('landing', $page), 'kept in its area');
+        $this->assertSame(['_areas.main.' . self::B . '._block' => $message], $this->errors('landing', ['_areas' => ['main' => [$item(self::A), $item(self::B)]]] + $page), 'a new one in the area is refused');
+    }
+
+    public function test_stored_nested_only_block_is_kept_only_under_its_parent_and_as_its_kind(): void
+    {
+        $this->nestedOnlyFixtures();
+        $d = 'dddddddddddddddd';
+        $e = 'eeeeeeeeeeeeeeee';
+        $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
+        $message = ['"Question" can only be placed inside a block that offers it.'];
+        $stored = ['uuid' => 'd1', 'sections' => [self::section(self::A), self::section(self::C, ['quotes' => [$item($d)]]), self::section($e)]];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('doc'), $stored), validate: false);
+
+        $this->assertSame(
+            ['sections.' . $e . '.quotes.' . $d . '._block' => $message],
+            $this->errors('doc', ['uuid' => 'd1', 'sections' => [self::section(self::A), self::section(self::C), self::section($e, ['quotes' => [$item($d)]])]]),
+            'moved under another parent block: refused',
+        );
+        $this->assertSame(
+            ['sections.' . self::A . '._block' => $message],
+            $this->errors('doc', ['uuid' => 'd1', 'sections' => [$item(self::A), self::section(self::C, ['quotes' => [$item($d)]]), self::section($e)]]),
+            'a stored uid whose block changed is new',
+        );
+    }
+
+    public function test_stored_nested_only_block_in_an_areas_field_is_kept_and_a_new_one_refused(): void
+    {
+        $this->nestedOnlyFixtures();
+        $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Blocks\\BlocksServiceProvider::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Columns\\GridLayouts::class];\n");
+        $this->write('config/models/columned.json', (string) json_encode([
+            'key' => 'columned', 'table' => 'columned', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['columns' => ['type' => 'areas', 'layouts' => 'grid']],
+        ]));
+        $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
+        $message = ['"Question" can only be placed inside a block that offers it.'];
+        $stored = ['uuid' => 'g1', 'columns' => ['layout' => '1-1', 'areas' => ['c1' => [$item(self::A)], 'c2' => []]]];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('columned'), $stored), validate: false);
+
+        $this->assertSame([], $this->errors('columned', $stored), 'kept in its column');
+        $this->assertSame(
+            ['columns.areas.c1.' . self::B . '._block' => $message],
+            $this->errors('columned', ['uuid' => 'g1', 'columns' => ['layout' => '1-1', 'areas' => ['c1' => [$item(self::A), $item(self::B)], 'c2' => []]]]),
+            'a new one in the column is refused',
+        );
+        $this->assertSame(
+            ['columns.areas.c2.' . self::A . '._block' => $message],
+            $this->errors('columned', ['uuid' => 'g1', 'columns' => ['layout' => '1-1', 'areas' => ['c1' => [], 'c2' => [$item(self::A)]]]]),
+            'moved into another column: refused',
+        );
+    }
+
+    public function test_the_stored_values_are_read_once_however_many_nested_only_blocks_are_kept_or_refused(): void
+    {
+        $this->nestedOnlyFixtures();
+        $d = 'dddddddddddddddd';
+        $e = 'eeeeeeeeeeeeeeee';
+        $f = 'ffffffffffffffff';
+        $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
+        $message = ['"Question" can only be placed inside a block that offers it.'];
+        $stored = ['uuid' => 'd1', 'sections' => [$item(self::A), self::section(self::C, ['quotes' => [$item($d)]])], 'aside' => [$item($e)]];
+        $reads = 0;
+        $read = static function () use (&$reads, $stored): array {
+            ++$reads;
+
+            return $stored;
+        };
+        // Three kept (two fields, one nested) and three refused (top level, nested, another field).
+        $values = ['uuid' => 'd1', 'sections' => [$item(self::A), $item(self::B), self::section(self::C, ['quotes' => [$item($d), $item($f)]])], 'aside' => [$item($e), $item('9999999999999999')]];
+
+        $errors = $this->app()->container()->get(BlockValueChecks::class)->errors($this->types()->get('doc'), $values, [], $read);
+
+        $this->assertSame([
+            'sections.' . self::B . '._block' => $message,
+            'sections.' . self::C . '.quotes.' . $f . '._block' => $message,
+            'aside.9999999999999999._block' => $message,
+        ], $errors);
+        $this->assertSame(1, $reads, 'the stored record is read once for the whole write');
+    }
+
+    public function test_a_rule_source_gets_the_locales_the_block_values_are_checked_in(): void
+    {
+        $container = $this->app()->container();
+        $given = [];
+        $container->get(\Preflow\Blocks\BlockRuleSources::class)->add(static function (\Preflow\Data\TypeFieldDefinition $field, \Preflow\Blocks\BlockDefinition $block, \Preflow\Data\Locales $locales) use (&$given): array {
+            $given[] = $locales->default;
+
+            return [];
+        });
+        $checks = $container->get(BlockValueChecks::class);
+
+        $checks->blocks([self::section(self::A, ['title' => ['fr' => 'Bonjour']])], new \Preflow\Data\Locales(['fr', 'de'], 'fr'));
+        $this->assertNotSame([], $given);
+        $this->assertSame(['fr'], array_values(array_unique($given)), 'the checked locales, not the site\'s');
+
+        $given = [];
+        $checks->errors($this->types()->get('page'), ['sections' => [self::section(self::A)]]);
+        $this->assertSame([$this->types()->get('page')->locales->default], array_values(array_unique($given)), 'a record\'s: its type\'s locales');
+    }
+
+    /** The section and FAQ blocks (faq_item is nested-only), and a type "doc" whose two blocks fields offer none. */
+    public function test_a_packages_rule_source_listed_before_blocks_is_applied_and_page_areas_stay_checked(): void
+    {
+        $this->write('config/providers.php', "<?php\nreturn [\\" . NoDraftTitlesProvider::class . "::class, \\Preflow\\Blocks\\BlocksServiceProvider::class];\n");
+
+        $this->assertSame(
+            ['sections.' . self::A . '.title' => ['A section is not titled "Draft".']],
+            $this->errors('page', ['sections' => [self::section(self::A, ['title' => 'Draft'])]]),
+            'the source\'s rule, its English without a translator',
+        );
+        $this->assertSame(
+            ['_areas.main.' . self::A . '.title' => ['This field is required.']],
+            $this->errors('landing', ['_layout' => 'promo', '_areas' => ['hero' => [], 'main' => [self::section(self::A, ['title' => ''])]]]),
+            'the page layout areas are checked: the checks are built after every provider booted',
+        );
+    }
+
+    public function test_a_request_that_writes_nothing_builds_no_checks(): void
+    {
+        $this->write('config/providers.php', "<?php\nreturn [\\" . NoDraftTitlesProvider::class . "::class, \\Preflow\\Blocks\\BlocksServiceProvider::class];\n");
+        $container = $this->app()->container();
+
+        $this->assertTrue($container->bound(BlockValueChecks::class));
+        $this->assertFalse($container->resolved(BlockValueChecks::class), 'no value checks built at boot');
+        $this->assertFalse($container->resolved(\Preflow\Blocks\BlockRegistry::class), 'nor the block registry');
+    }
+
+    private function nestedOnlyFixtures(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn [\n"
+            . "    'classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Section::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\SectionQuote::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaq::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaqItem::class],\n"
+            . "    'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Promo::class],\n"
+            . "];\n");
+        $this->write('config/models/doc.json', (string) json_encode([
+            'key' => 'doc', 'table' => 'doc', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['sections' => ['type' => 'blocks'], 'aside' => ['type' => 'blocks']],
+        ]));
     }
 
     /**

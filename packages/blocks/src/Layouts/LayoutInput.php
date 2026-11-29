@@ -7,6 +7,7 @@ namespace Preflow\Blocks\Layouts;
 use Preflow\Blocks\BlockDefinition;
 use Preflow\Blocks\BlockLists;
 use Preflow\Blocks\BlockRegistry;
+use Preflow\Blocks\BlockWalk;
 use Preflow\Blocks\HiddenBlockFields;
 use Preflow\Data\FieldVisibility;
 use Preflow\Data\Records\InputPart;
@@ -277,13 +278,12 @@ final readonly class LayoutInput implements InputPart
         // blocks' too (0.94).
         $previous = HiddenBlockFields::byUid($this->blocks, $stored);
         $taken = [];
-        foreach ($stored as $name => $blocks) {
-            foreach ($blocks as $block) {
-                if (!array_key_exists($name, $given)) {
-                    $this->holdUids($block, $taken);
-                }
+        BlockWalk::each($this->blocks, array_diff_key($stored, $given), static function (array $block) use (&$taken): void {
+            $uid = $block['_uid'] ?? null;
+            if (is_string($uid) && $uid !== '') {
+                $taken[$uid] = true;
             }
-        }
+        });
 
         $areas = $stored;
         foreach ($given as $name => $list) {
@@ -354,92 +354,56 @@ final readonly class LayoutInput implements InputPart
                 $blocks[] = $block;
                 continue;
             }
-            $blocks[] = $this->kept($definition, $block, ($was['_block'] ?? null) === $key ? $was : [], $previous, $here, $taken, $errors);
+            $blocks[] = $this->kept($block, $at, $index, $previous, $taken, $errors);
         }
 
         return $blocks;
     }
 
     /**
-     * The uids a stored block and the blocks nested in it hold, added to $taken.
+     * The block as written (its uid checked by list()), with fresh uids for nested blocks without
+     * one and its hidden fields' stored values (here and in nested blocks, each matched by uid
+     * anywhere in the stored value). A nested block whose uid is malformed or held already is
+     * refused and kept as written.
      *
-     * @param array<string, mixed>   $block
-     * @param array<array-key, true> $taken
-     */
-    private function holdUids(array $block, array &$taken): void
-    {
-        $uid = $block['_uid'] ?? null;
-        if (is_string($uid) && $uid !== '') {
-            $taken[$uid] = true;
-        }
-        $definition = $this->blocks->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
-        foreach ($definition === null ? [] : $definition->fields as $name => $field) {
-            foreach (BlockLists::holds($field) ? BlockLists::of($field, $block[$name] ?? null) : [] as $list) {
-                foreach ($list as $child) {
-                    $this->holdUids($child, $taken);
-                }
-            }
-        }
-    }
-
-    /**
-     * The block as written, with fresh uids for nested blocks without one and its hidden fields'
-     * stored values (here and in nested blocks, each matched by uid anywhere in the stored value).
-     *
-     * @param array<string, mixed> $block
-     * @param array<string, mixed>   $was      the stored block with the same uid and key; [] for a new one
+     * @param array<string, mixed>                $block
+     * @param string                              $at       the area's key in errors ("_areas.<name>")
+     * @param int|string                          $index    the block's place in the area
      * @param array<string, array<string, mixed>> $previous every stored block of the value by uid (0.95: nested ones too)
-     * @param string                 $at       the block's key in errors ("_areas.<name>.<i>")
-     * @param array<array-key, true> $taken    the uids already held in the value (0.94: nested lists too)
-     * @param array<string, Message> $errors
+     * @param array<array-key, true>              $taken    the uids already held in the value (0.94: nested lists too)
+     * @param array<string, Message>              $errors
      * @return array<string, mixed>
      */
-    private function kept(BlockDefinition $definition, array $block, array $was, array $previous, string $at, array &$taken, array &$errors): array
+    private function kept(array $block, string $at, int|string $index, array $previous, array &$taken, array &$errors): array
     {
-        foreach ($definition->fields as $name => $field) {
-            if (!array_key_exists($name, $block) || !BlockLists::holds($field)) {
-                continue;
-            }
-            $block[$name] = BlockLists::map($field, $block[$name], function (array $list, string $path) use ($previous, $at, $name, &$taken, &$errors): array {
-                return $this->keptList($list, $previous, $at . '.' . $name . ($path === '' ? '' : '.' . $path), $taken, $errors);
-            });
-        }
-
-        return HiddenBlockFields::keepStored($definition, FieldVisibility::keepStored($definition->fields, $block, $was), $was);
-    }
-
-    /**
-     * @param list<array<string, mixed>> $list
-     * @param array<string, array<string, mixed>> $previous every stored block of the value by uid
-     * @param string                     $at       the list's key in errors ("_areas.<name>.<i>.<field>")
-     * @param array<array-key, true>     $taken    the uids already held in the value
-     * @param array<string, Message>     $errors
-     * @return list<array<string, mixed>>
-     */
-    private function keptList(array $list, array $previous, string $at, array &$taken, array &$errors): array
-    {
-        $out = [];
-        foreach ($list as $index => $block) {
-            $here = $at . '.' . $index;
+        $top = $at . '.' . $index;
+        $visit = static function (array $block, ?BlockDefinition $definition, string $here, \Closure $children) use ($top, $previous, &$taken, &$errors): array {
             $uid = $block['_uid'] ?? null;
-            if ($uid === null || $uid === '') {
-                $block['_uid'] = $uid = self::freshUid();
-            } elseif (!self::isUid($uid)) {
-                $errors[$here . '._uid'] = self::uidFormat($uid);
-                $out[] = $block;
-                continue;
-            } elseif (isset($taken[$uid])) {
-                $errors[$here . '._uid'] = new Message('validation.layout.uid_twice', ['uid' => $uid]);
-                $out[] = $block;
-                continue;
-            }
-            $taken[$uid] = true;
-            $definition = $this->blocks->get((string) ($block['_block'] ?? ''));
-            $was = $previous[$uid] ?? [];
-            $out[] = $definition === null ? $block : $this->kept($definition, $block, ($was['_block'] ?? null) === $definition->key ? $was : [], $previous, $here, $taken, $errors);
-        }
+            if ($here !== $top) {
+                if ($uid === null || $uid === '') {
+                    $block['_uid'] = $uid = self::freshUid();
+                } elseif (!self::isUid($uid)) {
+                    $errors[$here . '._uid'] = self::uidFormat($uid);
 
-        return $out;
+                    return $block;
+                } elseif (isset($taken[$uid])) {
+                    $errors[$here . '._uid'] = new Message('validation.layout.uid_twice', ['uid' => $uid]);
+
+                    return $block;
+                }
+                $taken[$uid] = true;
+            }
+            if ($definition === null) {
+                return $block;
+            }
+            $was = $previous[$uid] ?? [];
+            $was = ($was['_block'] ?? null) === $definition->key ? $was : [];
+
+            // Fresh uids and kept values in the nested lists first, then this block's own.
+            return HiddenBlockFields::keepStored($definition, FieldVisibility::keepStored($definition->fields, $children($block), $was), $was);
+        };
+
+        return BlockWalk::map($this->blocks, [$index => $block], $visit, $at)[$index];
     }
 
     /** Whether $uid is a block uid as the core knows one (BlockLists::uidOf()): 16 hex digits. */

@@ -227,6 +227,12 @@ editor gave none asks it, such as the block library's cards. Folio's does, throu
 `LiveContent`: the published title on the site, the working copy's in a preview. Without it a card
 that links to a record needs a title of its own.
 
+It may also implement `Preflow\Fields\RecordsAsWritten` (`asWritten(): RecordAddresses`, since 0.96):
+the same answers read from the records as editors write them (a publishing type's working copies),
+whatever the current render reads. A check that judges a write by a linked record asks it, so every
+write path gives one verdict: the block library's card rule. Folio's does, through publishing's
+`LiveContent::findWorkingCopy()`. The page keeps asking the object itself, as it reads.
+
 ### Search, transfer and export
 
 Loose search does not look into a link field by default: it is a structured value, like a blocks

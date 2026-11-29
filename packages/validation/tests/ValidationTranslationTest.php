@@ -117,6 +117,17 @@ final class ValidationTranslationTest extends TestCase
         $this->assertSame(['This field is required.'], $factory->make(['f' => ['required']], [])->validate()->fieldErrors('f'));
     }
 
+    public function test_a_key_of_another_group_gives_the_english_text_its_rule_names(): void
+    {
+        $message = new Message('shop.order.too_many', ['max' => '3'], null, 'At most :max items.');
+
+        $this->assertSame('At most 3 items.', $message->english(), 'without a translator: the English the rule gave');
+        $this->assertSame('At most 3 items.', $message->text(null));
+        $this->assertSame('shop.order.too_many', (new Message('shop.order.too_many'))->english(), 'without one: the key, as before');
+        $this->assertSame('One item.', (new Message('shop.order.count', [], 1, 'One item.|:count items.'))->english(), 'a count chooses its form');
+        $this->assertSame('This field is required.', (new Message('validation.required', [], null, 'Ignored'))->english(), 'a key of this package keeps its own English');
+    }
+
     public function test_the_package_declares_the_public_group_with_the_same_keys_in_every_shipped_language(): void
     {
         $root = dirname(__DIR__);

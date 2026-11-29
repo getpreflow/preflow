@@ -124,6 +124,7 @@ return [
             'image' => ['label' => 'Bild', 'help' => 'Über dem Titel. Der Alternativtext kommt aus der Mediathek.'],
             'link' => ['label' => 'Link', 'help' => 'Ein Klick irgendwo auf die Karte folgt ihm. Der Titel der Karte benennt den Link; die eigene Beschriftung des Links wird nicht angezeigt.'],
         ],
+        'needs_title' => 'Eine Karte braucht einen Titel oder einen Link auf eine Seite, deren Titel sie zeigt.',
     ],
     'video' => [
         'label' => 'Video',

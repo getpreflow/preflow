@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Preflow\BlockLibrary;
 
+use Preflow\BlockLibrary\Card\Card;
+use Preflow\BlockLibrary\Card\TitleOrPage;
 use Preflow\Blocks\BlockConfigException;
 use Preflow\Blocks\BlockDefinition;
 use Preflow\Blocks\BlockRegistry;
+use Preflow\Blocks\BlockRuleSources;
 use Preflow\Blocks\BlocksConfig;
 use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Blocks\Layouts\AreaLayoutSet;
@@ -14,7 +17,11 @@ use Preflow\Blocks\Layouts\AreaLayoutSets;
 use Preflow\Core\Application;
 use Preflow\Core\Container\Container;
 use Preflow\Core\Container\ServiceProvider;
+use Preflow\Data\Locales;
+use Preflow\Data\TypeFieldDefinition;
 use Preflow\Fields\EmbedProviders;
+use Preflow\Fields\RecordAddresses;
+use Preflow\Fields\RecordsAsWritten;
 use Preflow\I18n\Translator;
 use Preflow\Media\ImageTag;
 
@@ -33,6 +40,9 @@ use Preflow\Media\ImageTag;
  * preflow/media (media_image(), media_url()), so a site that switched them on without
  * FieldsServiceProvider or MediaServiceProvider is refused at boot (checkProviders()); a site with
  * the package installed but not switched on needs neither.
+ *
+ * Since 0.96 it also gives the card's title its rule (Card\TitleOrPage, through BlockRuleSources): a write
+ * refuses a card with neither a title nor a link to a page whose title it shows.
  *
  * @since 0.92.0
  */
@@ -64,6 +74,7 @@ final class BlockLibraryServiceProvider extends ServiceProvider
 
             return ColumnLayouts::fromConfig(is_array($config) ? $config : []);
         });
+        self::addCardRule($container);
     }
 
     public function boot(Container $container): void
@@ -110,6 +121,38 @@ final class BlockLibraryServiceProvider extends ServiceProvider
             implode(' and ', $providers),
             self::PACKAGE,
         ));
+    }
+
+    /**
+     * The card's rule (TitleOrPage) on its title, for every write the block value checks judge
+     * (Folio's form, publishing, imports, seeds, REST), added to BlockRuleSources: asked on every
+     * check, so a request that writes nothing builds nothing for it, and the order of the providers
+     * does not matter. When a card is checked, the rule gets the site's RecordAddresses as written
+     * (RecordsAsWritten::asWritten(): the working copies, whatever the request reads, so every
+     * write path gives one verdict; the RecordAddresses as it is when it does not offer that) and
+     * the default language of the locales the block values are checked in (the type's). For the
+     * card class wherever the site registers it (switched on, or listed in config/blocks.php
+     * 'classes'); a site block that replaces the card brings its own rules.
+     *
+     * @since 0.96.0
+     */
+    private static function addCardRule(Container $container): void
+    {
+        // One instance, whoever binds it first (BlocksServiceProvider binds it the same way).
+        if (!$container->bound(BlockRuleSources::class)) {
+            $container->instance(BlockRuleSources::class, new BlockRuleSources());
+        }
+        $container->get(BlockRuleSources::class)->add(static function (TypeFieldDefinition $field, BlockDefinition $block, Locales $locales) use ($container): array {
+            if ($block->class !== Card::class || $field->name !== 'title') {
+                return [];
+            }
+            $addresses = $container->bound(RecordAddresses::class) ? $container->get(RecordAddresses::class) : null;
+            if ($addresses instanceof RecordsAsWritten) {
+                $addresses = $addresses->asWritten();
+            }
+
+            return [new TitleOrPage($addresses instanceof RecordAddresses ? $addresses : null, $locales->default)];
+        });
     }
 
     /**

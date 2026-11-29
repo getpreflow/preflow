@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Preflow\BlockLibrary\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Preflow\BlockLibrary\Card\TitleOrPage;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockField;
 
 /**
  * The texts of lang/{en,de,fr}/block-library.php: German and French have every key English has
  * (and no other), and every key a block of the package names (its label, group, description, each
- * field's label and help, each select option) has an English text. A block added later is covered
+ * field's label and help, each select option) has an English text, as has each rule's message. A block added later is covered
  * by being listed in composer.json.
  */
 final class TranslationParityTest extends TestCase
@@ -63,6 +64,19 @@ final class TranslationParityTest extends TestCase
             $this->assertStringStartsWith('block-library.', $block->label, $class . ': its label is a key of the package');
             $this->assertContains($block->group, ['block-library.groups.content', 'block-library.groups.media', 'block-library.groups.layout'], $class);
         }
+    }
+
+    public function test_every_rule_message_has_its_texts(): void
+    {
+        // A rule's message key is not named by a block's attributes: listed here, with its texts.
+        $this->assertSame(
+            [
+                'en' => 'A card needs a title, or a link to a page whose title it shows.',
+                'de' => 'Eine Karte braucht einen Titel oder einen Link auf eine Seite, deren Titel sie zeigt.',
+                'fr' => 'Une carte a besoin d\'un titre, ou d\'un lien vers une page dont elle affiche le titre.',
+            ],
+            array_map(static fn (string $locale): ?string => self::keys(self::texts($locale))[substr(TitleOrPage::MESSAGE, strlen('block-library.'))] ?? null, ['en' => 'en', 'de' => 'de', 'fr' => 'fr']),
+        );
     }
 
     /** @return list<class-string> extra.preflow.blocks and extra.preflow.blocks-on-request */

@@ -182,6 +182,36 @@ final class RecordOutputTest extends TestCase
         $this->assertSame('Hello', $this->reader($dm)->toArray($this->find($dm, 'r1'), new ReadOptions(locale: 'en'))['title']);
     }
 
+    public function test_non_translatable_text_holding_a_map_with_a_dropped_locale_reads_its_default_entry(): void
+    {
+        // A text field that was translatable, on a site that dropped "xx": its leftover map comes out as
+        // its default locale's entry (the lenient reading), as the render reads it.
+        $dm = $this->dm('json');
+        $dm->driver('json')->save('items', 'r1', ['uuid' => 'r1', 'kind' => 'plain', 'summary' => ['en' => 'A', 'xx' => 'B']]);
+        $record = $this->find($dm, 'r1');
+
+        $output = $this->reader($dm)->toArray($record);
+
+        $this->assertSame('A', $output['summary']);
+        $this->assertSame($record->localized('en')->get('summary'), $output['summary'], 'as the render reads it');
+    }
+
+    public function test_translatable_field_on_a_one_language_site_keeps_a_dropped_locale_in_its_map(): void
+    {
+        // A site that dropped "fr": a translatable field's stored map still reads as one (the lenient
+        // reading), as the render reads it.
+        $dm = $this->dm('json', new Locales(['en'], 'en'));
+        $dm->driver('json')->save('items', 'r1', ['uuid' => 'r1', 'title' => ['en' => 'A', 'fr' => 'B'], 'body' => '{"en":"<p>A</p>","fr":"<p>B</p>"}']);
+        $record = $this->find($dm, 'r1');
+
+        $output = $this->reader($dm)->toArray($record);
+
+        $this->assertSame('A', $output['title']);
+        $this->assertSame('<p>A</p>', $output['body'], 'also as JSON text');
+        $this->assertSame($record->localized('en')->get('title'), $output['title'], 'as the render reads it');
+        $this->assertSame('A', $this->reader($dm)->toArray($record, new ReadOptions(locale: 'en'))['title']);
+    }
+
     public function test_hidden_field_reads_null(): void
     {
         $dm = $this->dm('json');

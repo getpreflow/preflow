@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Preflow\BlockLibrary\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Preflow\Blocks\Describe\ContentDescription;
+use Preflow\Media\ImageTag;
 use Preflow\Media\MediaLibrary;
 
 /**
@@ -133,5 +135,114 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $css = (string) preg_replace('#/\*.*?\*/#s', '', (string) file_get_contents(dirname(__DIR__) . '/src/Gallery/Gallery.css'));
         $this->assertSame(1, preg_match('/\.pf-gallery__dialog\s*\{([^}]*)\}/', $css, $rule));
         $this->assertMatchesRegularExpression('/(^|;|\{)\s*margin:\s*auto;/', $rule[1]);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function engines(): array
+    {
+        return ['Twig' => ['twig'], 'Blade' => ['blade']];
+    }
+
+    #[DataProvider('engines')]
+    public function test_large_is_the_widest_variant(string $engine): void
+    {
+        $big = $this->image('big', ['en' => 'Big'], 2400, 1600);
+        $small = $this->image('small', ['en' => 'Small']);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $sizes = fn (string $id): array => $this->app()->container()->get(ImageTag::class)->sizes($library->find($id) ?? throw new \RuntimeException($id));
+        $this->assertGreaterThan(1, count($sizes($big)), 'the media package made variants of the big image');
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$big, $small], 'lightbox' => true]];
+
+        $html = $this->renderWith($engine, $page);
+
+        $widest = static fn (array $sizes): string => (string) $sizes[max(array_keys($sizes))];
+        $link = static fn (string $id, string $large): string => '<a class="pf-gallery__link" data-pf-gallery-large="' . $large . '" href="' . $library->url($library->find($id) ?? throw new \RuntimeException($id)) . '">';
+        $this->assertStringEndsWith('-1600.webp', $widest($sizes($big)));
+        $this->assertStringContainsString($link($big, $widest($sizes($big))), $html, 'the widest variant for the lightbox; the link keeps the file (without a script)');
+        $this->assertStringContainsString($link($small, $widest($sizes($small))), $html);
+    }
+
+    #[DataProvider('engines')]
+    public function test_large_falls_back_to_the_file(string $engine): void
+    {
+        // Above max_pixels an image is kept but gets no variants.
+        $this->write('config/media.php', "<?php\nreturn ['max_pixels' => 100000];\n");
+        $id = $this->image('wide', [], 640, 480);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $asset = $library->find($id);
+        $this->assertNotNull($asset);
+        $this->assertSame([], $this->app()->container()->get(ImageTag::class)->sizes($asset), 'no variants');
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$id], 'lightbox' => true]];
+
+        $html = $this->renderWith($engine, $page);
+
+        $url = $library->url($asset);
+        $this->assertStringContainsString('<a class="pf-gallery__link" data-pf-gallery-large="' . $url . '" href="' . $url . '" aria-label="Image 1 of 1">', $html);
+    }
+
+    #[DataProvider('engines')]
+    public function test_a_private_image_opens_its_file(string $engine): void
+    {
+        $file = $this->dir . '/secret.png';
+        imagepng(imagecreatetruecolor(2400, 1600), $file);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $asset = $library->importFile($file, 'secret.png', null, private: true);
+        unlink($file);
+        $id = $asset->id;
+        $this->assertTrue($asset->private);
+        $this->assertSame([], $this->app()->container()->get(ImageTag::class)->sizes($asset), 'a private image has no variants');
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$id], 'lightbox' => true]];
+
+        $html = $this->renderWith($engine, $page);
+
+        $url = $library->url($asset);
+        $this->assertStringContainsString('<a class="pf-gallery__link" data-pf-gallery-large="' . $url . '" href="' . $url . '" aria-label="Image 1 of 1">', $html);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function columnSizes(): array
+    {
+        return [
+            // Gallery.css: 0.75rem between columns, a column at least 8rem wide.
+            '2 columns' => ['2', '(min-width: 16.75rem) calc((100vw - 0.75rem) / 2), 100vw'],
+            '3 columns' => ['3', '(min-width: 25.5rem) calc((100vw - 1.5rem) / 3), 100vw'],
+            '4 columns' => ['4', '(min-width: 34.25rem) calc((100vw - 2.25rem) / 4), 100vw'],
+        ];
+    }
+
+    #[DataProvider('columnSizes')]
+    public function test_sizes_follow_the_columns_and_their_gaps(string $columns, string $sizes): void
+    {
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$this->image('sea', [], 2400, 1600)], 'columns' => $columns]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringContainsString('sizes="' . $sizes . '"', $html);
+    }
+
+    /**
+     * $page rendered as a visitor's page with $engine.
+     *
+     * @param list<array<string, mixed>> $page
+     */
+    private function renderWith(string $engine, array $page): string
+    {
+        if ($engine === 'blade') {
+            $this->useEngine('blade');
+
+            return $this->render('page.blade.php', '@blocks($page)', ['page' => $page]);
+        }
+
+        return $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+    }
+
+    public function test_an_alt_text_of_invisible_spaces_does_not_name_the_link(): void
+    {
+        $blank = $this->image('blank', ['en' => "\u{00A0}"]);
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$blank]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertMatchesRegularExpression('#<a class="pf-gallery__link" href="[^"]+" aria-label="Image 1 of 1">#', $html, 'the link is named by its place, not left with a blank name');
     }
 }

@@ -9,6 +9,7 @@ use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
 use Preflow\Fields\Values\Table as TableValue;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -39,7 +40,7 @@ final class Table extends BlockComponent
     public function resolveState(): void
     {
         $this->table = TableValue::fromStored($this->table)?->toStored();
-        $this->caption = trim($this->caption);
+        $this->caption = Blank::text($this->caption) ? '' : trim($this->caption);
 
         BlockStyles::add($this->assets, __DIR__ . '/Table.css', 'pf-table');
     }

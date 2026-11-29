@@ -15,6 +15,10 @@ use Preflow\I18n\Translator;
  * With a count (since 0.92.1) the text is chosen by it, as Translator::choice() chooses: a text
  * "One block.|:max blocks." gives its first form for 1 and its second otherwise, and the
  * "{1} …|[2,4] …|[5,*] …" forms of PluralResolver work too. A text with one form stays as it is.
+ *
+ * A key of another group (a package's own rule, "block-library.card.needs_title") gives its English
+ * as $englishText (since 0.96.0), so a validator without a translator (a write outside every render)
+ * still names what was wrong instead of showing the key.
  */
 final readonly class Message implements \Stringable
 {
@@ -24,11 +28,15 @@ final readonly class Message implements \Stringable
     /**
      * @param array<string, string> $params :name => value
      * @param int|null              $count  chooses the plural form (since 0.92.1); null: the text has one
+     * @param string|null           $englishText the English text of a key of another group than "validation" (since
+     *                                       0.96.0: a package's rule names its own text), used where no translator
+     *                                       has one; null: the key itself
      */
     public function __construct(
         public string $key,
         public array $params = [],
         public ?int $count = null,
+        public ?string $englishText = null,
     ) {}
 
     public function text(?Translator $translator = null): string
@@ -45,23 +53,14 @@ final readonly class Message implements \Stringable
         return $this->english();
     }
 
-    /** The English text; the key itself when the package has none for it. */
+    /**
+     * The English text: this package's for a "validation." key, else the one given ($englishText);
+     * the key itself when there is none.
+     */
     public function english(): string
     {
-        $value = self::englishTexts();
-        foreach (explode('.', $this->key) as $i => $segment) {
-            if ($i === 0) {
-                if ($segment !== 'validation') {
-                    return $this->key;
-                }
-                continue;
-            }
-            if (!is_array($value) || !array_key_exists($segment, $value)) {
-                return $this->key;
-            }
-            $value = $value[$segment];
-        }
-        if (!is_string($value)) {
+        $value = str_starts_with($this->key, 'validation.') ? self::englishTextOf($this->key) : $this->englishText;
+        if ($value === null) {
             return $this->key;
         }
         if ($this->count !== null) {
@@ -80,6 +79,20 @@ final readonly class Message implements \Stringable
     public function __toString(): string
     {
         return $this->english();
+    }
+
+    /** The text of a "validation." key in lang/en/validation.php; null when it has none. */
+    private static function englishTextOf(string $key): ?string
+    {
+        $value = self::englishTexts();
+        foreach (array_slice(explode('.', $key), 1) as $segment) {
+            if (!is_array($value) || !array_key_exists($segment, $value)) {
+                return null;
+            }
+            $value = $value[$segment];
+        }
+
+        return is_string($value) ? $value : null;
     }
 
     /** @return array<string, mixed> */

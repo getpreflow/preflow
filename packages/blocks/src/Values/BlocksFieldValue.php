@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks\Values;
 
+use Preflow\Blocks\BlockDefinition;
 use Preflow\Blocks\BlockLists;
 use Preflow\Blocks\BlockRegistry;
+use Preflow\Blocks\BlockWalk;
 use Preflow\Blocks\HiddenBlockFields;
 use Preflow\Blocks\Layouts\Rules\MessageRule;
 use Preflow\Data\FieldKinds;
@@ -119,8 +121,7 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
         }
         $registry = ($this->blocks)();
         $refused = HiddenBlockFields::inList($registry, $list, $field->name . '.', $this->labels);
-        $taken = [];
-        $refused += self::doubledUids($registry, $list, $field->name, $taken);
+        $refused += self::doubledUids($registry, $list, $field->name);
         if ($refused !== []) {
             $rules = [];
             foreach ($refused as $key => $message) {
@@ -142,37 +143,28 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
      * uid is a new one. A uid's format is not checked here (a blocks field takes any string as a
      * uid, as it did before 0.95); only LayoutInput, for areas, refuses one that is not 16 hex digits.
      *
-     * @param array<mixed>           $list
-     * @param string                 $at    the list's key ("sections", "sections.0.children")
-     * @param array<array-key, true> $taken the uids already given
+     * @param array<mixed> $list
+     * @param string       $at   the list's key ("sections")
      * @return array<string, Message>
      */
-    private static function doubledUids(BlockRegistry $registry, array $list, string $at, array &$taken): array
+    private static function doubledUids(BlockRegistry $registry, array $list, string $at): array
     {
         $refused = [];
-        foreach ($list as $index => $block) {
-            if (!is_array($block)) {
-                continue;
-            }
-            $here = $at . '.' . $index;
+        $taken = [];
+        // map(), not each(): the blocks nested in a refused one are not checked (as before 0.96).
+        BlockWalk::map($registry, $list, static function (array $block, ?BlockDefinition $definition, string $here, \Closure $children) use (&$taken, &$refused): array {
             $uid = $block['_uid'] ?? null;
             if (is_string($uid) && $uid !== '') {
                 if (isset($taken[$uid])) {
                     $refused[$here . '._uid'] = new Message('validation.layout.uid_twice', ['uid' => $uid]);
-                    continue;
+
+                    return $block;
                 }
                 $taken[$uid] = true;
             }
-            $definition = $registry->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
-            foreach ($definition === null ? [] : $definition->fields as $name => $field) {
-                if (!BlockLists::holds($field) || !array_key_exists($name, $block)) {
-                    continue;
-                }
-                foreach (BlockLists::of($field, $block[$name]) as $path => $nested) {
-                    $refused += self::doubledUids($registry, $nested, $here . '.' . $name . ($path === '' ? '' : '.' . $path), $taken);
-                }
-            }
-        }
+
+            return $children($block);
+        }, $at);
 
         return $refused;
     }

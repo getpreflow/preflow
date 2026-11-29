@@ -7,6 +7,7 @@ namespace App\Seeds;
 use App\Support\SeedActor;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
+use Preflow\Data\Locales;
 use Preflow\Publishing\Publisher;
 
 /**
@@ -34,12 +35,15 @@ final class ContentSeeder
     /** The home page's fixed id, so a rerun finds it. */
     public const string HOME = '2846b3d6afb99ab42774b38439d61197'; // md5('starter-page-1')
 
-    public function __construct(private readonly Publisher $publisher) {}
+    public function __construct(
+        private readonly Publisher $publisher,
+        private readonly Locales $locales,
+    ) {}
 
     public function run(DataManager $data): void
     {
         if ($data->findType('page', self::HOME) === null) {
-            $this->publisher->publish(DynamicRecord::fromArray($data->getTypeRegistry()->get('page'), self::home()), SeedActor::MARKER);
+            $this->publisher->publish(DynamicRecord::fromArray($data->getTypeRegistry()->get('page'), $this->home()), SeedActor::MARKER);
         }
 
         foreach (self::PARTS as $type => $values) {
@@ -58,7 +62,7 @@ final class ContentSeeder
      *
      * @return array<string, mixed>
      */
-    private static function home(): array
+    private function home(): array
     {
         return [
             'uuid' => self::HOME,
@@ -86,8 +90,9 @@ final class ContentSeeder
                 ['_uid' => 'a1000000000000a3', '_block' => 'latest_jobs', 'title' => 'Latest jobs', 'count' => 6],
                 ['_uid' => 'a1000000000000a4', '_block' => 'latest_news', 'title' => 'News', 'count' => 3],
             ],
-            // Folio's "SEO & sharing" section: the page has no description field of its own.
-            '_seo' => ['description' => ['en' => 'A small job board built with Preflow: browse jobs, post jobs as an employer, or read them from the JSON API.']],
+            // Folio's "SEO & sharing" section: the page has no description field of its own. In the
+            // site's default language, which every page of the site falls back to.
+            '_seo' => ['description' => [$this->locales->default => 'A small job board built with Preflow: browse jobs, post jobs as an employer, or read them from the JSON API.']],
         ];
     }
 }

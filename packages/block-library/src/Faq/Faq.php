@@ -8,6 +8,7 @@ use Preflow\BlockLibrary\BlockStyles;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -47,7 +48,7 @@ final class Faq extends BlockComponent
             }
             $question = is_string($item['question'] ?? null) ? trim($item['question']) : '';
             $answer = is_string($item['answer'] ?? null) ? trim($item['answer']) : '';
-            if ($question !== '' && $answer !== '') {
+            if (!Blank::text($question) && !Blank::html($answer)) {
                 $this->questions[] = ['question' => $question, 'answer' => $answer];
             }
         }

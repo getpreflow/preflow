@@ -423,7 +423,8 @@ final class BlockRegistry
         // 3 (0.91): a registry built before the packages' field checks (BlockFieldChecks) is built again;
         // 4 (0.95): $nested, the replaced package blocks and each class's origin (the cache keeps the
         // package blocks' keys, for grouped()'s order).
-        $parts = ['definition:4'];
+        // 5 (0.96): a class declared by two packages registers once.
+        $parts = ['definition:5'];
         $fromPackages = array_flip($fromPackages);
         foreach ($classes as $class) {
             $file = class_exists($class) ? (new \ReflectionClass($class))->getFileName() : false;

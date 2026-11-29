@@ -51,6 +51,13 @@ final class DeclaredLabelsTest extends TestCase
         $this->assertSame('Stellen', $labels->fieldLabel(new TypeFieldDefinition('name', 'string', label: 'Stellen'), 'de'));
     }
 
+    public function test_is_key(): void
+    {
+        $this->assertTrue(DeclaredLabels::isKey('block-library.groups.media'));
+        $this->assertFalse(DeclaredLabels::isKey('Media'));
+        $this->assertFalse(DeclaredLabels::isKey('a.'));
+    }
+
     public function test_key_label_is_translated_with_i18n_and_kept_without(): void
     {
         $translate = static fn (string $key, string $locale): ?string => $key === 'site.types.keyed' ? "T[{$locale}]" : null;

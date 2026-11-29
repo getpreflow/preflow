@@ -119,6 +119,9 @@ Every block follows the same rules, so a site can count on them:
 - **Nothing half-made.** A block whose required value is missing (a hero without a title, a
   gallery whose images are all gone) renders nothing, and an optional part that is empty (a
   caption, a second button) is left out, never printed empty.
+  Since 0.96 a required text that is only blank (spaces, line breaks, no-break or zero-width
+  characters) counts as missing: the text, a question or answer, a quote, a hero's or call to
+  action's title, a caption and a card's title are all judged this way.
 - **No link without a name or an address.** A button is printed only when `link_href()` gives an
   address and `link_label()` a text in the page's language, so a `javascript:` link or a link to
   an unpublished page never renders.
@@ -289,7 +292,10 @@ offered only inside `cards` (it is `nested`; below).
 
 A card has one link: an `<a>` around its title, stretched over the card by CSS. The image is never
 a second link, and no link sits inside another. A card left without a title is not shown, and
-neither is a `cards` block with no card to show.
+neither is a `cards` block with no card to show. Since 0.96 every checked write (Folio's form,
+publishing, an import, a seed, a REST write) refuses a card with neither a title nor a link to a
+page: "A card needs a title, or a link to a page whose title it shows." A draft is checked when it
+is published.
 
 ### `video`: a video that loads only when played
 
@@ -409,6 +415,10 @@ words for screen readers come from the lang files (`block-library.gallery.lightb
 gallery as `data-pf-gallery-*` attributes), so the script holds no words. Without the script, or
 in a browser without `<dialog>`, each thumbnail is still the link to its image's file.
 
+The dialog loads a large variant, not the file: the widest WebP variant the media package makes of
+the image (`ImageTag::sizes()`), which the link carries as `data-pf-gallery-large` (since 0.96).
+An image without variants opens its file, as the link does.
+
 ## A card that links to a record
 
 A card whose own title is empty and whose link points to a record shows the record's title, as the
@@ -430,6 +440,24 @@ The title is used only while the record has an address on the page: none when it
 page's language or its type has no pages. A card that ends up without a title is not shown. So the
 site shows no card for an unpublished or deleted record, no link without a name and no record card
 that links nowhere. Without `RecordTitles`, a record card needs a title of its own.
+
+The card's rule (`Preflow\BlockLibrary\Card\TitleOrPage`, on its `title`) makes the same test as
+the page: a card without a title of its own is saved only when its record has an address and a
+title (in its working copy, see below). Without `RecordTitles` the rule cannot know the title, so
+any card that links to a record is saved (and shows only with a title of its own).
+
+The rule checks the default language of the type's locales only, as `required` does for a
+translatable field: a card whose title is written only in another language is refused, and the
+record must have its address and title in the default language.
+
+Every write judges the linked record by one fixed read, its working copy, whatever the request
+reads (since 0.96). Folio's form, its publish action, REST, `RecordInput` in a script, a seed and an
+import give the same verdict for the same value. The rule asks the bound `RecordAddresses` for its
+`asWritten()` view when it also implements `Preflow\Fields\RecordsAsWritten`; Folio's does, through
+publishing's `LiveContent::findWorkingCopy()`. So a card that links to a draft is saved, and the
+site leaves the card out until the record is published. A site without Folio implements
+`RecordsAsWritten` on its own `RecordAddresses` for the same verdict; without it the rule asks the
+`RecordAddresses` as it is.
 
 ## Replacing a block
 

@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace Preflow\BlockLibrary\Cards;
 
 use Preflow\BlockLibrary\BlockStyles;
+use Preflow\BlockLibrary\Card\LinkedTitle;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
 use Preflow\Core\Context\Contexts;
 use Preflow\Fields\RecordAddresses;
-use Preflow\Fields\RecordTitles;
 use Preflow\Fields\Values\Link;
 use Preflow\Media\ImageTag;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -68,7 +69,7 @@ final class Cards extends BlockComponent
 
     public function resolveState(): void
     {
-        $this->title = trim($this->title);
+        $this->title = Blank::text($this->title) ? '' : trim($this->title);
         $this->heading = $this->title !== '' ? 'h3' : 'h2';
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
         $this->items = [];
@@ -95,9 +96,9 @@ final class Cards extends BlockComponent
     {
         $stored = is_array($card['link'] ?? null) ? $card['link'] : [];
         $link = Link::fromStored($stored);
-        $title = is_string($card['title'] ?? null) ? trim($card['title']) : '';
+        $title = is_string($card['title'] ?? null) && !Blank::text($card['title']) ? trim($card['title']) : '';
         if ($title === '' && $link?->recordType() !== null && $link->recordId() !== null) {
-            $title = trim($this->recordTitle($link->recordType(), $link->recordId()) ?? '');
+            $title = LinkedTitle::of($this->addresses, $link->recordType(), $link->recordId(), Contexts::current()->locale) ?? '';
         }
         if ($title === '') {
             return null;
@@ -114,23 +115,5 @@ final class Cards extends BlockComponent
             'image' => $image !== '' && $this->imageTag->url($image) !== '' ? $image : '',
             'link' => $link !== null ? $stored : [],
         ];
-    }
-
-    /**
-     * The record's title as this render reads it (RecordTitles); null when unknown, not there, or
-     * without an address on this page (not in its language, a type without pages): a card that
-     * takes its title from the record is the record's link, and never links nowhere.
-     */
-    private function recordTitle(string $type, string $id): ?string
-    {
-        if (!$this->addresses instanceof RecordTitles) {
-            return null;
-        }
-        $locale = Contexts::current()->locale;
-        if ($this->addresses->addressOf($type, $id, $locale) === null) {
-            return null;
-        }
-
-        return $this->addresses->titleOf($type, $id, $locale);
     }
 }
