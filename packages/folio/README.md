@@ -1412,7 +1412,9 @@ The editor saves at most `config/blocks.php` `'max_depth'` levels of blocks in a
   the page's language. In the live preview and the whole-page preview the blocks carry the
   click-to-edit markers without a flag (since 0.95: the render is a preview);
   `blocks(record.sections, false)` leaves them off.
-- `{{ folio_block(block) }}` renders one.
+- `{{ folio_block(block) }}` renders one. Like `blocks()`, it marks the block for click-to-edit when the
+  render is a preview (since 0.96); `folio_block(block, false)` does not mark it, unless it sits inside a
+  marked block.
 - `{{ folio_editable('headline') }}` in a block template marks an element for click-to-edit
   (only while a preview renders).
 - For a `richtext` block field, `{{ body|raw }}` is the intended output (sanitized).

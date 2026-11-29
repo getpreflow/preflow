@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-11-29 (v0.95.0)
+> Last updated: 2026-11-29 (v0.96.0)
 
 ## Current State
 
-**v0.95.0** — 12394 tests, 29 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.96.0** — <tests> tests, 29 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,38 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Follow-ups of 0.95 (v0.96.0, released 2026-11-29):** a small release that closes the follow-ups the last folio-breadth release left open. No new feature; five behaviours change.
+  - **Why:** 0.95 shipped with a few edges: a required field accepted a text of only spaces, a rich-text editor's empty shell passed as content, a stored block could not be saved again once it became nested-only, two packages declaring one block class could bring back an excepted block, and a card could link nowhere.
+  - **Fixed (validation):**
+    - `required` refuses text that shows nothing: spaces, tabs, line breaks, no-break spaces and zero-width characters (`Preflow\Validation\Blank`). `'0'` is still a value.
+    - A required `richtext` field refuses an empty HTML shell (`<p></p>`, `<div><br></div>`, `<p>&nbsp;</p>`) through the new `Rules\RequiredHtml`, which the richtext field kind adds. An image, a video or a rule counts as content.
+  - **Fixed (blocks):**
+    - A block class declared by two packages registers once: the first package in the config order decides, and its `except` holds against later packages (0.95 let a later package bring an excepted block back).
+    - `folio_block(block, preview = null)` and `BlockRenderer::renderBlock(?bool $preview = null)` mark the block at the top level of a `Purpose::Preview` render, as `blocks()` does. `false` marks nothing unless the block sits inside a marked block.
+    - `app/Components` is scanned in byte (name) order, so two builds register the same blocks in the same order; an unreadable component directory throws, naming it.
+    - Search text reads the stored row at most once per write (no API change).
+  - **Fixed (block-library):**
+    - A required text that is only blank renders no block: the text, a question or answer, a quote, a hero's or call to action's title, an image's, table's or video's caption, a card's title (no-break and zero-width characters count as blank).
+    - The lightbox loads the widest WebP variant (`data-pf-gallery-large`; the link's `href` stays the file), announces each opening, and the gallery's `sizes` matches `Gallery.css`.
+  - **Changed (blocks):** a nested-only block that is already stored in a list keeps saving. Only a newly placed one (found by its `_uid` and `_block` in the same list under the same parents) is refused. Folio's form checks the offered blocks before it saves.
+  - **Changed (block-library):** a card with neither a title nor a link to a record that has a page address and a title is refused ("A card needs a title, or a link to a page whose title it shows.", in English, German and French). The check is made in the default language; Folio's form judges the linked record by its working copy. The site renders cards by the same test (`Card\LinkedTitle`).
+  - **Changed (blocks):** the blocks cache signature is `definition:5`, so `blocks.cache` is rebuilt once after the upgrade.
+  - **Not changed:** reading a record's locale maps stays as in 0.95 (lenient). A blocks field is a list and never a locale-map candidate; guard tests say so.
+  - **Upgrading:**
+    - **Upgrade every `preflow/*` package together** (one `composer update "preflow/*"`); the composer constraints move at the release.
+    - Run the site's suites and seeds once. What a site checks:
+      - a form, import or seed that puts a space-only value into a required field is refused now, and a required rich-text field refuses an empty editor;
+      - a block class that two packages declare registers once: look at the `except` list of the package that comes first in `config/blocks.php`;
+      - a card with no title and no linked page is refused when saved (a site that wrote such cards in code or a seed sees the new message);
+      - a `folio_block()` call in a preview now carries the editor marks (pass `false` to leave them off).
+    - Nothing to do for the blocks cache: it rebuilds once.
+  - **Docs notes:**
+    - The data README says in one place which writes keep a `show_when`-hidden value (`RecordInput`, `LayoutInput`) and which store what they are given (`saveType()`: imports, seeds); the blocks README links to it.
+    - The validation README describes `required` on blank text and rich text, the blocks README nested-only saves and `BlockRuleSources`, the block-library README the card rule, blank text and the lightbox variant, the Folio README `folio_block`'s second argument.
+  - **Stability record of the release** (from the task reports). *On top* means an addition nobody has to adopt, *new optional interface* a new class or hook nobody has to implement, *changed* something existing code can notice.
+    - **new optional interface:** none. No interface gained a method.
+    - **on top:** `Preflow\Validation\Blank`, `Rules\RequiredHtml`, `Preflow\Data\Labels\DeclaredLabels::isKey()`, `Preflow\Blocks\BlockWalk` (`@internal`), `Preflow\Blocks\BlockRuleSources` (packages add block field rules; asked on every check, so one can be added at any time), the optional `$stored` (an array or a closure) and `$sources` parameters of `BlockValueChecks`, `Message`'s optional `englishText`, `Preflow\BlockLibrary\Card\TitleOrPage` and `LinkedTitle`.
+    - **changed:** `required` on blank text and on rich text; a nested-only block already stored keeps saving; a block class declared by two packages registers once, the first package deciding, with its `except` held; `app/Components` scanned in byte order and an unreadable directory thrown; `folio_block()` and `renderBlock()` default to `null` (marked in a preview); the blocks cache signature (`definition:5`); a card without a title or a linked page refused and not rendered; blank required text renders no block; the lightbox's large variant, announcement and `sizes`.
 - **Folio breadth, release 4 (v0.95.0, released 2026-11-29):** starter blocks a site switches on and restyles, opt-in search of blocks and structured values, and the follow-ups of 0.94. The last of the four folio-breadth releases.
   - **Why:** every site wrote the same blocks again (an opening section, formatted text, an image, a gallery, a quote, a call to action, cards, a video, a table, questions and answers, a divider), each with its own fields, markup and CSS. And loose search never looked into a link's label, a table's cells, an address or the text inside a page's blocks, so a visitor's search missed most of a page built from blocks. Now preflow/block-library brings the blocks, a site lists the package in `config/blocks.php` to switch them on, and a type that asks for it keeps one search text per record that every storage searches as plain text.
   - **Added (block-library):** eleven blocks a site asks for, and two that live only inside one of them. Each is a folder in `src/` with its class, a Twig and a Blade template and plain CSS; labels, help and options in English, German and French.

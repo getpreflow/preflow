@@ -133,6 +133,11 @@ the request's language when it is a lang key):
 ```
 
 An area whose `allowed` leaves it out refuses it once, as any block the area does not take.
+
+Since 0.96 the refusal is for a newly placed block only. A nested-only block that is already stored
+in a list (found by its `_uid` and `_block` in the same list under the same parents) keeps saving,
+so a record written before the block became nested can still be edited. Folio's form checks the
+offered blocks before it saves.
 `BlockDefinition::$nested` holds the flag, and `ContentDescription::sections()` tells an API client
 (`"nested": true`), so a client-built editor offers it in the same places. Nested blocks are usually
 data-only, as here: the parent's template prints them.
@@ -248,11 +253,10 @@ The stored block keeps the value. For values you read yourself, ask the registry
 Without any `show_when`, they return what they are given.
 
 A write keeps the value as well (0.95): a field its `show_when` hides takes the stored block's value
-whatever the write gives (`null`, as the API reads it, another value, or nothing), in a `blocks`
-field and nested blocks as in `_areas` and `areas` fields. The stored block is found by its `_uid`
-anywhere in the stored value. A new block keeps nothing for a hidden field. So an API client that
-reads a record and writes it back unchanged never loses a hidden value: every write through
-`RecordInput` or `LayoutInput` (Folio's form, a REST API) keeps it alike.
+whatever the write gives, in a `blocks` field and in nested blocks. Which writes do this, and which
+store what they are given, is explained once, in the data README (section "Conditional fields: `show_when`", "Which path keeps what")
+(`RecordInput` and `LayoutInput` keep; `saveType()` does not). The stored block is found by its
+`_uid` anywhere in the stored value; a new block keeps nothing for a hidden field.
 
 In PHP, the same renderer: `$container->get(Preflow\Blocks\BlockRenderer::class)->render($items)`.
 The registry of all block types is `Preflow\Blocks\BlockRegistry` (`all()`, `get($key)`,

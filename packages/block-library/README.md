@@ -119,6 +119,9 @@ Every block follows the same rules, so a site can count on them:
 - **Nothing half-made.** A block whose required value is missing (a hero without a title, a
   gallery whose images are all gone) renders nothing, and an optional part that is empty (a
   caption, a second button) is left out, never printed empty.
+  Since 0.96 a required text that is only blank (spaces, line breaks, no-break or zero-width
+  characters) counts as missing: the text, a question or answer, a quote, a hero's or call to
+  action's title, a caption and a card's title are all judged this way.
 - **No link without a name or an address.** A button is printed only when `link_href()` gives an
   address and `link_label()` a text in the page's language, so a `javascript:` link or a link to
   an unpublished page never renders.

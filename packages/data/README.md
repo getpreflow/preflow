@@ -2407,10 +2407,11 @@ $dm->saveType(DynamicRecord::fromArray($type, $values));
 
 It takes a block's fields as well (`keepStored($definition->fields, $block, $storedBlock)`).
 
-Which path keeps what: an edit through `RecordInput` or `LayoutInput` (Folio's form, the REST API)
-keeps the stored value of a field its `show_when` hides, in blocks too, whatever was sent; `saveType()`
-stores the whole record it is given (an import, a seed), and its checks skip the hidden fields. So
-every path checks alike, and only an edit merges.
+**Which path keeps what.** An edit through `RecordInput` or `LayoutInput` (Folio's form, the REST API)
+keeps the stored value of a field its `show_when` hides, in blocks too, whatever was sent. Nothing
+else does. `saveType()` stores the whole record it is given (an import, a seed), so a hidden field
+holds exactly what you passed; its checks skip the hidden fields, as every path's do. So every path
+checks alike, and only an edit merges. The blocks README links here instead of repeating this.
 
 When the registry is built (at boot, or when `preflow optimize` builds the boot manifest), a
 rule that cannot work is refused with a `ShowWhenException` naming the type and the field: a
