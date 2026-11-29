@@ -132,7 +132,7 @@ test('the close button closes it, and the next click opens the same dialog again
     assert.deepEqual(shown(dialog), ['/media/a.png', 'The sea']);
 });
 
-test('each move is announced, and an image without alt text takes its link\'s name', () => {
+test('each move is announced, and an image without alt text takes its link\'s name', async () => {
     const w = createWindow();
     const { root, links } = gallery(w, [['/media/a.png', 'The sea'], ['/media/b.png', '', 'Bild 2 von 2']]);
     load(w, GALLERY_JS);
@@ -142,10 +142,25 @@ test('each move is announced, and an image without alt text takes its link\'s na
     const status = dialog.querySelector('.pf-gallery__status');
 
     assert.equal(status.getAttribute('aria-live'), 'polite');
+    await settle();
     assert.equal(status.textContent, 'Bild 1 von 2', 'the gallery\'s words with the place filled in');
     dialog.keydown('ArrowRight');
     assert.equal(status.textContent, 'Bild 2 von 2');
     assert.deepEqual(shown(dialog), ['/media/b.png', 'Bild 2 von 2'], 'no empty alt in the lightbox');
+});
+
+test('the first opening\'s status is set once the live region is in the document, so it is announced', async () => {
+    const { w, root, links } = page();
+
+    links[1].click();
+    const status = dialogOf(root).querySelector('.pf-gallery__status');
+
+    assert.ok(w.document.body.contains(status), 'the live region is in the document');
+    assert.equal(status.textContent, '', 'empty when it is added: a screen reader announces a change, not a region added with its text');
+    await settle();
+    assert.equal(status.textContent, 'Bild 2 von 3', 'its text set in a later task');
+    button(dialogOf(root), 'next').click();
+    assert.equal(status.textContent, 'Bild 3 von 3', 'a move inside the open dialog changes the region at once');
 });
 
 test('the dialog loads the large variant the link names, the file without one', () => {

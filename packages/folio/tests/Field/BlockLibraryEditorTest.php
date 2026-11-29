@@ -76,6 +76,28 @@ final class BlockLibraryEditorTest extends TestCase
         $this->assertMatchesRegularExpression('~value="space"[^>]*checked|checked[^>]*value="space"|<option value="space" selected~', $form, 'the stored kind is chosen');
     }
 
+    /** A select option labelled by plain text shows as written in the form, next to one labelled by a key (in the interface language). */
+    #[RunInSeparateProcess]
+    public function test_select_option_labels_given_as_text_show_as_written_in_the_form(): void
+    {
+        $this->write('config/folio.php', "<?php\nreturn ['path' => '/folio', 'locale' => 'de'];\n");
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Folio\\Tests\\Fixtures\\Blocks\\PrintSizeBlock::class]];\n");
+        $this->write('lang/de/site.php', "<?php\nreturn ['blocks' => ['print' => ['large' => 'Großdruck']]];\n");
+        $this->working('post', 'p1', [
+            'title' => ['en' => 'Hello'],
+            'slug' => ['en' => 'hello'],
+            'sections' => [['_uid' => '3c3c3c3c3c3c3c3c', '_block' => 'print_size', 'size' => 'l']],
+        ]);
+
+        $response = $this->get('/folio/post/p1/edit');
+        $form = (string) $response->getBody();
+        $this->assertSame(200, $response->getStatusCode(), substr($form, 0, 3000));
+
+        $this->assertMatchesRegularExpression('~<option value="s"[^>]*>Small print</option>~', $form, 'a plain label stays as written');
+        $this->assertMatchesRegularExpression('~<option value="l"[^>]*selected[^>]*>Großdruck</option>~', $form, 'a key in the interface language, the stored option chosen');
+        $this->assertStringNotContainsString('site.blocks.print', $form);
+    }
+
     /** @return array<string, array{string, string}> */
     public static function cardRefusals(): array
     {

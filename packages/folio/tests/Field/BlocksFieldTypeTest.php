@@ -450,4 +450,50 @@ final class BlocksFieldTypeTest extends TestCase
         $this->assertSame('Ein Angebot hervorheben', $field['groups']['Werbung'][0]['description']);
         $this->assertSame('Link', $field['groups']['Blöcke'][0]['label']);
     }
+
+    public function test_select_option_labels_given_as_text_show_as_written(): void
+    {
+        $lang = $this->uploads . '/lang';
+        mkdir($lang . '/de', 0777, true);
+        file_put_contents($lang . '/de/site.php', "<?php return ['blocks' => ['print' => ['large' => 'Großdruck']]];");
+        $translator = new \Preflow\I18n\Translator($lang, 'de', 'en');
+        $translator->addDefaults('folio', dirname(__DIR__, 2) . '/lang');
+        $engine = new class implements \Preflow\View\TemplateEngineInterface {
+            /** @var list<array{0: string, 1: array<string, mixed>}> */
+            public array $calls = [];
+            public function render(string $template, array $context = []): string
+            {
+                $this->calls[] = [$template, $context];
+
+                return '';
+            }
+            public function exists(string $template): bool { return true; }
+            public function addFunction(\Preflow\View\TemplateFunctionDefinition $function): void {}
+            public function addGlobal(string $name, mixed $value): void {}
+            public function getTemplateExtension(): string { return 'twig'; }
+            public function addNamespace(string $namespace, string $path): void {}
+        };
+        $fields = new FieldTypeRegistry();
+        $fields->register(new \Preflow\Folio\Field\Types\SelectFieldType());
+        $blocks = new BlocksFieldType(new BlockRegistry([\Preflow\Folio\Tests\Fixtures\Blocks\PrintSizeBlock::class]), $fields, 4, null, $engine);
+        $fields->register($blocks);
+
+        self::inAdmin($translator, static fn () => $blocks->renderEditor(new \Preflow\Folio\Field\FieldContext(
+            name: 'body',
+            value: [['_block' => 'print_size', '_uid' => self::A, 'size' => 's']],
+            locale: 'en',
+            locales: Locales::single('en'),
+        )));
+
+        $card = null;
+        foreach ($engine->calls as [$template, $context]) {
+            if ($template === '@folio/admin/blocks/card.twig') {
+                $card = implode('', $context['fields']);
+            }
+        }
+        $this->assertNotNull($card);
+        $this->assertMatchesRegularExpression('~<option value="s"[^>]*>Small print</option>~', $card, 'a plain label stays as written');
+        $this->assertMatchesRegularExpression('~<option value="l"[^>]*>Großdruck</option>~', $card, 'a key in the interface language');
+        $this->assertStringNotContainsString('site.blocks', $card);
+    }
 }

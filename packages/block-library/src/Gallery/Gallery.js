@@ -40,9 +40,20 @@ function preflowGallery(doc) {
         full.setAttribute('src', link.getAttribute('data-pf-gallery-large') || link.getAttribute('href'));
         /* The thumbnail's alt text; without one, the link's name ("Image 2 of 5"). */
         full.setAttribute('alt', (thumb && thumb.getAttribute('alt')) || link.getAttribute('aria-label') || '');
-        /* Announced on each move (aria-live): "Image 2 of 5", in the gallery's words. */
-        dialog.querySelector('.pf-gallery__status').textContent = (root.getAttribute('data-pf-gallery-position') || '')
+        /* Announced on each move (aria-live): "Image 2 of 5", in the gallery's words. A screen reader
+           announces a change of a live region already in the document, not one added with its text:
+           on the dialog's first opening the region is new, so its text is set in a later task. */
+        var status = dialog.querySelector('.pf-gallery__status');
+        dialog.preflowStatus = (root.getAttribute('data-pf-gallery-position') || '')
             .replace(':count', String(count)).replace(':n', String(index + 1));
+        if (dialog.preflowLive) {
+            status.textContent = dialog.preflowStatus;
+        } else {
+            setTimeout(function () {
+                dialog.preflowLive = true;
+                status.textContent = dialog.preflowStatus;
+            }, 0);
+        }
         dialog.querySelector('button.pf-gallery__previous').hidden = count < 2;
         dialog.querySelector('button.pf-gallery__next').hidden = count < 2;
         dialog.preflowIndex = index;

@@ -13,6 +13,7 @@ use Preflow\Fields\RecordAddresses;
 use Preflow\Fields\RecordTitles;
 use Preflow\Fields\Values\Link;
 use Preflow\Media\ImageTag;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -68,7 +69,7 @@ final class Cards extends BlockComponent
 
     public function resolveState(): void
     {
-        $this->title = trim($this->title);
+        $this->title = Blank::text($this->title) ? '' : trim($this->title);
         $this->heading = $this->title !== '' ? 'h3' : 'h2';
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
         $this->items = [];
@@ -95,9 +96,10 @@ final class Cards extends BlockComponent
     {
         $stored = is_array($card['link'] ?? null) ? $card['link'] : [];
         $link = Link::fromStored($stored);
-        $title = is_string($card['title'] ?? null) ? trim($card['title']) : '';
+        $title = is_string($card['title'] ?? null) && !Blank::text($card['title']) ? trim($card['title']) : '';
         if ($title === '' && $link?->recordType() !== null && $link->recordId() !== null) {
-            $title = trim($this->recordTitle($link->recordType(), $link->recordId()) ?? '');
+            $title = $this->recordTitle($link->recordType(), $link->recordId()) ?? '';
+            $title = Blank::text($title) ? '' : trim($title);
         }
         if ($title === '') {
             return null;

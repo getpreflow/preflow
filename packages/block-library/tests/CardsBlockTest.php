@@ -333,4 +333,18 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
     {
         return ['_uid' => $uid, '_block' => 'card', 'title' => $title, 'link' => ['kind' => 'record', 'target' => ['type' => 'post', 'id' => $id]]];
     }
+
+    public function test_titles_of_invisible_spaces_are_no_titles(): void
+    {
+        $page = [['_uid' => 'c1', '_block' => 'cards', 'title' => "\u{00A0}", 'cards' => [
+            ['_uid' => 'k1', '_block' => 'card', 'title' => 'One'],
+            ['_uid' => 'k2', '_block' => 'card', 'title' => " \u{00A0}\u{200B}", 'text' => 'Orphan text'],
+        ]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringNotContainsString('pf-cards__heading', $html, 'no empty heading over the cards');
+        $this->assertStringContainsString('<ul class="pf-cards__list"><li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">One</h2></div></li></ul>', $html, 'the cards are the headings; a card without a visible title is left out');
+        $this->assertStringNotContainsString('Orphan', $html);
+    }
 }

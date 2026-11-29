@@ -13,6 +13,7 @@ use Preflow\I18n\Translator;
 use Preflow\Media\ImageTag;
 use Preflow\Media\LocaleProvider;
 use Preflow\Media\MediaLibrary;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 use Preflow\View\JsPosition;
 
@@ -27,9 +28,9 @@ use Preflow\View\JsPosition;
  *
  * The template gets items (the images the library still has, in the editor's order, each
  * {id, label, large}; none: the block renders nothing), columns ("2", "3" or "4"), lightbox and
- * sizes (the thumbnails' sizes attribute for that many columns). An
+ * sizes (the thumbnails' sizes attribute for that many columns and the gaps between them). An
  * item's label is null when its image has an alt text in the page's language (the alt names the
- * link around it); without one it is "Image 2 of 5" (block-library.gallery.open),
+ * link around it); without one (or a blank one) it is "Image 2 of 5" (block-library.gallery.open),
  * printed as the link's aria-label, so no link is left without a name. Its large (since 0.96) is
  * the address of the widest WebP variant the media package makes of the image (ImageTag::sizes()),
  * else the file's (media_url()): with the lightbox on, the link carries it as
@@ -79,18 +80,20 @@ final class Gallery extends BlockComponent
         $this->items = [];
         foreach ($this->images as $i => $id) {
             $asset = $this->library->find($id);
-            $alt = trim($asset?->altFor($locale, $this->locales->default()) ?? '');
+            $alt = $asset?->altFor($locale, $this->locales->default()) ?? '';
             // The lightbox's image: the widest WebP variant the media package makes, else the file.
             $sizes = $asset !== null ? $this->imageTag->sizes($asset) : [];
             $this->items[] = [
                 'id' => $id,
-                'label' => $alt !== '' ? null : $this->translator->get('block-library.gallery.open', ['n' => $i + 1, 'count' => $count]),
+                'label' => !Blank::text($alt) ? null : $this->translator->get('block-library.gallery.open', ['n' => $i + 1, 'count' => $count]),
                 'large' => $sizes !== [] ? $sizes[max(array_keys($sizes))] : $this->imageTag->url($id),
             ];
         }
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
-        // A thumbnail is a column wide from about 40rem up, the whole width below (Gallery.css).
-        $this->sizes = '(min-width: 40rem) ' . intdiv(100, (int) $this->columns) . 'vw, 100vw';
+        // A thumbnail is a column wide from 40rem up (the width less the gaps between the columns,
+        // 1.5rem each, shared by the columns), the whole width below.
+        $columns = (int) $this->columns;
+        $this->sizes = '(min-width: 40rem) calc((100vw - ' . ($columns - 1) * 1.5 . 'rem) / ' . $columns . '), 100vw';
 
         BlockStyles::add($this->assets, __DIR__ . '/Gallery.css', 'pf-gallery');
         if ($this->lightbox && $this->items !== []) {

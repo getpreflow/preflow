@@ -9,6 +9,7 @@ use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
 use Preflow\Media\ImageTag;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -46,7 +47,7 @@ final class Image extends BlockComponent
     public function resolveState(): void
     {
         $this->image = trim($this->image) !== '' && $this->imageTag->url($this->image) !== '' ? trim($this->image) : '';
-        $this->caption = trim($this->caption);
+        $this->caption = Blank::text($this->caption) ? '' : trim($this->caption);
         $this->width = in_array($this->width, self::WIDTHS, true) ? $this->width : 'content';
 
         BlockStyles::add($this->assets, __DIR__ . '/Image.css', 'pf-image');

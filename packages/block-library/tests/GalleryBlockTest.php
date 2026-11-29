@@ -180,6 +180,26 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $this->assertStringContainsString('<a class="pf-gallery__link" href="' . $url . '" data-pf-gallery-large="' . $url . '" aria-label="Image 1 of 1">', $html);
     }
 
+    /** @return array<string, array{string, string}> */
+    public static function columnSizes(): array
+    {
+        return [
+            '2 columns' => ['2', '(min-width: 40rem) calc((100vw - 1.5rem) / 2), 100vw'],
+            '3 columns' => ['3', '(min-width: 40rem) calc((100vw - 3rem) / 3), 100vw'],
+            '4 columns' => ['4', '(min-width: 40rem) calc((100vw - 4.5rem) / 4), 100vw'],
+        ];
+    }
+
+    #[DataProvider('columnSizes')]
+    public function test_sizes_follow_the_columns_and_their_gaps(string $columns, string $sizes): void
+    {
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$this->image('sea', [], 2400, 1600)], 'columns' => $columns]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringContainsString('sizes="' . $sizes . '"', $html);
+    }
+
     /**
      * $page rendered as a visitor's page with $engine.
      *
@@ -194,5 +214,15 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         }
 
         return $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+    }
+
+    public function test_an_alt_text_of_invisible_spaces_does_not_name_the_link(): void
+    {
+        $blank = $this->image('blank', ['en' => "\u{00A0}"]);
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$blank]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertMatchesRegularExpression('#<a class="pf-gallery__link" href="[^"]+" aria-label="Image 1 of 1">#', $html, 'the link is named by its place, not left with a blank name');
     }
 }

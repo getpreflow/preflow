@@ -32,6 +32,10 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
             'divider space' => [[['_uid' => 'd2', '_block' => 'divider', 'kind' => 'space', 'size' => 'l']]],
             'hero with text, button and image' => [[['_uid' => 'h1', '_block' => 'hero', 'title' => ['en' => 'Welcome <home>', 'de' => 'Willkommen'], 'text' => ['en' => "One\ntwo\n\nThree & four", 'de' => 'Eins'], 'image' => 'asset:harbour', 'button' => ['kind' => 'url', 'target' => '/visit', 'label' => ['en' => 'Visit', 'de' => 'Besuch'], 'new_tab' => true]]]],
             'hero title only' => [[['_uid' => 'h2', '_block' => 'hero', 'title' => 'Only this', 'button' => ['kind' => 'url', 'target' => 'javascript:x', 'label' => 'No']]]],
+            // A button with an address and a blank label (empty, blank in the language, none at all).
+            'hero, button label empty' => [[['_uid' => 'h3', '_block' => 'hero', 'title' => 'Blank button', 'button' => ['kind' => 'url', 'target' => '/visit', 'label' => '']]]],
+            'hero, button label blank' => [[['_uid' => 'h4', '_block' => 'hero', 'title' => 'Blank button', 'button' => ['kind' => 'url', 'target' => '/visit', 'label' => ['en' => '  ']]]]],
+            'hero, button label none' => [[['_uid' => 'h5', '_block' => 'hero', 'title' => 'Blank button', 'button' => ['kind' => 'url', 'target' => '/visit', 'label' => []]]]],
             'image with caption' => [[['_uid' => 'i1', '_block' => 'image', 'image' => 'asset:door', 'caption' => ['en' => 'A <b>door</b>', 'de' => 'Eine Tür'], 'width' => 'wide']]],
             'image without caption' => [[['_uid' => 'i2', '_block' => 'image', 'image' => 'asset:door']]],
             'gallery with lightbox' => [[['_uid' => 'g1', '_block' => 'gallery', 'images' => ['asset:sea', 'asset:noalt-hill'], 'columns' => '2', 'lightbox' => true]]],

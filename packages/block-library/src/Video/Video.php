@@ -11,6 +11,7 @@ use Preflow\Blocks\BlockField;
 use Preflow\Fields\EmbedProviders;
 use Preflow\Fields\Values\Embed;
 use Preflow\I18n\Translator;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -48,7 +49,7 @@ final class Video extends BlockComponent
     public function resolveState(): void
     {
         $this->video = Embed::fromStored($this->video, $this->providers)?->toStored();
-        $this->caption = trim($this->caption);
+        $this->caption = Blank::text($this->caption) ? '' : trim($this->caption);
         $this->title = $this->caption !== '' ? $this->caption : $this->translator->get('block-library.video.label');
 
         BlockStyles::add($this->assets, __DIR__ . '/Video.css', 'pf-video');
