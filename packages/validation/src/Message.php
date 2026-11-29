@@ -17,7 +17,7 @@ use Preflow\I18n\Translator;
  * "{1} …|[2,4] …|[5,*] …" forms of PluralResolver work too. A text with one form stays as it is.
  *
  * A key of another group (a package's own rule, "block-library.card.needs_title") gives its English
- * as $english (since 0.96.0), so a validator without a translator (a write outside every render)
+ * as $englishText (since 0.96.0), so a validator without a translator (a write outside every render)
  * still names what was wrong instead of showing the key.
  */
 final readonly class Message implements \Stringable
@@ -28,7 +28,7 @@ final readonly class Message implements \Stringable
     /**
      * @param array<string, string> $params :name => value
      * @param int|null              $count  chooses the plural form (since 0.92.1); null: the text has one
-     * @param string|null           $english the English text of a key of another group than "validation" (since
+     * @param string|null           $englishText the English text of a key of another group than "validation" (since
      *                                       0.96.0: a package's rule names its own text), used where no translator
      *                                       has one; null: the key itself
      */
@@ -36,7 +36,7 @@ final readonly class Message implements \Stringable
         public string $key,
         public array $params = [],
         public ?int $count = null,
-        public ?string $english = null,
+        public ?string $englishText = null,
     ) {}
 
     public function text(?Translator $translator = null): string
@@ -54,12 +54,12 @@ final readonly class Message implements \Stringable
     }
 
     /**
-     * The English text: this package's for a "validation." key, else the one given ($english);
+     * The English text: this package's for a "validation." key, else the one given ($englishText);
      * the key itself when there is none.
      */
     public function english(): string
     {
-        $value = str_starts_with($this->key, 'validation.') ? self::englishText($this->key) : $this->english;
+        $value = str_starts_with($this->key, 'validation.') ? self::englishTextOf($this->key) : $this->englishText;
         if ($value === null) {
             return $this->key;
         }
@@ -82,7 +82,7 @@ final readonly class Message implements \Stringable
     }
 
     /** The text of a "validation." key in lang/en/validation.php; null when it has none. */
-    private static function englishText(string $key): ?string
+    private static function englishTextOf(string $key): ?string
     {
         $value = self::englishTexts();
         foreach (array_slice(explode('.', $key), 1) as $segment) {

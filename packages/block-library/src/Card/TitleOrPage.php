@@ -50,6 +50,6 @@ final readonly class TitleOrPage implements ValidationRule
             return true;
         }
 
-        return new Message(self::MESSAGE, english: self::ENGLISH);
+        return new Message(self::MESSAGE, englishText: self::ENGLISH);
     }
 }

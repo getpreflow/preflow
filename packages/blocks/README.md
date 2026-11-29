@@ -689,9 +689,11 @@ $container->get(Preflow\Blocks\BlockFieldChecks::class)->add(static function (ar
 **Rules for block fields (0.96).** A package gives a block's field rules of its own through
 `BlockRuleSources`, in its provider's `register()` or `boot()`, bound the same way. Every validated
 write runs them, as it runs a field's `validate`. A source is a closure of the field and its block
-that returns the field's rules (`[]` for any other field). The block value checks read the sources
-when they are first built, on the first write, so a request that writes nothing builds neither the
-registry nor the checks. preflow/block-library gives the card's title its rule this way.
+that returns the field's rules (`[]` for any other field). The block value checks ask every
+source on each check, so a source added in `boot()` applies too, and adding one builds nothing.
+Without Folio, a request that writes nothing builds neither the registry nor the checks (Folio
+builds the checks at boot for its own field rules). preflow/block-library gives the card's title
+its rule this way.
 
 ```php
 if (!$container->bound(Preflow\Blocks\BlockRuleSources::class)) {

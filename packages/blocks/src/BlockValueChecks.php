@@ -28,7 +28,7 @@ use Preflow\Validation\ValidatorFactory;
  * values, in the default language: each field's "validate" ("required" included), a select's
  * options (SelectRules, "options_from" reading the same block), the field type's checks
  * (FieldKinds::rules(): since 0.94 a nested blocks field's "min" and "max", Rules\BlockCount, keyed
- * "<field>.<uid>.<child>") and the rules an adapter adds (extraRules()). A field its show_when hides
+ * "<field>.<uid>.<child>") and the rules an adapter or package adds (extraRules(), BlockRuleSources). A field its show_when hides
  * is not checked, nor is a field of the record its show_when hides or that the caller gives no
  * rules ([]: Folio's read-only fields). Lists nest to any depth; a block no class declares (any
  * more) is skipped.
@@ -69,6 +69,8 @@ final class BlockValueChecks
         private readonly ?AreaLayoutSets $sets = null,
         /** @var (\Closure(string): string)|null a block's label as a refusal names it (since 0.95: translated); null: the label as declared */
         private readonly ?\Closure $blockLabels = null,
+        /** The packages' rule sources (0.96), asked on every check: a source added later (in a provider's boot()) applies too. */
+        private readonly ?BlockRuleSources $sources = null,
     ) {}
 
     /**
@@ -304,7 +306,7 @@ final class BlockValueChecks
     private function rulesOf(TypeFieldDefinition $field, BlockDefinition $block): array
     {
         $lists = [$field->validate, SelectRules::of($field, $block->fields, $this->kinds, $this->labels !== null ? ($this->labels)() : null), $this->kinds->rulesOf($field)];
-        foreach ($this->extraRules as $extra) {
+        foreach ([...$this->extraRules, ...($this->sources?->all() ?? [])] as $extra) {
             $lists[] = $extra($field, $block);
         }
         $rules = [];
