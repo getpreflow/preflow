@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Preflow\Folio\Tests\Support\PublishingScaffold;
+use Preflow\Testing\ChecksFrameBalance;
 
 /**
  * The starter blocks of preflow/block-library in Folio's editor (0.95): each block's icon is drawn
@@ -16,6 +17,7 @@ use Preflow\Folio\Tests\Support\PublishingScaffold;
  */
 final class BlockLibraryEditorTest extends TestCase
 {
+    use ChecksFrameBalance;
     use PublishingScaffold;
 
     protected function setUp(): void
