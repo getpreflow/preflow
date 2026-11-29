@@ -34,7 +34,11 @@ final class SwitchOnTest extends BlockLibraryAppTestCase
 
         $keys = array_keys($this->app()->container()->get(BlockRegistry::class)->all());
 
-        $this->assertSame(['columns', 'hero', 'text', 'image', 'gallery', 'quote', 'divider'], array_slice($keys, 0, 7), 'the package\'s order: always-on, then on request');
+        $this->assertSame(
+            ['hero', 'text', 'quote', 'call_to_action', 'cards', 'card', 'faq', 'faq_item', 'image', 'gallery', 'video', 'table', 'columns', 'divider'],
+            array_slice($keys, 0, 14),
+            'the package\'s order by its groups (content, media, layout); in each, always-on, then on request',
+        );
         $this->assertSame('note', $keys[array_key_last($keys)], 'config/blocks.php classes after the packages\'');
     }
 
