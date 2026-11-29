@@ -1922,7 +1922,10 @@ literally. Unlike `search()`, which keeps using exactly the `searchable: true` f
   Mark secrets (password hashes, tokens) `"searchable": false` as well.
 - `fields:` restricts the search to the named fields; names the type does not have are dropped,
   and so are `searchable: false` fields and hidden fields without `searchable: true` — naming a
-  field never makes it searchable. A type with nothing searchable matches no record.
+  field never makes it searchable. A type with nothing searchable matches no record. Naming a
+  field whose words live in the search text (a structured or blocks field, "Searching structured
+  values" below) searches the whole search text, the words of the type's other such fields too:
+  it is one column.
 - A relation field is searched one level deep: the word is matched against the target's
   `labelField` (else the target type's `titleField`, else its first `string` field that is not hidden) and its text fields, by the
   same rules (hidden fields left out), and the records pointing at a matching target match.
@@ -2403,6 +2406,11 @@ $dm->saveType(DynamicRecord::fromArray($type, $values));
 ```
 
 It takes a block's fields as well (`keepStored($definition->fields, $block, $storedBlock)`).
+
+Which path keeps what: an edit through `RecordInput` or `LayoutInput` (Folio's form, the REST API)
+keeps the stored value of a field its `show_when` hides, in blocks too, whatever was sent; `saveType()`
+stores the whole record it is given (an import, a seed), and its checks skip the hidden fields. So
+every path checks alike, and only an edit merges.
 
 When the registry is built (at boot, or when `preflow optimize` builds the boot manifest), a
 rule that cannot work is refused with a `ShowWhenException` naming the type and the field: a
