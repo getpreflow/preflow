@@ -173,6 +173,42 @@ final class PackageBlocksTest extends BlocksAppTestCase
         $this->registry();
     }
 
+    public function test_a_class_declared_by_two_packages_registers_once_in_the_first_package_s_order(): void
+    {
+        $second = ['name' => 'acme/second', 'extra' => ['preflow' => ['blocks' => [LibraryGallery::class, LibraryColumns::class]]]];
+        $this->write('vendor/composer/installed.json', (string) json_encode(['packages' => [self::library(), $second]]));
+
+        // The second package lists the library's gallery and columns again and leaves both out by
+        // "except": the first package's switch decides, in the first package's order.
+        $this->config("'packages' => ['" . self::LIBRARY . "' => true, 'acme/second' => ['except' => ['gallery', 'lib_columns']]]");
+        $this->assertSame(['banner', 'quote', 'lib_columns', 'hero', 'gallery', 'faq', 'faq_item'], array_keys($this->fresh()->all()));
+
+        // Without the "except" it is the same class: registered once, still in the first package's order.
+        $this->config("'packages' => ['" . self::LIBRARY . "' => true, 'acme/second' => true]");
+        $this->assertSame(['banner', 'quote', 'lib_columns', 'hero', 'gallery', 'faq', 'faq_item'], array_keys($this->fresh()->all()));
+
+        // The first package's "except" decides too: a later package does not bring the block back.
+        $this->config("'packages' => ['" . self::LIBRARY . "' => ['except' => ['gallery', 'lib_columns']], 'acme/second' => true]");
+        $this->assertSame(['banner', 'quote', 'hero', 'faq', 'faq_item'], array_keys($this->fresh()->all()));
+    }
+
+    public function test_cache_signature_is_definition_5(): void
+    {
+        $class = SiteHero::class;
+        $mtime = filemtime((string) (new \ReflectionClass($class))->getFileName());
+        $signature = (new \ReflectionMethod(BlockRegistry::class, 'signature'))->invoke(null, [$class]);
+        $this->assertSame(hash('xxh3', "definition:5|{$class}@{$mtime}"), $signature);
+
+        // A cache written under definition:4 is rebuilt.
+        $cache = $this->dir . '/storage/cache/blocks.cache';
+        BlockRegistry::discover([], '', [$class], $cache, useCache: true);
+        $stored = unserialize((string) file_get_contents($cache));
+        $stored['signature'] = hash('xxh3', "definition:4|{$class}@{$mtime}");
+        $stored['blocks'] = [];
+        file_put_contents($cache, serialize($stored));
+        $this->assertSame(['hero'], array_keys(BlockRegistry::discover([], '', [$class], $cache, useCache: true)->all()));
+    }
+
     public function test_a_site_without_packages_config_registers_what_it_did(): void
     {
         $this->assertSame(['banner', 'quote', 'lib_columns'], array_keys($this->registry()->all()), 'no config/blocks.php: the always-on blocks, nothing else');

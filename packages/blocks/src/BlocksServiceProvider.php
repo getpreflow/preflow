@@ -38,6 +38,7 @@ use Preflow\Data\Describe\DescriptionContributors;
 use Preflow\Data\DynamicRecord;
 use Preflow\Data\FieldKinds;
 use Preflow\Data\Html\HtmlCleaner;
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Data\Html\SymfonyHtmlCleaner;
 use Preflow\Data\Locales;
 use Preflow\Data\Migration\MigrationRegistry;
@@ -352,12 +353,19 @@ final class BlocksServiceProvider extends ServiceProvider
         }
 
         $classes = [];
+        // The classes an earlier package decided on (since 0.96): a class two packages declare is
+        // registered once, by the first package in config/blocks.php order that has it switched on or
+        // off (its group order, its "except"); a later package's declaration is the same class.
+        $decided = [];
         foreach ($installed as $name => $package) {
             $always = self::declaredBy($package, 'blocks');
             // Checked whether or not the site asks for them, so a package's mistake shows where it is installed.
             $onRequest = self::declaredBy($package, 'blocks-on-request');
+            $offered = isset($except[$name]) ? [...$onRequest, ...$always] : $always;
+            $own = array_values(array_diff($always, $decided));
             if (!isset($except[$name])) {
-                $classes = [...$classes, ...self::inGroupOrder($always, [...$onRequest, ...$always])];
+                $classes = [...$classes, ...self::inGroupOrder($own, [...$onRequest, ...$always])];
+                $decided = [...$decided, ...$offered];
                 continue;
             }
             $keys = [];
@@ -373,10 +381,11 @@ final class BlocksServiceProvider extends ServiceProvider
             // package's group order (inGroupOrder()).
             $switchedOn = [];
             foreach ([...$always, ...array_keys($keys)] as $class) {
-                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $switchedOn, true)) {
+                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $switchedOn, true) && !in_array($class, $decided, true)) {
                     $switchedOn[] = $class;
                 }
             }
+            $decided = [...$decided, ...$offered];
             $classes = [...$classes, ...self::inGroupOrder($switchedOn, [...$onRequest, ...$always])];
         }
 
@@ -817,7 +826,7 @@ final class BlocksServiceProvider extends ServiceProvider
     private static function blockLabels(Container $container): \Closure
     {
         return static function (string $label) use ($container): string {
-            if (preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $label) !== 1 || !class_exists(Translator::class) || !$container->bound(Translator::class)) {
+            if (!DeclaredLabels::isKey($label) || !class_exists(Translator::class) || !$container->bound(Translator::class)) {
                 return $label;
             }
             $text = $container->get(Translator::class)->get($label);

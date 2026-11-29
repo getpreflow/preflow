@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Folio\Content;
 
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Data\FieldLabels;
 use Preflow\Data\TypeDefinition;
 use Preflow\Data\TypeFieldDefinition;
@@ -41,7 +42,7 @@ final class DisplayTypeLabels implements TypeLabels, FieldLabels
         $translator = ($this->translator)();
         if ($type !== null) {
             $label = Labels::pick($field->labels ?: $field->label, $locale, $translator->getFallbackLocale());
-        } elseif ($field->label !== null && preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $field->label) === 1) {
+        } elseif ($field->label !== null && DeclaredLabels::isKey($field->label)) {
             // A block field's label may be a translation key (as FolioText::label() reads it).
             $label = $translator->get($field->label, [], $locale);
         } else {
