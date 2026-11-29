@@ -7,7 +7,9 @@ namespace Preflow\Blocks\Tests;
 use Preflow\Blocks\BlockRegistry;
 use Preflow\Blocks\Tests\Fixtures\Locales\Figure;
 use Preflow\Blocks\Tests\Fixtures\Locales\FigureNote;
+use Preflow\Data\DynamicRecord;
 use Preflow\Data\Locales;
+use Preflow\Data\TypeRegistry;
 
 /**
  * Block values resolve like a record's top-level values (since 0.95): a translatable block field's
@@ -71,5 +73,24 @@ final class BlockLocalesTest extends BlocksAppTestCase
             $registry->localized([['_uid' => 'u1', '_block' => 'unknown', 'title' => ['en' => 'Kept', 'xx' => 'as is']]], new Locales(['en', 'de'], 'en'), 'en'),
             'an unknown block: no field to go by, only maps of configured locales resolve',
         );
+    }
+
+    public function test_record_block_field_with_unknown_locale_keeps_text(): void
+    {
+        // A record's blocks field read through LocalizedRecord (0.96: strict locale maps for
+        // non-translatable values) reads a non-translatable block text as localizedBlock does.
+        $this->write('models/page.json', (string) json_encode([
+            'key' => 'page', 'table' => 'page', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['sections' => ['type' => 'blocks']],
+        ]));
+        $locales = new Locales(['en', 'de'], 'en');
+        $block = ['_uid' => 'f1', '_block' => 'figure', 'caption' => ['en' => 'A', 'xx' => 'B'], 'title' => ['en' => 'T']];
+        $record = DynamicRecord::fromArray((new TypeRegistry($this->dir . '/models', $locales))->get('page'), ['uuid' => 'p1', 'sections' => [$block]]);
+
+        $read = $record->localized('en')->get('sections');
+        $byBlock = $this->app()->container()->get(BlockRegistry::class)->localizedBlock($block, $locales, 'en');
+
+        $this->assertSame(['en' => 'A', 'xx' => 'B'], $read[0]['caption']);
+        $this->assertSame($byBlock['caption'], $read[0]['caption'], 'as localizedBlock gives it');
     }
 }

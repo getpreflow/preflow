@@ -79,6 +79,17 @@ final class LocalizedRecordTest extends TestCase
         $this->assertSame('published', $record->localized('de')->get('status'));
     }
 
+    public function test_non_translatable_map_with_unknown_locale_reads_as_stored(): void
+    {
+        // Strict locale maps (0.96): only an object whose keys are all configured locales is a map.
+        $locales = new Locales(['en'], 'en');
+
+        $this->assertSame(['en' => 1, 'xx' => 2], $this->record($locales, ['uuid' => '1', 'status' => ['en' => 1, 'xx' => 2]])->localized('en')->get('status'), 'xx is no configured locale: read as stored');
+        $this->assertSame(1, $this->record($locales, ['uuid' => '1', 'status' => ['en' => 1]])->localized('en')->get('status'), 'a map of configured locales reads its default entry');
+        $this->assertSame(1, $this->record($locales, ['uuid' => '1', 'status' => '{"en":1}'])->localized('en')->get('status'), 'also as JSON text (SQL drivers)');
+        $this->assertSame('{"en":1,"xx":2}', $this->record($locales, ['uuid' => '1', 'status' => '{"en":1,"xx":2}'])->localized('en')->get('status'), 'JSON text that is no strict map stays as stored');
+    }
+
     public function test_available_locales_defaults_and_filters(): void
     {
         $locales = new Locales(['en', 'de'], 'en');
