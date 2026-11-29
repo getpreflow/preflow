@@ -36,7 +36,11 @@ function preflowGallery(doc) {
         var thumb = link.querySelector('img');
         var full = dialog.querySelector('img.pf-gallery__full');
         full.setAttribute('src', link.getAttribute('href'));
-        full.setAttribute('alt', thumb ? thumb.getAttribute('alt') || '' : '');
+        /* The thumbnail's alt text; without one, the link's name ("Image 2 of 5"). */
+        full.setAttribute('alt', (thumb && thumb.getAttribute('alt')) || link.getAttribute('aria-label') || '');
+        /* Announced on each move (aria-live): "Image 2 of 5", in the gallery's words. */
+        dialog.querySelector('.pf-gallery__status').textContent = (root.getAttribute('data-pf-gallery-position') || '')
+            .replace(':count', String(count)).replace(':n', String(index + 1));
         dialog.querySelector('button.pf-gallery__previous').hidden = count < 2;
         dialog.querySelector('button.pf-gallery__next').hidden = count < 2;
         dialog.preflowIndex = index;
@@ -59,10 +63,14 @@ function preflowGallery(doc) {
         var next = button(root, 'next', '›');
         var full = doc.createElement('img');
         full.className = 'pf-gallery__full';
+        var status = doc.createElement('p');
+        status.className = 'pf-gallery__status';
+        status.setAttribute('aria-live', 'polite');
         dialog.appendChild(close);
         dialog.appendChild(previous);
         dialog.appendChild(full);
         dialog.appendChild(next);
+        dialog.appendChild(status);
         close.addEventListener('click', function () {
             dialog.close();
         });

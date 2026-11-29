@@ -18,9 +18,10 @@ const WORDS = {
     'data-pf-gallery-close': 'Schließen',
     'data-pf-gallery-previous': 'Vorheriges Bild',
     'data-pf-gallery-next': 'Nächstes Bild',
+    'data-pf-gallery-position': 'Bild :n von :count',
 };
 
-/** A gallery as Gallery.twig renders it: images (file, alt) as linked thumbnails; lightbox: the hooks and words. */
+/** A gallery as Gallery.twig renders it: images (file, alt[, the link's aria-label]) as linked thumbnails; lightbox: the hooks and words. */
 function gallery(w, images, { lightbox = true } = {}) {
     const doc = w.document;
     const root = doc.body.appendChild(doc.createElement('div'));
@@ -31,12 +32,13 @@ function gallery(w, images, { lightbox = true } = {}) {
     }
     const list = root.appendChild(doc.createElement('ul'));
     list.className = 'pf-gallery__list';
-    const links = images.map(([file, alt]) => {
+    const links = images.map(([file, alt, label]) => {
         const item = list.appendChild(doc.createElement('li'));
         item.className = 'pf-gallery__item';
         const link = item.appendChild(doc.createElement('a'));
         link.className = 'pf-gallery__link';
         link.setAttribute('href', file);
+        if (label) { link.setAttribute('aria-label', label); }
         const picture = link.appendChild(doc.createElement('picture'));
         const img = picture.appendChild(doc.createElement('img'));
         img.setAttribute('src', file.replace('.png', '-480.webp'));
@@ -127,6 +129,22 @@ test('the close button closes it, and the next click opens the same dialog again
     assert.equal(root.querySelectorAll('dialog').length, 1, 'one dialog per gallery');
     assert.equal(dialog.open, true);
     assert.deepEqual(shown(dialog), ['/media/a.png', 'The sea']);
+});
+
+test('each move is announced, and an image without alt text takes its link\'s name', () => {
+    const w = createWindow();
+    const { root, links } = gallery(w, [['/media/a.png', 'The sea'], ['/media/b.png', '', 'Bild 2 von 2']]);
+    load(w, GALLERY_JS);
+
+    links[0].click();
+    const dialog = dialogOf(root);
+    const status = dialog.querySelector('.pf-gallery__status');
+
+    assert.equal(status.getAttribute('aria-live'), 'polite');
+    assert.equal(status.textContent, 'Bild 1 von 2', 'the gallery\'s words with the place filled in');
+    dialog.keydown('ArrowRight');
+    assert.equal(status.textContent, 'Bild 2 von 2');
+    assert.deepEqual(shown(dialog), ['/media/b.png', 'Bild 2 von 2'], 'no empty alt in the lightbox');
 });
 
 test('a gallery with one image has no previous and next buttons', () => {

@@ -34,7 +34,7 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
             'hero title only' => [[['_uid' => 'h2', '_block' => 'hero', 'title' => 'Only this', 'button' => ['kind' => 'url', 'target' => 'javascript:x', 'label' => 'No']]]],
             'image with caption' => [[['_uid' => 'i1', '_block' => 'image', 'image' => 'asset:door', 'caption' => ['en' => 'A <b>door</b>', 'de' => 'Eine Tür'], 'width' => 'wide']]],
             'image without caption' => [[['_uid' => 'i2', '_block' => 'image', 'image' => 'asset:door']]],
-            'gallery with lightbox' => [[['_uid' => 'g1', '_block' => 'gallery', 'images' => ['asset:sea', 'asset:hill'], 'columns' => '2', 'lightbox' => true]]],
+            'gallery with lightbox' => [[['_uid' => 'g1', '_block' => 'gallery', 'images' => ['asset:sea', 'asset:noalt-hill'], 'columns' => '2', 'lightbox' => true]]],
             'gallery without lightbox' => [[['_uid' => 'g2', '_block' => 'gallery', 'images' => ['asset:sea', 'gone'], 'columns' => '4']]],
         ];
     }

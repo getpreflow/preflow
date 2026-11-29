@@ -21,8 +21,9 @@ use Preflow\View\AssetCollector;
  * The template gets title (trimmed; '' and the block renders nothing, as a required field an
  * import left empty), paragraphs (the text split at blank lines; a single line break stays one,
  * shown by white-space: pre-line in Hero.css), image (the asset id; '' without one or when the
- * library no longer has it) and button (the stored link; [] without one or without a label, and
- * the template leaves it out as well when link_href() finds no address for it).
+ * library no longer has it) and button (the stored link; [] without one or without a label in any
+ * language, and the template leaves it out as well when link_href() finds no address for it or
+ * link_label() no text in the page's language, so no link is printed without a name).
  *
  * @since 0.95.0
  */
@@ -65,7 +66,8 @@ final class Hero extends BlockComponent
     }
 
     /**
-     * Whether $stored is a link with a label (a button without words is left out).
+     * Whether $stored is a link with a label in some language (a button without words is left
+     * out). Link drops blank labels: '', [] and a map of blank texts are no label.
      *
      * @param array<mixed> $stored
      */

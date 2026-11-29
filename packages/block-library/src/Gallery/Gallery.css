@@ -8,7 +8,8 @@
  *   --pf-gallery-ratio     the thumbnails' shape, 1 (square; 4 / 3, or auto for the image's own)
  *   --pf-gallery-columns   set by the editor's choice (pf-gallery--columns-2, -3, -4), 3
  *   --pf-gallery-backdrop  behind the lightbox's image, rgb(0 0 0 / 0.85)
- *   --pf-gallery-control   the lightbox's buttons, rgb(255 255 255 / 0.9)
+ *   --pf-gallery-control     the lightbox's buttons, rgb(255 255 255 / 0.9)
+ *   --pf-gallery-control-bg  behind the lightbox's buttons, rgb(0 0 0 / 0.5)
  *
  * and the shared --pf-block-gap (space around it) and --pf-block-radius (the thumbnails' corners).
  *
@@ -74,7 +75,7 @@
     min-block-size: 2.75rem;
     border: 0;
     border-radius: 50%;
-    background: rgb(0 0 0 / 0.5);
+    background: var(--pf-gallery-control-bg, rgb(0 0 0 / 0.5));
     color: var(--pf-gallery-control, rgb(255 255 255 / 0.9));
     font-size: 1.75rem;
     line-height: 1;
@@ -105,4 +106,16 @@
 .pf-gallery__next:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
+}
+
+/* The lightbox's "Image 2 of 5": read out by a screen reader on each move, not shown. */
+.pf-gallery__status {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

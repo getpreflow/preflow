@@ -190,7 +190,7 @@ abstract class BlockLibraryAppTestCase extends TestCase
 
     /**
      * $value with each "asset:<name>" text replaced by the id of an image named so (made once per
-     * name, alt text "<name>" in English and "<name>-de" in German), so a data provider's rows
+     * name, alt text "<name>" in English and "<name>-de" in German, none for "noalt…"), so a data provider's rows
      * can name images before the app exists.
      */
     protected function withImages(mixed $value): mixed
@@ -198,7 +198,8 @@ abstract class BlockLibraryAppTestCase extends TestCase
         if (is_string($value) && str_starts_with($value, 'asset:')) {
             $name = substr($value, strlen('asset:'));
 
-            return $this->images[$name] ??= $this->image($name, ['en' => $name, 'de' => $name . '-de']);
+            // A name starting with "noalt" makes an image without alt text.
+            return $this->images[$name] ??= $this->image($name, str_starts_with($name, 'noalt') ? [] : ['en' => $name, 'de' => $name . '-de']);
         }
         if (!is_array($value)) {
             return $value;

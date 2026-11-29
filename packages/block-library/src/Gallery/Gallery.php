@@ -8,7 +8,11 @@ use Preflow\BlockLibrary\BlockStyles;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Core\Context\Contexts;
+use Preflow\I18n\Translator;
 use Preflow\Media\ImageTag;
+use Preflow\Media\LocaleProvider;
+use Preflow\Media\MediaLibrary;
 use Preflow\View\AssetCollector;
 use Preflow\View\JsPosition;
 
@@ -21,9 +25,12 @@ use Preflow\View\JsPosition;
  * library's only script, is added once per page (inline, with the page's CSP nonce): a click on a
  * thumbnail then opens the image in a <dialog> with previous, next and close buttons instead.
  *
- * The template gets images (the asset ids the library still has, in the editor's order; none: the
- * block renders nothing), columns ("2", "3" or "4"), lightbox and sizes (the thumbnails' sizes
- * attribute for that many columns).
+ * The template gets items (the images the library still has, in the editor's order, each
+ * {id, label}; none: the block renders nothing), columns ("2", "3" or "4"), lightbox and sizes
+ * (the thumbnails' sizes attribute for that many columns). An item's label is null when its image
+ * has an alt text in the page's language (the alt names the link around it); without one it is
+ * "Image 2 of 5" (block-library.gallery.open), printed as the link's aria-label, so no link is
+ * left without a name.
  *
  * @since 0.95.0
  */
@@ -45,23 +52,38 @@ final class Gallery extends BlockComponent
     #[BlockField(type: 'boolean', label: 'block-library.gallery.fields.lightbox.label', help: 'block-library.gallery.fields.lightbox.help')]
     public bool $lightbox = false;
 
+    /** @var list<array{id: string, label: ?string}> */
+    public array $items = [];
+
     public string $sizes = '';
 
     public function __construct(
         private readonly AssetCollector $assets,
         private readonly ImageTag $imageTag,
+        private readonly MediaLibrary $library,
+        private readonly LocaleProvider $locales,
+        private readonly Translator $translator,
     ) {}
 
     public function resolveState(): void
     {
         $ids = array_map('trim', array_filter($this->images, 'is_string'));
         $this->images = array_values(array_filter($ids, fn (string $id): bool => $id !== '' && $this->imageTag->url($id) !== ''));
+        // The alt text's language as media_image() picks it (the media library's locale provider).
+        $ctx = Contexts::peek();
+        $locale = $ctx !== null ? $this->locales->localeOf($ctx) : $this->locales->default();
+        $count = count($this->images);
+        $this->items = [];
+        foreach ($this->images as $i => $id) {
+            $alt = trim($this->library->find($id)?->altFor($locale, $this->locales->default()) ?? '');
+            $this->items[] = ['id' => $id, 'label' => $alt !== '' ? null : $this->translator->get('block-library.gallery.open', ['n' => $i + 1, 'count' => $count])];
+        }
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
         // A thumbnail is a column wide from about 40rem up, the whole width below (Gallery.css).
         $this->sizes = '(min-width: 40rem) ' . intdiv(100, (int) $this->columns) . 'vw, 100vw';
 
         BlockStyles::add($this->assets, __DIR__ . '/Gallery.css', 'pf-gallery');
-        if ($this->lightbox && $this->images !== []) {
+        if ($this->lightbox && $this->items !== []) {
             // Scripts are not scoped (unlike CSS): added as it is, once per page under its key.
             $this->assets->addJs((string) file_get_contents(__DIR__ . '/Gallery.js'), JsPosition::Body, 'pf-gallery');
         }

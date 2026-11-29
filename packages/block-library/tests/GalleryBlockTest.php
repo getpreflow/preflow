@@ -61,6 +61,22 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $this->assertStringContainsString('alt="Das Meer"', $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de'));
     }
 
+    public function test_an_image_without_alt_text_names_its_link_by_its_place(): void
+    {
+        $a = $this->image('sea', ['en' => 'The sea']);
+        $bare = $this->image('bare');
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$a, $bare]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+        $de = $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de');
+
+        $this->assertMatchesRegularExpression('#<a class="pf-gallery__link" href="[^"]+">(<picture>|<img )[^§]*?alt="The sea"#', $html, 'an image with alt text: the alt names the link');
+        $this->assertSame(1, substr_count($html, 'aria-label='));
+        $this->assertMatchesRegularExpression('#<a class="pf-gallery__link" href="[^"]+" aria-label="Image 2 of 2">#', $html, 'without alt text: its place, from the lang file');
+        $this->assertMatchesRegularExpression('#<a class="pf-gallery__link" href="[^"]+" aria-label="Bild 2 von 2">#', $de);
+        $this->assertSame(1, substr_count($de, 'aria-label='), 'the sea has its English alt text in German too (the default language\'s)');
+    }
+
     public function test_unknown_columns_render_the_default_and_no_images_render_nothing(): void
     {
         $a = $this->image('sea');
@@ -94,7 +110,7 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
 
         $this->assertSame(2, substr_count(
             $html,
-            ' data-pf-gallery data-pf-gallery-label="Bildansicht" data-pf-gallery-close="Schließen" data-pf-gallery-previous="Vorheriges Bild" data-pf-gallery-next="Nächstes Bild"><ul class="pf-gallery__list">',
+            ' data-pf-gallery data-pf-gallery-label="Bildansicht" data-pf-gallery-close="Schließen" data-pf-gallery-previous="Vorheriges Bild" data-pf-gallery-next="Nächstes Bild" data-pf-gallery-position="Bild :n von :count"><ul class="pf-gallery__list">',
         ), 'the lightbox\'s words in the page\'s language, for the script to label its buttons with');
         $this->assertStringContainsString('<div class="pf-gallery pf-gallery--columns-3"><ul', $html, 'a gallery without the lightbox keeps plain links');
         // The page's nonce, as its style element carries it.

@@ -66,6 +66,11 @@ final class HeroBlockTest extends BlockLibraryAppTestCase
             // A button that links nowhere (a javascript: address, a link without its label) is left out.
             ['_uid' => 'h2', '_block' => 'hero', 'title' => 'Two', 'button' => ['kind' => 'url', 'target' => 'javascript:alert(1)', 'label' => 'Click']],
             ['_uid' => 'h3', '_block' => 'hero', 'title' => 'Three', 'button' => ['kind' => 'url', 'target' => '/x']],
+            // A label that is blank, or only in a language outside the page's (fr on an en page), names no link.
+            ['_uid' => 'h5', '_block' => 'hero', 'title' => 'Five', 'button' => ['kind' => 'url', 'target' => '/x', 'label' => '']],
+            ['_uid' => 'h6', '_block' => 'hero', 'title' => 'Six', 'button' => ['kind' => 'url', 'target' => '/x', 'label' => ['en' => ' ', 'de' => '']]],
+            ['_uid' => 'h7', '_block' => 'hero', 'title' => 'Seven', 'button' => ['kind' => 'url', 'target' => '/x', 'label' => []]],
+            ['_uid' => 'h8', '_block' => 'hero', 'title' => 'Eight', 'button' => ['kind' => 'url', 'target' => '/x', 'label' => ['fr' => 'Visiter']]],
             // No title (a required field an import left empty): nothing renders, not an empty heading.
             ['_uid' => 'h4', '_block' => 'hero', 'title' => ' ', 'text' => 'Orphan'],
         ];
@@ -75,10 +80,14 @@ final class HeroBlockTest extends BlockLibraryAppTestCase
         $this->assertStringContainsString('<div class="pf-hero"><div class="pf-hero__body"><div class="pf-hero__intro"><h2 class="pf-hero__title">Just a title</h2></div></div></div>', $html);
         $this->assertStringContainsString('<h2 class="pf-hero__title">Two</h2></div></div></div>', $html);
         $this->assertStringContainsString('<h2 class="pf-hero__title">Three</h2></div></div></div>', $html);
+        foreach (['Five', 'Six', 'Seven', 'Eight'] as $title) {
+            $this->assertStringContainsString('<h2 class="pf-hero__title">' . $title . '</h2></div></div></div>', $html, $title . ': no button without a name');
+        }
+        $this->assertStringNotContainsString('Visiter', $html);
         $this->assertStringNotContainsString('pf-hero__media', $html);
         $this->assertStringNotContainsString('pf-hero__action', $html);
         $this->assertStringNotContainsString('javascript', $html);
         $this->assertStringNotContainsString('Orphan', $html);
-        $this->assertSame(1, substr_count($head, 'The hero block (preflow/block-library)'), 'the CSS once for four heroes');
+        $this->assertSame(1, substr_count($head, 'The hero block (preflow/block-library)'), 'the CSS once for eight heroes');
     }
 }

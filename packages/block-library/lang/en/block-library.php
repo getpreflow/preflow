@@ -61,6 +61,9 @@ return [
         'options' => [
             'columns' => ['2' => '2 columns', '3' => '3 columns', '4' => '4 columns'],
         ],
+        // A thumbnail's name when its image has no alt text in the page's language, and the
+        // lightbox's position as it moves; :n is the image's number, :count how many there are.
+        'open' => 'Image :n of :count',
         // The lightbox's dialog and its buttons, as a screen reader announces them.
         'lightbox' => [
             'label' => 'Image viewer',
