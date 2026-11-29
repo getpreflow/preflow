@@ -38,6 +38,11 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* The columns block (preflow/block-library): its gap (--pf-columns-gap) is the space between cells,
+   side by side and stacked, so a cell's first and last block add no margin of their own. */
+.pf-columns__cell > :first-child { margin-top: 0; }
+.pf-columns__cell > :last-child { margin-bottom: 0; }
+
 body {
     font-family: system-ui, -apple-system, sans-serif;
     background: var(--bg);
