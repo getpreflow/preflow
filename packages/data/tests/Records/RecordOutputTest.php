@@ -182,6 +182,23 @@ final class RecordOutputTest extends TestCase
         $this->assertSame('Hello', $this->reader($dm)->toArray($this->find($dm, 'r1'), new ReadOptions(locale: 'en'))['title']);
     }
 
+    public function test_non_translatable_map_with_unknown_locale_comes_out_as_stored(): void
+    {
+        // Strict locale maps (0.96): the output reads a non-translatable value as the site render does
+        // (LocalizedRecord), a map only when every key is a configured locale.
+        $this->model('item', ['extra' => ['type' => 'site_object'], 'note' => ['type' => 'site_object']]);
+        $dm = $this->dm('json', fields: false);
+        $dm->driver('json')->save('items', 'r1', ['uuid' => 'r1', 'extra' => ['en' => 'A', 'xx' => 'B'], 'note' => ['en' => 'A', 'de' => 'B']]);
+        $record = $this->find($dm, 'r1');
+
+        $output = $this->reader($dm)->toArray($record);
+
+        $this->assertSame(['en' => 'A', 'xx' => 'B'], $output['extra'], 'xx is no configured locale: as stored');
+        $this->assertSame($record->localized('en')->get('extra'), $output['extra'], 'as the render reads it');
+        $this->assertSame('A', $output['note'], 'a map of configured locales: its default entry');
+        $this->assertSame($record->localized('en')->get('note'), $output['note']);
+    }
+
     public function test_hidden_field_reads_null(): void
     {
         $dm = $this->dm('json');

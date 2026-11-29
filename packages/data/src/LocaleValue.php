@@ -55,12 +55,17 @@ final class LocaleValue
         return [null, true];
     }
 
-    /** Read tolerance for a non-translatable field: a stored locale map yields its default value. */
+    /**
+     * Read tolerance for a non-translatable field: a stored locale map yields its default value. A map
+     * is an object whose keys are all configured locales (JSON text from SQL drivers too), as
+     * resolveTree() reads one; anything else, such as {"en": …, "xx": …} with "xx" not configured,
+     * reads as stored (since 0.96; before, one configured locale among locale-shaped keys was enough).
+     */
     public static function default(mixed $raw, Locales $locales): mixed
     {
         $candidate = self::decodeObject($raw);
 
-        return is_array($candidate) && self::looksLikeLocaleMap($candidate, $locales)
+        return is_array($candidate) && self::isLocaleMap($candidate, $locales)
             ? ($candidate[$locales->default] ?? null)
             : $raw;
     }
