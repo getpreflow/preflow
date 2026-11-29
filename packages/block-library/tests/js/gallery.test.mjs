@@ -21,7 +21,7 @@ const WORDS = {
     'data-pf-gallery-position': 'Bild :n von :count',
 };
 
-/** A gallery as Gallery.twig renders it: images (file, alt[, the link's aria-label]) as linked thumbnails; lightbox: the hooks and words. */
+/** A gallery as Gallery.twig renders it: images (file, alt[, the link's aria-label[, the large variant]]) as linked thumbnails; lightbox: the hooks and words. */
 function gallery(w, images, { lightbox = true } = {}) {
     const doc = w.document;
     const root = doc.body.appendChild(doc.createElement('div'));
@@ -32,12 +32,13 @@ function gallery(w, images, { lightbox = true } = {}) {
     }
     const list = root.appendChild(doc.createElement('ul'));
     list.className = 'pf-gallery__list';
-    const links = images.map(([file, alt, label]) => {
+    const links = images.map(([file, alt, label, large]) => {
         const item = list.appendChild(doc.createElement('li'));
         item.className = 'pf-gallery__item';
         const link = item.appendChild(doc.createElement('a'));
         link.className = 'pf-gallery__link';
         link.setAttribute('href', file);
+        if (large) { link.setAttribute('data-pf-gallery-large', large); }
         if (label) { link.setAttribute('aria-label', label); }
         const picture = link.appendChild(doc.createElement('picture'));
         const img = picture.appendChild(doc.createElement('img'));
@@ -145,6 +146,20 @@ test('each move is announced, and an image without alt text takes its link\'s na
     dialog.keydown('ArrowRight');
     assert.equal(status.textContent, 'Bild 2 von 2');
     assert.deepEqual(shown(dialog), ['/media/b.png', 'Bild 2 von 2'], 'no empty alt in the lightbox');
+});
+
+test('the dialog loads the large variant the link names, the file without one', () => {
+    const w = createWindow();
+    const { root, links } = gallery(w, [['/media/a.png', 'The sea', null, '/media/a-1600.webp'], ['/media/b.png', 'A hill']]);
+    load(w, GALLERY_JS);
+
+    links[0].click();
+    const dialog = dialogOf(root);
+
+    assert.deepEqual(shown(dialog), ['/media/a-1600.webp', 'The sea'], 'data-pf-gallery-large, not the file');
+    dialog.keydown('ArrowRight');
+    assert.deepEqual(shown(dialog), ['/media/b.png', 'A hill'], 'without one: the link\'s href');
+    assert.equal(links[0].getAttribute('href'), '/media/a.png', 'the link itself still leads to the file');
 });
 
 test('a gallery with one image has no previous and next buttons', () => {

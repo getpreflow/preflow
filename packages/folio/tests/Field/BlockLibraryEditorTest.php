@@ -75,4 +75,40 @@ final class BlockLibraryEditorTest extends TestCase
         $this->assertStringNotContainsString('block-library.divider', $form, 'no key shown as a text');
         $this->assertMatchesRegularExpression('~value="space"[^>]*checked|checked[^>]*value="space"|<option value="space" selected~', $form, 'the stored kind is chosen');
     }
+
+    /** @return array<string, array{string, string}> */
+    public static function cardRefusals(): array
+    {
+        return [
+            'English' => ['en', 'A card needs a title, or a link to a page whose title it shows.'],
+            'German' => ['de', 'Eine Karte braucht einen Titel oder einen Link auf eine Seite, deren Titel sie zeigt.'],
+        ];
+    }
+
+    /**
+     * The card's rule (preflow/block-library's TitleOrPage) answers with a key of the package's
+     * lang files: Folio's form shows its text in the interface language, never the key.
+     */
+    #[RunInSeparateProcess]
+    #[DataProvider('cardRefusals')]
+    public function test_card_without_title_or_page_is_refused_in_the_interface_language(string $locale, string $text): void
+    {
+        $this->write('config/folio.php', "<?php\nreturn ['path' => '/folio', 'locale' => " . var_export($locale, true) . "];\n");
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\BlockLibrary\\Cards\\Cards::class, \\Preflow\\BlockLibrary\\Card\\Card::class]];\n");
+        $this->writeModel('event', ['label' => 'Events', 'publishing' => false, 'fields' => ['name' => ['type' => 'string'], 'sections' => ['type' => 'blocks']]]);
+        $this->working('event', 'e1', ['name' => 'Fair']);
+        $cards = '1c1c1c1c1c1c1c1c';
+        $card = '2c2c2c2c2c2c2c2c';
+
+        $refused = $this->post('/folio/event/e1', ['name' => 'Fair', 'sections' => [
+            '_order' => [$cards],
+            $cards => ['_block' => 'cards', 'columns' => '3', 'cards' => ['_order' => [$card], $card => ['_block' => 'card', 'title' => ' ', 'text' => 'No title, no link']]],
+        ]]);
+
+        $body = html_entity_decode((string) $refused->getBody(), ENT_QUOTES | ENT_HTML5);
+        $this->assertSame(422, $refused->getStatusCode(), substr($body, 0, 3000));
+        $this->assertStringContainsString($text, $body);
+        $this->assertStringNotContainsString('block-library.card.needs_title', $body, 'no key shown as a text');
+        $this->assertNull($this->stored('event', 'e1')->get('sections'), 'nothing saved');
+    }
 }

@@ -289,7 +289,10 @@ offered only inside `cards` (it is `nested`; below).
 
 A card has one link: an `<a>` around its title, stretched over the card by CSS. The image is never
 a second link, and no link sits inside another. A card left without a title is not shown, and
-neither is a `cards` block with no card to show.
+neither is a `cards` block with no card to show. Since 0.96 every checked write (Folio's form,
+publishing, an import, a seed, a REST write) refuses a card with neither a title nor a link to a
+page: "A card needs a title, or a link to a page whose title it shows." A draft is checked when it
+is published.
 
 ### `video`: a video that loads only when played
 
@@ -409,6 +412,10 @@ words for screen readers come from the lang files (`block-library.gallery.lightb
 gallery as `data-pf-gallery-*` attributes), so the script holds no words. Without the script, or
 in a browser without `<dialog>`, each thumbnail is still the link to its image's file.
 
+The dialog loads a large variant, not the file: the widest WebP variant the media package makes of
+the image (`ImageTag::sizes()`), which the link carries as `data-pf-gallery-large` (since 0.96).
+An image without variants opens its file, as the link does.
+
 ## A card that links to a record
 
 A card whose own title is empty and whose link points to a record shows the record's title, as the
@@ -430,6 +437,11 @@ The title is used only while the record has an address on the page: none when it
 page's language or its type has no pages. A card that ends up without a title is not shown. So the
 site shows no card for an unpublished or deleted record, no link without a name and no record card
 that links nowhere. Without `RecordTitles`, a record card needs a title of its own.
+
+The card's rule (`Preflow\BlockLibrary\Card\TitleOrPage`, on its `title`) asks the same
+`RecordTitles`, in the site's default language: a card without a title of its own is saved only
+when its record has a title there. Without `RecordTitles` the rule cannot know the title, so any
+card that links to a record is saved (and shows only with a title of its own).
 
 ## Replacing a block
 

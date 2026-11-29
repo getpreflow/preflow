@@ -1,5 +1,6 @@
 /* preflow/block-library: the gallery block's lightbox, added to a page only when one of its galleries
-   has the lightbox on (data-pf-gallery). A click on a thumbnail opens its image in a <dialog> with
+   has the lightbox on (data-pf-gallery). A click on a thumbnail opens its image (the large variant its
+   link names in data-pf-gallery-large, else the link's file) in a <dialog> with
    close, previous and next buttons; the arrow keys move, Esc and the close button close it, and focus
    goes back to the thumbnail of the image shown last. Without this script (or in a browser without
    <dialog>) a thumbnail stays the link to its image's file. The buttons' words come from the
@@ -35,7 +36,8 @@ function preflowGallery(doc) {
         var link = all[index];
         var thumb = link.querySelector('img');
         var full = dialog.querySelector('img.pf-gallery__full');
-        full.setAttribute('src', link.getAttribute('href'));
+        /* The large variant the server named (the widest the media package makes), else the file. */
+        full.setAttribute('src', link.getAttribute('data-pf-gallery-large') || link.getAttribute('href'));
         /* The thumbnail's alt text; without one, the link's name ("Image 2 of 5"). */
         full.setAttribute('alt', (thumb && thumb.getAttribute('alt')) || link.getAttribute('aria-label') || '');
         /* Announced on each move (aria-live): "Image 2 of 5", in the gallery's words. */

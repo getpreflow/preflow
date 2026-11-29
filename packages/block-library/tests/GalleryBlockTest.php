@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Preflow\BlockLibrary\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Preflow\Blocks\Describe\ContentDescription;
+use Preflow\Media\ImageTag;
 use Preflow\Media\MediaLibrary;
 
 /**
@@ -133,5 +135,64 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $css = (string) preg_replace('#/\*.*?\*/#s', '', (string) file_get_contents(dirname(__DIR__) . '/src/Gallery/Gallery.css'));
         $this->assertSame(1, preg_match('/\.pf-gallery__dialog\s*\{([^}]*)\}/', $css, $rule));
         $this->assertMatchesRegularExpression('/(^|;|\{)\s*margin:\s*auto;/', $rule[1]);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function engines(): array
+    {
+        return ['Twig' => ['twig'], 'Blade' => ['blade']];
+    }
+
+    #[DataProvider('engines')]
+    public function test_large_is_the_widest_variant(string $engine): void
+    {
+        $big = $this->image('big', ['en' => 'Big'], 2400, 1600);
+        $small = $this->image('small', ['en' => 'Small']);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $sizes = fn (string $id): array => $this->app()->container()->get(ImageTag::class)->sizes($library->find($id) ?? throw new \RuntimeException($id));
+        $this->assertGreaterThan(1, count($sizes($big)), 'the media package made variants of the big image');
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$big, $small], 'lightbox' => true]];
+
+        $html = $this->renderWith($engine, $page);
+
+        $widest = static fn (array $sizes): string => (string) $sizes[max(array_keys($sizes))];
+        $link = static fn (string $id, string $large): string => '<a class="pf-gallery__link" href="' . $library->url($library->find($id) ?? throw new \RuntimeException($id)) . '" data-pf-gallery-large="' . $large . '">';
+        $this->assertStringEndsWith('-1600.webp', $widest($sizes($big)));
+        $this->assertStringContainsString($link($big, $widest($sizes($big))), $html, 'the widest variant for the lightbox; the link keeps the file (without a script)');
+        $this->assertStringContainsString($link($small, $widest($sizes($small))), $html);
+    }
+
+    #[DataProvider('engines')]
+    public function test_large_falls_back_to_the_file(string $engine): void
+    {
+        // Above max_pixels an image is kept but gets no variants.
+        $this->write('config/media.php', "<?php\nreturn ['max_pixels' => 100000];\n");
+        $id = $this->image('wide', [], 640, 480);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $asset = $library->find($id);
+        $this->assertNotNull($asset);
+        $this->assertSame([], $this->app()->container()->get(ImageTag::class)->sizes($asset), 'no variants');
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$id], 'lightbox' => true]];
+
+        $html = $this->renderWith($engine, $page);
+
+        $url = $library->url($asset);
+        $this->assertStringContainsString('<a class="pf-gallery__link" href="' . $url . '" data-pf-gallery-large="' . $url . '" aria-label="Image 1 of 1">', $html);
+    }
+
+    /**
+     * $page rendered as a visitor's page with $engine.
+     *
+     * @param list<array<string, mixed>> $page
+     */
+    private function renderWith(string $engine, array $page): string
+    {
+        if ($engine === 'blade') {
+            $this->useEngine('blade');
+
+            return $this->render('page.blade.php', '@blocks($page)', ['page' => $page]);
+        }
+
+        return $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
     }
 }

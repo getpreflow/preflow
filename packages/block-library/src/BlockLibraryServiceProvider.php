@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Preflow\BlockLibrary;
 
+use Preflow\BlockLibrary\Card\Card;
+use Preflow\BlockLibrary\Card\TitleOrPage;
 use Preflow\Blocks\BlockConfigException;
 use Preflow\Blocks\BlockDefinition;
 use Preflow\Blocks\BlockRegistry;
+use Preflow\Blocks\BlockValueChecks;
 use Preflow\Blocks\BlocksConfig;
 use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Blocks\Layouts\AreaLayoutSet;
@@ -14,7 +17,11 @@ use Preflow\Blocks\Layouts\AreaLayoutSets;
 use Preflow\Core\Application;
 use Preflow\Core\Container\Container;
 use Preflow\Core\Container\ServiceProvider;
+use Preflow\Data\Locales;
+use Preflow\Data\TypeFieldDefinition;
 use Preflow\Fields\EmbedProviders;
+use Preflow\Fields\RecordAddresses;
+use Preflow\Fields\RecordTitles;
 use Preflow\I18n\Translator;
 use Preflow\Media\ImageTag;
 
@@ -33,6 +40,9 @@ use Preflow\Media\ImageTag;
  * preflow/media (media_image(), media_url()), so a site that switched them on without
  * FieldsServiceProvider or MediaServiceProvider is refused at boot (checkProviders()); a site with
  * the package installed but not switched on needs neither.
+ *
+ * Since 0.96 it also gives the card's title its rule (Card\TitleOrPage, addCardRule()): a write
+ * refuses a card with neither a title nor a link to a page whose title it shows.
  *
  * @since 0.92.0
  */
@@ -69,6 +79,7 @@ final class BlockLibraryServiceProvider extends ServiceProvider
     public function boot(Container $container): void
     {
         $this->checkProviders($container);
+        $this->addCardRule($container);
 
         // Declared in composer.json (extra.preflow.translations); this covers apps whose Composer metadata doesn't list the package.
         if ($container->has(Translator::class)) {
@@ -110,6 +121,33 @@ final class BlockLibraryServiceProvider extends ServiceProvider
             implode(' and ', $providers),
             self::PACKAGE,
         ));
+    }
+
+    /**
+     * The card's rule (TitleOrPage) on its title, for every write the block value checks judge
+     * (Folio's form, imports, seeds, REST): with the site's RecordAddresses when it also answers
+     * RecordTitles (as the cards block reads a linked record's title), asked when a card is
+     * checked, and the content's default language (the block values are checked in it). For the
+     * card class wherever the site registers it (switched on, or listed in config/blocks.php
+     * 'classes'), on a site that stores records (BlockValueChecks is bound with a DataManager);
+     * a site block that replaces the card brings its own rules.
+     *
+     * @since 0.96.0
+     */
+    private function addCardRule(Container $container): void
+    {
+        if (!$container->bound(BlockValueChecks::class)) {
+            return;
+        }
+        $container->get(BlockValueChecks::class)->extraRules(static function (TypeFieldDefinition $field, BlockDefinition $block) use ($container): array {
+            if ($block->class !== Card::class || $field->name !== 'title') {
+                return [];
+            }
+            $addresses = $container->bound(RecordAddresses::class) ? $container->get(RecordAddresses::class) : null;
+            $locales = $container->bound(Locales::class) ? $container->get(Locales::class) : null;
+
+            return [new TitleOrPage($addresses instanceof RecordTitles ? $addresses : null, $locales instanceof Locales ? $locales->default : '')];
+        });
     }
 
     /**

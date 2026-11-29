@@ -9,6 +9,9 @@ use Preflow\BlockLibrary\Tests\Fixtures\Live\LiveAddressesProvider;
 use Preflow\Blocks\BlockRegistry;
 use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Blocks\Describe\ContentDescription;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\RenderContext;
+use Preflow\Core\Context\SystemClock;
 use Preflow\Data\DataManager;
 use Preflow\Data\Records\RecordInput;
 use Preflow\Fields\FieldsServiceProvider;
@@ -220,6 +223,72 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertStringNotContainsString('Harbour walk', $html);
         $this->assertStringContainsString('<li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">Own title</h2></div></li>', $html, 'nothing bound: a record link has no href');
         $this->assertSame(1, substr_count($html, '<li '));
+    }
+
+    public function test_card_without_title_or_page_is_refused(): void
+    {
+        $this->post('p1', ['en' => 'Harbour walk']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $this->post('p2', ['en' => 'Draft only']); // never published: no title on the site
+
+        $refused = [
+            ['_uid' => 'a1a1a1a1a1a1a1a1', '_block' => 'card', 'text' => 'No title, no link'],
+            ['_uid' => 'a2a2a2a2a2a2a2a2', '_block' => 'card', 'title' => ['en' => " \u{00A0}", 'de' => 'Nur Deutsch'], 'link' => ['kind' => 'url', 'target' => '/x']],
+            self::recordCard('a3a3a3a3a3a3a3a3', 'p2'),
+            self::recordCard('a4a4a4a4a4a4a4a4', 'gone'),
+        ];
+        $kept = [
+            self::recordCard('a5a5a5a5a5a5a5a5', 'p1'),
+            ['_uid' => 'a6a6a6a6a6a6a6a6', '_block' => 'card', 'title' => 'Own title'],
+            self::recordCard('a7a7a7a7a7a7a7a7', 'p2', 'Own title too'),
+        ];
+        $expected = static fn (string $text): array => [
+            'sections.c1c1c1c1c1c1c1c1.cards.a1a1a1a1a1a1a1a1.title' => [$text],
+            'sections.c1c1c1c1c1c1c1c1.cards.a2a2a2a2a2a2a2a2.title' => [$text],
+            'sections.c1c1c1c1c1c1c1c1.cards.a3a3a3a3a3a3a3a3.title' => [$text],
+            'sections.c1c1c1c1c1c1c1c1.cards.a4a4a4a4a4a4a4a4.title' => [$text],
+        ];
+
+        $this->assertSame($expected('A card needs a title, or a link to a page whose title it shows.'), $this->landingErrors('l1', [...$refused, ...$kept], 'en'));
+        $this->assertSame($expected('Eine Karte braucht einen Titel oder einen Link auf eine Seite, deren Titel sie zeigt.'), $this->landingErrors('l1', [...$refused, ...$kept], 'de'), 'in the language of the write');
+        $this->assertNull($this->app()->container()->get(DataManager::class)->findType('landing', 'l1'));
+
+        $this->assertSame([], $this->landingErrors('l2', $kept, 'en'), 'a title of its own, or a link to a record whose title it shows');
+        $this->assertNotNull($this->app()->container()->get(DataManager::class)->findType('landing', 'l2'));
+    }
+
+    public function test_without_record_titles_a_card_linking_a_record_is_kept(): void
+    {
+        // The site's RecordAddresses answers addresses only (no RecordTitles): any record link may be a page.
+        $this->switchOn('true', [BlocksServiceProvider::class, FieldsServiceProvider::class, MediaServiceProvider::class, PublishingServiceProvider::class, BlockLibraryServiceProvider::class]);
+
+        $this->assertSame([], $this->landingErrors('l1', [self::recordCard('a1a1a1a1a1a1a1a1', 'gone')], 'en'));
+        $this->assertSame(
+            ['sections.c1c1c1c1c1c1c1c1.cards.a2a2a2a2a2a2a2a2.title' => ['A card needs a title, or a link to a page whose title it shows.']],
+            $this->landingErrors('l2', [['_uid' => 'a2a2a2a2a2a2a2a2', '_block' => 'card', 'link' => ['kind' => 'url', 'target' => '/x']]], 'en'),
+        );
+    }
+
+    /**
+     * The errors of saving landing $id with one cards block (uid c1c1…) of $cards, written as a console
+     * command writes, in $locale; [] when it saved.
+     *
+     * @param list<array<string, mixed>> $cards
+     * @return array<string, list<string>>
+     */
+    private function landingErrors(string $id, array $cards, string $locale): array
+    {
+        $data = $this->app()->container()->get(DataManager::class);
+        $type = $data->getTypeRegistry()?->get('landing');
+        $this->assertNotNull($type);
+        $record = $this->app()->container()->get(RecordInput::class)->create($type, ['uuid' => $id, 'sections' => [['_uid' => 'c1c1c1c1c1c1c1c1'] + self::cards($cards)]]);
+        try {
+            Contexts::run(RenderContext::console($this->app()->site(), new SystemClock())->in($locale), static fn () => $data->saveType($record));
+        } catch (ValidationException $e) {
+            return $e->errors();
+        }
+
+        return [];
     }
 
     /** @param array<string, string> $title */
