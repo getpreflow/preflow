@@ -34,16 +34,18 @@
 .folio-pe-box.is-active { border: 2px solid var(--pe-accent); box-shadow: 0 0 0 4px var(--pe-halo); }
 /* The block selected in the form (board PageEditor): the accent outline with its label at the top left. */
 .folio-pe-box.is-selected { border: 2px solid var(--pe-accent); border-radius: 8px; box-shadow: 0 0 0 4px var(--pe-halo); }
-.folio-pe-box.is-selected .folio-pe-label { top: -2px; left: -2px; border-radius: 6px 0 6px 0; }
 /* The field under the pointer: a soft tint with an underline, like a text cursor target. */
 .folio-pe-box.is-field { border-radius: 2px; border-bottom: 2px solid var(--pe-accent); background: var(--pe-tint); transition: none; }
 
+/* The label is a tab outside the outline (above it, flush with its border), so it never covers the
+   block's own heading; below it when the block starts at the top of the frame; inside it only when
+   the block fills the frame (preview-editor.js placeLabel()). */
 .folio-pe-label {
   position: absolute;
-  top: 0;
-  left: 0;
+  bottom: calc(100% + 2px);
+  left: -2px;
   padding: 3px 8px;
-  border-radius: 2px 0 6px 0;
+  border-radius: 6px 6px 0 0;
   background: var(--pe-accent);
   color: var(--pe-accent-fg);
   font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -51,6 +53,8 @@
   white-space: nowrap;
 }
 .folio-pe-label:empty { display: none; }
+.folio-pe-box.is-label-below .folio-pe-label { top: calc(100% + 2px); bottom: auto; border-radius: 0 0 6px 6px; }
+.folio-pe-box.is-label-inside .folio-pe-label { top: 0; bottom: auto; left: 0; border-radius: 0 0 6px 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .folio-pe-box { transition: none; }
