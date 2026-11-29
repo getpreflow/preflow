@@ -182,27 +182,24 @@ final class RecordOutputTest extends TestCase
         $this->assertSame('Hello', $this->reader($dm)->toArray($this->find($dm, 'r1'), new ReadOptions(locale: 'en'))['title']);
     }
 
-    public function test_non_translatable_map_with_unknown_locale_comes_out_as_stored(): void
+    public function test_non_translatable_text_holding_a_map_with_a_dropped_locale_reads_its_default_entry(): void
     {
-        // Strict locale maps (0.96): the output reads a non-translatable value as the site render does
-        // (LocalizedRecord), a map only when every key is a configured locale.
-        $this->model('item', ['extra' => ['type' => 'site_object'], 'note' => ['type' => 'site_object']]);
-        $dm = $this->dm('json', fields: false);
-        $dm->driver('json')->save('items', 'r1', ['uuid' => 'r1', 'extra' => ['en' => 'A', 'xx' => 'B'], 'note' => ['en' => 'A', 'de' => 'B']]);
+        // A text field that was translatable, on a site that dropped "xx": its leftover map comes out as
+        // its default locale's entry (the lenient reading), as the render reads it.
+        $dm = $this->dm('json');
+        $dm->driver('json')->save('items', 'r1', ['uuid' => 'r1', 'kind' => 'plain', 'summary' => ['en' => 'A', 'xx' => 'B']]);
         $record = $this->find($dm, 'r1');
 
         $output = $this->reader($dm)->toArray($record);
 
-        $this->assertSame(['en' => 'A', 'xx' => 'B'], $output['extra'], 'xx is no configured locale: as stored');
-        $this->assertSame($record->localized('en')->get('extra'), $output['extra'], 'as the render reads it');
-        $this->assertSame('A', $output['note'], 'a map of configured locales: its default entry');
-        $this->assertSame($record->localized('en')->get('note'), $output['note']);
+        $this->assertSame('A', $output['summary']);
+        $this->assertSame($record->localized('en')->get('summary'), $output['summary'], 'as the render reads it');
     }
 
     public function test_translatable_field_on_a_one_language_site_keeps_a_dropped_locale_in_its_map(): void
     {
         // A site that dropped "fr": a translatable field's stored map still reads as one (the lenient
-        // reading, unlike a non-translatable field's), as the render reads it.
+        // reading), as the render reads it.
         $dm = $this->dm('json', new Locales(['en'], 'en'));
         $dm->driver('json')->save('items', 'r1', ['uuid' => 'r1', 'title' => ['en' => 'A', 'fr' => 'B'], 'body' => '{"en":"<p>A</p>","fr":"<p>B</p>"}']);
         $record = $this->find($dm, 'r1');

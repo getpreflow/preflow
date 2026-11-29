@@ -159,7 +159,7 @@ final class DraftRecordFactory
                 $selection = $submitted[AssetFieldType::selectionName($name)] ?? null;
                 $data[$name] = $fieldType->resolve(
                     is_array($selection) ? array_values($selection) : null,
-                    LocaleValue::default($existing[$name] ?? null, $locales, $fieldDef->translatable),
+                    LocaleValue::default($existing[$name] ?? null, $locales),
                     self::uploadedFiles($uploads[$name] ?? null),
                     $fieldDef->config,
                     $writeUploads,
@@ -173,7 +173,7 @@ final class DraftRecordFactory
 
             if ($fieldType instanceof HandlesUpload) {
                 $files = $writeUploads ? self::uploadedFiles($uploads[$name] ?? null) : [];
-                $existingList = self::pathList($fieldType->fromStorage(LocaleValue::default($existing[$name] ?? null, $locales, $fieldDef->translatable)));
+                $existingList = self::pathList($fieldType->fromStorage(LocaleValue::default($existing[$name] ?? null, $locales)));
                 $data[$name] = $fieldType->toStorage($fieldType->storeUploads($files, $existingList, $fieldDef->config));
                 continue;
             }

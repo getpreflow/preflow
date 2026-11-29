@@ -77,8 +77,8 @@ final class BlockLocalesTest extends BlocksAppTestCase
 
     public function test_record_block_field_with_unknown_locale_keeps_text(): void
     {
-        // A record's blocks field read through LocalizedRecord (0.96: strict locale maps for
-        // non-translatable values) reads a non-translatable block text as localizedBlock does.
+        // A record's blocks field read through LocalizedRecord reads a non-translatable block text as
+        // localizedBlock does: a blocks field is a list, never a locale map, so {en, xx} stays a map.
         $this->write('models/page.json', (string) json_encode([
             'key' => 'page', 'table' => 'page', 'storage' => 'json', 'id_field' => 'uuid',
             'fields' => ['sections' => ['type' => 'blocks']],

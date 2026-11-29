@@ -290,7 +290,7 @@ final readonly class RecordInput
             return $read === $value->toOutput($value->toStored($now, $field), $field);
         };
         if (!$translatable) {
-            return $same(LocaleValue::default($stored, $def->locales, $field->translatable), $given);
+            return $same(LocaleValue::default($stored, $def->locales), $given);
         }
         $map = LocaleValue::map($stored, $def->locales);
         foreach (self::isLocaleObject($given) ? $given : [$locale => $given] as $one => $now) {

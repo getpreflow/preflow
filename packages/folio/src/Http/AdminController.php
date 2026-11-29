@@ -574,7 +574,7 @@ final class AdminController
         $locales = $record->getType()->locales;
         $value = in_array($first, $record->getType()->translatableFields(), true)
             ? LocaleValue::pick($record->get($first), $locales, $locales->default)
-            : LocaleValue::default($record->get($first), $locales, $record->getType()->fields[$first]->translatable ?? false);
+            : LocaleValue::default($record->get($first), $locales);
 
         return $value === $route->home ? $route->home : null;
     }
@@ -1477,7 +1477,7 @@ final class AdminController
         // only decodes what the form already holds, so this costs no read.
         $read = [];
         foreach ($typeDef->fields as $name => $other) {
-            $read[$name] = $this->fieldTypes->get($other->type)->fromStorage(LocaleValue::default($values[$name] ?? null, $locales, $other->translatable));
+            $read[$name] = $this->fieldTypes->get($other->type)->fromStorage(LocaleValue::default($values[$name] ?? null, $locales));
         }
         // Conditional fields (show_when, 0.91): the field's wrap carries its rule for fields.js, which shows
         // or hides it as the source changes; one hidden now is rendered hidden. A type without one: nothing.
@@ -1540,7 +1540,7 @@ final class AdminController
                     $placeholder = $fallsBack ? mb_substr(self::plain($resolved), 0, 120) : null;
                 }
             } else {
-                $value = LocaleValue::default($raw, $locales, $fieldDef->translatable);
+                $value = LocaleValue::default($raw, $locales);
             }
             // What an empty field means, as the type's customization words it (#[FieldPlaceholder]).
             if (($own = $this->customizations?->placeholder($type, $name, $locale)) !== null) {
@@ -1686,7 +1686,7 @@ final class AdminController
             'label' => $this->labelFor($type),
             'types' => $this->catalog->all(),
             'heading' => $heading,
-            'record_title' => $editUrl !== null && !str_ends_with($editUrl, '/new') ? self::recordTitle($values, $typeDef) : null,
+            'record_title' => $editUrl !== null && !str_ends_with($editUrl, '/new') ? self::recordTitle($values, $locales) : null,
             // #[TitleBadge] pills after the title of a stored record (since 0.84).
             'title_badges' => $isNew || $this->customizations === null ? [] : array_map(
                 static fn (Badge $badge): array => ['label' => $badge->label, 'tone' => $badge->tone()],
@@ -1755,7 +1755,7 @@ final class AdminController
                 'url' => $this->prefix . '/' . $type . '/' . rawurlencode($recordId) . '/delete',
                 'plan' => $this->prefix . '/' . $type . '/_delete-plan',
                 'id' => $recordId,
-                'label' => self::recordTitle($values, $typeDef) ?? $this->labelFor($type),
+                'label' => self::recordTitle($values, $locales) ?? $this->labelFor($type),
             ] : null,
         ]);
 
@@ -1933,7 +1933,7 @@ final class AdminController
         $parts = array_values(array_filter(explode('/', (string) $path), static fn (string $part): bool => $part !== ''));
 
         return [
-            'title' => $meta->title !== '' ? $meta->title : (self::recordTitle($values, $typeDef) ?? $this->labelFor($type)),
+            'title' => $meta->title !== '' ? $meta->title : (self::recordTitle($values, $typeDef->locales) ?? $this->labelFor($type)),
             'address' => implode(' › ', $host !== '' ? [$host, ...$parts] : ($parts === [] ? ['/'] : $parts)),
             'description' => $meta->description,
         ];
@@ -2476,10 +2476,10 @@ final class AdminController
     }
 
     /** The record's own name for the editor header: its first non-empty title-like field. */
-    private static function recordTitle(array $values, TypeDefinition $typeDef): ?string
+    private static function recordTitle(array $values, \Preflow\Data\Locales $locales): ?string
     {
         foreach (['title', 'name', 'label', 'heading', 'email'] as $field) {
-            $text = mb_substr(self::plain(LocaleValue::default($values[$field] ?? null, $typeDef->locales, $typeDef->fields[$field]->translatable ?? false)), 0, 80);
+            $text = mb_substr(self::plain(LocaleValue::default($values[$field] ?? null, $locales)), 0, 80);
             if ($text !== '') {
                 return $text;
             }
@@ -2519,7 +2519,7 @@ final class AdminController
      */
     private function readonlyValue(string $type, string $name, \Preflow\Data\TypeFieldDefinition $fieldDef, array $values, \Preflow\Data\Locales $locales, string $locale, bool $translatable): string
     {
-        $stored = $translatable ? LocaleValue::pick($values[$name] ?? null, $locales, $locale) : LocaleValue::default($values[$name] ?? null, $locales, $fieldDef->translatable);
+        $stored = $translatable ? LocaleValue::pick($values[$name] ?? null, $locales, $locale) : LocaleValue::default($values[$name] ?? null, $locales);
 
         return $this->readonlyDisplay(
             $fieldDef,

@@ -20,14 +20,13 @@ final class AddressPart implements ValidationRule
 {
     private readonly Slug $slug;
 
-    /** @param bool $translatable the route field is declared translatable (since 0.96; a value that is no strict locale map is judged as it is otherwise) */
-    public function __construct(private readonly Locales $locales, bool $catchAll, private readonly bool $translatable = true)
+    public function __construct(private readonly Locales $locales, bool $catchAll)
     {
         $this->slug = new Slug($catchAll ? 'path' : null);
     }
 
     public function validate(mixed $value, ValidationContext $context): true|Message
     {
-        return $this->slug->validate(is_array($value) ? LocaleValue::default($value, $this->locales, $this->translatable) : $value, $context);
+        return $this->slug->validate(is_array($value) ? LocaleValue::default($value, $this->locales) : $value, $context);
     }
 }

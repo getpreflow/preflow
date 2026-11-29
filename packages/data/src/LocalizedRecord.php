@@ -6,9 +6,8 @@ namespace Preflow\Data;
 
 /**
  * A record's values for one locale: translatable fields follow the fallback
- * chain, shared fields read their (tolerated) plain value (a stored map only when
- * every key is a configured locale), nested data is resolved recursively.
- * Read-only view; the record itself is unchanged.
+ * chain, shared fields read their (tolerated) plain value, nested data is
+ * resolved recursively. Read-only view; the record itself is unchanged.
  */
 final class LocalizedRecord
 {
@@ -33,7 +32,7 @@ final class LocalizedRecord
                 $this->fallback[$field] = $isFallback;
                 continue;
             }
-            $this->values[$field] = LocaleValue::resolveTree(LocaleValue::default($raw, $locales, $type->fields[$field]->translatable ?? false), $locales, $locale);
+            $this->values[$field] = LocaleValue::resolveTree(LocaleValue::default($raw, $locales), $locales, $locale);
             $this->fallback[$field] = false;
         }
     }
