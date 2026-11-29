@@ -2106,7 +2106,7 @@ final class DataManager
      * $stored is the row the caller has read already, so the merge does not read it again;
      * $held says the caller did read it, and null then means no row is stored (nothing is read
      * either). Without it the one read happens here, and only when the write carries some but
-     * not all of the search text's sources: a write is never read for twice. A concurrent write
+     * not all of the search text's sources: no write reads the row twice for its text. A concurrent write
      * between the caller's read and its own is not seen (updateWhen(), updateIf()): the words
      * follow the row as it was read, and the next save of the record corrects them.
      *
@@ -2681,7 +2681,7 @@ final class DataManager
                 $driver->delete($def->table, $id, $def->idField);
             } else {
                 $stored = $driver->findOne($def->table, $id, $def->idField);
-                $values = $this->storageValuesOf($def, $fields, $id, $stored, true);
+                $values = $this->storageValuesOf($def, $fields, null); // its text is made again from the merged row below
                 $driver->save($def->table, $id, $this->storageValuesOf($def, array_replace($stored ?? [], $values), $id, $stored, true), $def->idField);
             }
             $this->reportWrite($def->storage, $def->table, (string) $id);

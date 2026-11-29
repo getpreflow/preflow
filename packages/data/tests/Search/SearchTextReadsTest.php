@@ -16,12 +16,14 @@ use Preflow\Data\ResultSet;
 use Preflow\Data\Search\SearchTexts;
 use Preflow\Data\StorageDriver;
 use Preflow\Data\Tests\Search\Fixtures\LabelValue;
+use Preflow\Data\Tests\Search\Fixtures\SearchedLabels;
 use Preflow\Data\TypeDefinition;
 use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\TypeRegistry;
 use Preflow\Data\VersionFields;
 
 require_once __DIR__ . '/Fixtures/LabelValue.php';
+require_once __DIR__ . '/Fixtures/SearchedLabels.php';
 
 /**
  * How often a typed write reads the stored record for the search text (0.96): at most once, and
@@ -137,12 +139,109 @@ final class SearchTextReadsTest extends TestCase
         $this->assertSame($this->reads(false, false, $partial) + 1, $this->reads(true, false, $partial));
     }
 
-    public function test_conditional_writes_read_at_most_once_more_than_without_a_search_text(): void
+    public function test_conditional_writes_read_no_more_than_without_a_search_text(): void
     {
         $when = static fn (DataManager $dm, TypeDefinition $def) => $dm->updateWhen($def, 'r', Condition::all(), ['b' => self::link('y')]);
         $if = static fn (DataManager $dm, TypeDefinition $def) => $dm->updateIf($def, 'r', static fn (): array => ['b' => self::link('y')]);
-        foreach ([$when, $if] as $write) {
-            $this->assertLessThanOrEqual($this->reads(false, true, $write), $this->reads(true, true, $write), 'the row read for the write serves the merge');
+        foreach ([false, true] as $conditional) {
+            foreach ([$when, $if] as $write) {
+                $this->assertSame($this->reads(false, $conditional, $write), $this->reads(true, $conditional, $write), 'the row read for the write serves the merge');
+            }
+        }
+    }
+
+    public function test_class_backed_writes_read_as_often_as_without_a_search_text(): void
+    {
+        $save = static function (): \Closure {
+            return static function (DataManager $dm, CountingDriver $driver): void {
+                $job = $dm->find(SearchedLabels::class, 'r') ?? self::fail('stored');
+                $job->b = self::link('changed');
+                $driver->reads = 0; // the write alone
+                $dm->save($job, false);
+            };
+        };
+        // The write alone: unversioned reads nothing; versioned reads the row once, for the version and the text.
+        $this->assertSame(0, $this->classReads(false, $save()));
+        $this->assertSame(1, $this->classReads(true, $save()));
+    }
+
+    public function test_save_type_if_version_fallback_reads_once_for_check_and_text(): void
+    {
+        $write = static function (DataManager $dm, TypeDefinition $def): void {
+            self::assertTrue($dm->saveTypeIfVersion(DynamicRecord::fromArray($def, ['uuid' => 'r', 'title' => 'T2', 'b' => self::link('changed')]), 1, validate: false));
+        };
+        $this->assertSame(1, $this->reads(true, false, $write), 'the check and the merge share one read');
+        $this->assertSame(1, $this->reads(false, false, $write));
+    }
+
+    private function classReads(bool $versioned, \Closure $scenario): int
+    {
+        $driver = new CountingConditionalDriver(new JsonFileDriver($this->dir . '/' . bin2hex(random_bytes(3))));
+        $dm = new DataManager(['default' => $driver], 'default', new TypeRegistry($this->dir . '/models', Locales::single('en'), classes: ['searched_labels' => SearchedLabels::class]));
+        $dm->fieldKinds()->value('label', new LabelValue());
+        if ($versioned) {
+            $dm->useVersionFields(new class implements VersionFields {
+                public function of(TypeDefinition $def): ?string
+                {
+                    return '_version';
+                }
+
+                public function nonContent(TypeDefinition $def): array
+                {
+                    return [];
+                }
+            });
+        }
+        $job = new SearchedLabels();
+        $job->uuid = 'r';
+        $job->a = self::link('one');
+        $job->b = self::link('two');
+        $job->c = self::link('three');
+        $dm->save($job, false);
+        $driver->reads = 0;
+        $scenario($dm, $driver);
+        $reads = $driver->reads;
+        $stored = $driver->findOne('searched_labels', 'r') ?? [];
+        $this->assertSame("one\nchanged\nthree", $stored[SearchTexts::FIELD] ?? null);
+
+        return $reads;
+    }
+
+    public function test_checked_and_versioned_partial_writes_make_the_words_of_a_full_save(): void
+    {
+        $versioned = new class implements VersionFields {
+            public function of(TypeDefinition $def): ?string
+            {
+                return '_version';
+            }
+
+            public function nonContent(TypeDefinition $def): array
+            {
+                return [];
+            }
+        };
+        foreach ([false, true] as $conditional) {
+            $json = new JsonFileDriver($this->dir . '/same' . (int) $conditional);
+            $driver = $conditional ? new CountingConditionalDriver($json) : new CountingDriver($json);
+            $dm = new DataManager(['default' => $driver], 'default', new TypeRegistry($this->dir . '/models', Locales::single('en')));
+            $dm->fieldKinds()->value('label', new LabelValue());
+            $dm->useVersionFields($versioned);
+            $def = self::type(true);
+            $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'r', 'title' => 'T', 'a' => self::link('one'), 'b' => self::link('two'), 'c' => self::link('three')]), false);
+            $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'f', 'title' => 'T', 'a' => self::link('one'), 'b' => self::link('y'), 'c' => self::link('three')]), false);
+            $full = $driver->findOne('items', 'f')[SearchTexts::FIELD] ?? null;
+            $this->assertSame("one\ny\nthree", $full);
+
+            set_error_handler(static fn (): bool => true, E_USER_NOTICE);
+            try {
+                $this->assertTrue($dm->updateIf($def, 'r', static fn (): array => ['b' => self::link('y')]));
+                $this->assertSame($full, $driver->findOne('items', 'r')[SearchTexts::FIELD] ?? null, 'updateIf');
+
+                $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'r', 'title' => 'T', 'b' => self::link('z')]), false);
+                $this->assertSame("one\nz\nthree", $driver->findOne('items', 'r')[SearchTexts::FIELD] ?? null, 'a partial record in saveBumped');
+            } finally {
+                restore_error_handler();
+            }
         }
     }
 
