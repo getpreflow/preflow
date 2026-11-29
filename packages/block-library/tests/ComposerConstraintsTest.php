@@ -13,7 +13,8 @@ use PHPUnit\Framework\TestCase;
  * areas field the columns block's columns are). Components, core, i18n and view 0.91.0: the
  * release before it, raised with the package (BlockComponent's base, the service provider and
  * Application::configFile(), Translator::addDefaultsIfMissing() with a scope, AssetCollector).
- * Since 0.95.0: fields 0.95.0 and media 0.94.0 (the starter blocks' link, embed and table helpers,
+ * Since 0.95.0: blocks 0.95.0 (#[Block(nested: true)], which card and faq_item carry; BlocksConfig::$packages and
+ * extra.preflow.blocks-on-request, with which a site switches the library's blocks on); fields 0.95.0 and media 0.94.0 (the starter blocks' link, embed and table helpers,
  * media_image() and media_url(), raised to the release's constraint with it; fields' RecordTitles,
  * which the cards block asks for a linked record's title). It also names in
  * composer.json extra.preflow.blocks the class BlocksServiceProvider registers when the package is
@@ -27,7 +28,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame([
-            'preflow/blocks' => '<0.92.0',
+            'preflow/blocks' => '<0.95.0',
             'preflow/components' => '<0.91.0',
             'preflow/core' => '<0.91.0',
             'preflow/fields' => '<0.95.0',

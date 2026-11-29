@@ -7,6 +7,10 @@ namespace Preflow\Blocks\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.95.0: data 0.95.0 (Values\HoldsSearchText, which BlocksFieldValue and AreasFieldValue implement, and
+ * Search\SearchTexts with DataManager::searchTexts(): the words of block text for a type's search text);
+ * validation 0.95.0 ("validation.blocks.nested_only", the refusal of a nested-only block placed where it is not
+ * offered: an older one would show its key).
  * Since 0.94.0: view 0.86.0 (SafeHtml, which every engine prints as it is: PreviewCanvas hands the component's HTML
  * to the canvas template with it; an older view would print it escaped).
  * Since 0.94.0: data 0.94.0 (the type's "preview" option, which TypePreviews reads; FieldKinds::rulesOf() with the
@@ -49,16 +53,16 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame('^0.94.0 || @dev', $composer['require']['preflow/data'] ?? null);
+        $this->assertSame('^0.95.0 || @dev', $composer['require']['preflow/data'] ?? null);
         $this->assertSame('^0.81.0 || @dev', $composer['require']['preflow/core'] ?? null);
-        $this->assertSame('^0.94.0 || @dev', $composer['require']['preflow/validation'] ?? null);
+        $this->assertSame('^0.95.0 || @dev', $composer['require']['preflow/validation'] ?? null);
         $this->assertSame('^0.86.0 || @dev', $composer['require']['preflow/view'] ?? null);
         $this->assertSame([
             'preflow/components' => '<0.70',
             'preflow/core' => '<0.81.0',
-            'preflow/data' => '<0.94.0',
+            'preflow/data' => '<0.95.0',
             'preflow/folio' => '<0.94.0',
-            'preflow/validation' => '<0.94.0',
+            'preflow/validation' => '<0.95.0',
             'preflow/view' => '<0.86.0',
         ], $composer['conflict'] ?? null);
     }
