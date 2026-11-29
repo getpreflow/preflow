@@ -1862,7 +1862,7 @@ final class FolioServiceProvider extends ServiceProvider
             ));
             $engine->addFunction(new \Preflow\View\TemplateFunctionDefinition(
                 name: 'folio_block',
-                // Without the flag (since 0.96), marked in a Purpose::Preview render as blocks() is; false: never marked.
+                // Without the flag (since 0.96), marked in a Purpose::Preview render as blocks() is; false: not marked unless inside a marked block.
                 callable: fn (array $block, ?bool $preview = null): string => $blockRenderer()->renderBlock(
                     // In the content locale by the block's fields, as blocks() reads them (since 0.95).
                     $container->get(\Preflow\Blocks\BlockRegistry::class)->localizedBlock($block, $container->get(ContentLocale::class)->locales(), $container->get(ContentLocale::class)->get()),

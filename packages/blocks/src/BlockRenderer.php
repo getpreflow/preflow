@@ -103,7 +103,8 @@ final class BlockRenderer
     /**
      * @param array<string, mixed> $block
      * @param ?bool $preview null (since 0.96, was false): as render() reads it — outside every block, marked
-     *                       when the render context's purpose is Preview; inside a block, as the block was
+     *                       when the render context's purpose is Preview; inside a block, as the block was;
+     *                       false: not marked unless inside a marked block; true: marked
      */
     public function renderBlock(array $block, ?bool $preview = null): string
     {

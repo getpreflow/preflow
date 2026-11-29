@@ -223,7 +223,7 @@ final class BlocksServiceProvider extends ServiceProvider
 
         if ($container->has(TemplateEngineInterface::class)) {
             // blocks(items, preview = null): a blocks field rendered through its blocks' components;
-            // without the flag, marked in a Purpose::Preview render (since 0.95), false: never marked.
+            // without the flag, marked in a Purpose::Preview render (since 0.95), false: not marked unless inside a marked block.
             $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
                 name: 'blocks',
                 callable: static fn (mixed $blocks, ?bool $preview = null): string => $container->get(BlockRenderer::class)->render($blocks, $preview),
