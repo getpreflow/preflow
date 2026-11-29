@@ -150,6 +150,11 @@ final class RecordValidator
         if ($route === null) {
             return [];
         }
-        return array_map(static fn (string $mode): AddressPart => new AddressPart($typeDef->locales, $mode === 'path'), $route->addressModes());
+        $rules = [];
+        foreach ($route->addressModes() as $name => $mode) {
+            $rules[$name] = new AddressPart($typeDef->locales, $mode === 'path', $typeDef->fields[$name]->translatable ?? false);
+        }
+
+        return $rules;
     }
 }

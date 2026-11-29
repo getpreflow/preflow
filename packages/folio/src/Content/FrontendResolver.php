@@ -280,7 +280,7 @@ final class FrontendResolver
             $first = $route->paramNames[0];
             $homeValue = isset($translatable[$first])
                 ? LocaleValue::pick($record->get($first), $locales, $locales->default)
-                : LocaleValue::default($record->get($first), $locales);
+                : LocaleValue::default($record->get($first), $locales, $record->getType()->fields[$first]->translatable ?? false);
             $isHome = $homeValue === $route->home;
         }
 
@@ -289,7 +289,7 @@ final class FrontendResolver
             $path = $route->pattern;
             foreach ($route->paramNames as $name) {
                 $raw = $record->get($name);
-                $value = isset($translatable[$name]) ? LocaleValue::pick($raw, $locales, $locale) : LocaleValue::default($raw, $locales);
+                $value = isset($translatable[$name]) ? LocaleValue::pick($raw, $locales, $locale) : LocaleValue::default($raw, $locales, $record->getType()->fields[$name]->translatable ?? false);
                 if (!is_scalar($value) || (string) $value === '') {
                     return null;
                 }

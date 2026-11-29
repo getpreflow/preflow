@@ -199,6 +199,22 @@ final class RecordOutputTest extends TestCase
         $this->assertSame($record->localized('en')->get('note'), $output['note']);
     }
 
+    public function test_translatable_field_on_a_one_language_site_keeps_a_dropped_locale_in_its_map(): void
+    {
+        // A site that dropped "fr": a translatable field's stored map still reads as one (the lenient
+        // reading, unlike a non-translatable field's), as the render reads it.
+        $dm = $this->dm('json', new Locales(['en'], 'en'));
+        $dm->driver('json')->save('items', 'r1', ['uuid' => 'r1', 'title' => ['en' => 'A', 'fr' => 'B'], 'body' => '{"en":"<p>A</p>","fr":"<p>B</p>"}']);
+        $record = $this->find($dm, 'r1');
+
+        $output = $this->reader($dm)->toArray($record);
+
+        $this->assertSame('A', $output['title']);
+        $this->assertSame('<p>A</p>', $output['body'], 'also as JSON text');
+        $this->assertSame($record->localized('en')->get('title'), $output['title'], 'as the render reads it');
+        $this->assertSame('A', $this->reader($dm)->toArray($record, new ReadOptions(locale: 'en'))['title']);
+    }
+
     public function test_hidden_field_reads_null(): void
     {
         $dm = $this->dm('json');

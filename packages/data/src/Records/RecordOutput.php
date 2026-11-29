@@ -133,7 +133,7 @@ final readonly class RecordOutput
                 continue;
             }
             $raw = $stored[$name] ?? null;
-            $values = isset($translatable[$name]) ? array_values(LocaleValue::map($raw, $def->locales)) : [LocaleValue::default($raw, $def->locales)];
+            $values = isset($translatable[$name]) ? array_values(LocaleValue::map($raw, $def->locales)) : [LocaleValue::default($raw, $def->locales, $field->translatable)];
             foreach ($values as $one) {
                 $references = $value instanceof ListsVisibleReferences ? $value->visibleReferences($one, $field) : $value->references($one, $field);
                 foreach ($references as $type => $ids) {
@@ -156,7 +156,7 @@ final readonly class RecordOutput
     {
         $value = $this->dm->fieldKinds()->valueOf($field);
         if (!$translatable) {
-            return $value->toOutput(LocaleValue::default($stored, $locales), $field);
+            return $value->toOutput(LocaleValue::default($stored, $locales, $field->translatable), $field);
         }
         if ($options->locale !== null) {
             return $value->toOutput(LocaleValue::resolve($stored, $locales, $options->locale)[0], $field);

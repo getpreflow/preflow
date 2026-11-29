@@ -90,6 +90,16 @@ final class LocalizedRecordTest extends TestCase
         $this->assertSame('{"en":1,"xx":2}', $this->record($locales, ['uuid' => '1', 'status' => '{"en":1,"xx":2}'])->localized('en')->get('status'), 'JSON text that is no strict map stays as stored');
     }
 
+    public function test_translatable_field_on_a_one_language_site_keeps_a_dropped_locale_in_its_map(): void
+    {
+        // A field declared translatable on a site that dropped "fr": its stored map still reads as one
+        // (the lenient reading), its default locale's entry.
+        $locales = new Locales(['en'], 'en');
+
+        $this->assertSame('A', $this->record($locales, ['uuid' => '1', 'title' => ['en' => 'A', 'fr' => 'B']])->localized('en')->get('title'));
+        $this->assertSame('A', $this->record($locales, ['uuid' => '1', 'title' => '{"en":"A","fr":"B"}'])->localized('en')->get('title'), 'also as JSON text (SQL drivers)');
+    }
+
     public function test_available_locales_defaults_and_filters(): void
     {
         $locales = new Locales(['en', 'de'], 'en');

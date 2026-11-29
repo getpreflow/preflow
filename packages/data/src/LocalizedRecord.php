@@ -33,7 +33,7 @@ final class LocalizedRecord
                 $this->fallback[$field] = $isFallback;
                 continue;
             }
-            $this->values[$field] = LocaleValue::resolveTree(LocaleValue::default($raw, $locales), $locales, $locale);
+            $this->values[$field] = LocaleValue::resolveTree(LocaleValue::default($raw, $locales, $type->fields[$field]->translatable ?? false), $locales, $locale);
             $this->fallback[$field] = false;
         }
     }
