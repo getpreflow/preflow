@@ -125,10 +125,11 @@ A nested block is offered only by a field that lists it in `allowed` (`#[BlockFi
 allowed: ['faq_item'])]`). A blocks field without `allowed`, or an area whose `allowed` leaves it out,
 does not offer it: `BlockRegistry::grouped()` (what an editor's picker shows) leaves it out, and a
 save that places it there anyway is refused by the core, through Folio's form and the API alike, with
-`validation.blocks.nested_only` at `<field>.<uid>._block`:
+`validation.blocks.nested_only` at `<field>.<uid>._block`, naming the block's label (translated in
+the request's language when it is a lang key):
 
 ```
-"faq_item" can only be placed inside a block that offers it.
+"Question" can only be placed inside a block that offers it.
 ```
 
 An area whose `allowed` leaves it out refuses it once, as any block the area does not take.

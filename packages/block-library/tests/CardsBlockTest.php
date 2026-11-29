@@ -79,7 +79,7 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
             $data->saveType($this->app()->container()->get(RecordInput::class)->create($type, ['uuid' => 'l1', 'sections' => [$card]]));
             $this->fail('a card was written outside the cards block');
         } catch (ValidationException $e) {
-            $this->assertSame(['sections.aaaaaaaaaaaaaaaa._block' => ['"card" can only be placed inside a block that offers it.']], $e->errors());
+            $this->assertSame(['sections.aaaaaaaaaaaaaaaa._block' => ['"Card" can only be placed inside a block that offers it.']], $e->errors());
         }
         $this->assertNull($data->findType('landing', 'l1'));
 

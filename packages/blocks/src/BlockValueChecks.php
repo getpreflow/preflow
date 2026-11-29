@@ -36,7 +36,8 @@ use Preflow\Validation\ValidatorFactory;
  * An areas field (0.92) is checked in the areas its layout shows, as a page's areas are.
  *
  * A nested-only block (#[Block(nested: true)], since 0.95) in a list whose field or area does not
- * list it in "allowed" is refused, keyed "<…><uid>._block" (validation.blocks.nested_only), and its
+ * list it in "allowed" is refused, keyed "<…><uid>._block" (validation.blocks.nested_only, naming the block's
+ * label, translated by $blockLabels), and its
  * fields are not checked. In an area (a page's, an areas field's) that does not take the block at
  * all ("allowed" leaves it out, or "except" names it) the area's own check refuses it
  * (validation.layout.area_block, AreaContents), so it is not refused a second time here.
@@ -62,6 +63,8 @@ final class BlockValueChecks
         private readonly ?\Closure $labels = null,
         /** The area layout sets (0.92): an areas field's blocks are checked in the areas its layout shows only. */
         private readonly ?AreaLayoutSets $sets = null,
+        /** @var (\Closure(string): string)|null a block's label as a refusal names it (since 0.95: translated); null: the label as declared */
+        private readonly ?\Closure $blockLabels = null,
     ) {}
 
     /**
@@ -139,7 +142,7 @@ final class BlockValueChecks
             $uid = BlockLists::uidOf($block, $index);
             if ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true) && ($area === null || $area->accepts($definition->key))) {
                 $key = $prefix . $uid . '._block';
-                $errors += $this->validators->make([$key => [new MessageRule(new Message('validation.blocks.nested_only', ['block' => $definition->key]))]], [])->validate()->errors();
+                $errors += $this->validators->make([$key => [new MessageRule(new Message('validation.blocks.nested_only', ['block' => $this->blockLabels !== null ? ($this->blockLabels)($definition->label) : $definition->label]))]], [])->validate()->errors();
                 continue;
             }
             $hidden = array_flip($this->blocks->hiddenFieldsOf($definition->key, $block));

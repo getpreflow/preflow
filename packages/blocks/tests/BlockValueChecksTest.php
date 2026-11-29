@@ -193,7 +193,7 @@ final class BlockValueChecksTest extends BlocksAppTestCase
             . "    'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Promo::class],\n"
             . "];\n");
         $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
-        $message = ['"faq_item" can only be placed inside a block that offers it.'];
+        $message = ['"Question" can only be placed inside a block that offers it.'];
 
         // The form's path (a validated save).
         $this->assertSame([], $this->errors('page', ['sections' => [['_uid' => self::A, '_block' => 'faq', 'items' => [$item(self::B)]]]]), 'inside the block whose field lists it');

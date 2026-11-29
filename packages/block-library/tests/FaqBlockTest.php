@@ -61,7 +61,7 @@ final class FaqBlockTest extends BlockLibraryAppTestCase
         $this->assertSame(['faq_item'], $keys($registry->grouped(['faq_item'])), 'the FAQ\'s field offers it');
 
         $this->assertSame(
-            ['sections.' . self::Q1 . '._block' => ['"faq_item" can only be placed inside a block that offers it.']],
+            ['sections.' . self::Q1 . '._block' => ['"Question" can only be placed inside a block that offers it.']],
             $this->refused('l1', [self::item(self::Q1, 'Loose?', '<p>Yes.</p>')]),
         );
         $this->assertNull($this->data()->findType('landing', 'l1'));

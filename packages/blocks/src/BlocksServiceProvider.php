@@ -736,6 +736,7 @@ final class BlocksServiceProvider extends ServiceProvider
             $c->bound(PageLayouts::class) ? $c->get(PageLayouts::class) : null,
             $data->fieldLabels(...),
             $c->get(AreaLayoutSets::class),
+            self::blockLabels($c),
         ));
         // Built on the first validated write, not at boot (the registry reflects over every block).
         $data->recordRules()->check(static fn (DynamicRecord $record, array $given): array => $container->get(BlockValueChecks::class)->errors($record->getType(), $record->toArray(), $given));

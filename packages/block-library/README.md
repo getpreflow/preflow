@@ -359,7 +359,7 @@ lists them, as `cards` and `faq` do. They are data only: their parent's template
 save that puts one anywhere else is refused, through Folio's form and the API alike:
 
 ```
-sections.<uid>._block: "card" can only be placed inside a block that offers it.
+sections.<uid>._block: "Card" can only be placed inside a block that offers it.
 ```
 
 ## Restyling every block at once
