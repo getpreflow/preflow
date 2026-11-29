@@ -136,8 +136,9 @@ An area whose `allowed` leaves it out refuses it once, as any block the area doe
 
 Since 0.96 the refusal is for a newly placed block only. A nested-only block that is already stored
 in a list (found by its `_uid` and `_block` in the same list under the same parents) keeps saving,
-so a record written before the block became nested can still be edited. Folio's form checks the
-offered blocks before it saves.
+so a record written before the block became nested can still be edited. Every write path, Folio's
+form included, refuses a newly placed one on save (the core's record check).
+
 `BlockDefinition::$nested` holds the flag, and `ContentDescription::sections()` tells an API client
 (`"nested": true`), so a client-built editor offers it in the same places. Nested blocks are usually
 data-only, as here: the parent's template prints them.
@@ -692,8 +693,10 @@ $container->get(Preflow\Blocks\BlockFieldChecks::class)->add(static function (ar
 
 **Rules for block fields (0.96).** A package gives a block's field rules of its own through
 `BlockRuleSources`, in its provider's `register()` or `boot()`, bound the same way. Every validated
-write runs them, as it runs a field's `validate`. A source is a closure of the field and its block
-that returns the field's rules (`[]` for any other field). The block value checks ask every
+write runs them, as it runs a field's `validate`. A source is a closure of the field, its block and
+the locales the block values are checked in (the record type's `TypeDefinition::$locales`; a rule
+judges in their default language, it may leave the argument out) that returns the field's rules
+(`[]` for any other field). The block value checks ask every
 source on each check, so a source added in `boot()` applies too, and adding one builds nothing.
 Without Folio, a request that writes nothing builds neither the registry nor the checks (Folio
 builds the checks at boot for its own field rules). preflow/block-library gives the card's title

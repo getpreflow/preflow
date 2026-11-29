@@ -26,7 +26,7 @@ final class LinkedTitle
         return $addresses instanceof RecordTitles;
     }
 
-    /** The record's title in $locale, trimmed; null when it is not known, has no address there, or is blank. */
+    /** The record's title in $locale, trimmed of blank characters (Blank::CHARS); null when it is not known, has no address there, or is blank. */
     public static function of(?RecordAddresses $addresses, string $type, string $id, string $locale): ?string
     {
         if (!$addresses instanceof RecordTitles || $addresses->addressOf($type, $id, $locale) === null) {
@@ -34,6 +34,11 @@ final class LinkedTitle
         }
         $title = $addresses->titleOf($type, $id, $locale);
 
-        return $title === null || Blank::text($title) ? null : trim($title);
+        if ($title === null || Blank::text($title)) {
+            return null;
+        }
+
+        // Trimmed of the characters Blank counts as showing nothing (no-break and zero-width ones too).
+        return (string) preg_replace('/^[' . Blank::CHARS . ']+|[' . Blank::CHARS . ']+$/u', '', $title);
     }
 }

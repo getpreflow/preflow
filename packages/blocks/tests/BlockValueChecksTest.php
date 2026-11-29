@@ -292,6 +292,54 @@ final class BlockValueChecksTest extends BlocksAppTestCase
         );
     }
 
+    public function test_the_stored_values_are_read_once_however_many_nested_only_blocks_are_kept_or_refused(): void
+    {
+        $this->nestedOnlyFixtures();
+        $d = 'dddddddddddddddd';
+        $e = 'eeeeeeeeeeeeeeee';
+        $f = 'ffffffffffffffff';
+        $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
+        $message = ['"Question" can only be placed inside a block that offers it.'];
+        $stored = ['uuid' => 'd1', 'sections' => [$item(self::A), self::section(self::C, ['quotes' => [$item($d)]])], 'aside' => [$item($e)]];
+        $reads = 0;
+        $read = static function () use (&$reads, $stored): array {
+            ++$reads;
+
+            return $stored;
+        };
+        // Three kept (two fields, one nested) and three refused (top level, nested, another field).
+        $values = ['uuid' => 'd1', 'sections' => [$item(self::A), $item(self::B), self::section(self::C, ['quotes' => [$item($d), $item($f)]])], 'aside' => [$item($e), $item('9999999999999999')]];
+
+        $errors = $this->app()->container()->get(BlockValueChecks::class)->errors($this->types()->get('doc'), $values, [], $read);
+
+        $this->assertSame([
+            'sections.' . self::B . '._block' => $message,
+            'sections.' . self::C . '.quotes.' . $f . '._block' => $message,
+            'aside.9999999999999999._block' => $message,
+        ], $errors);
+        $this->assertSame(1, $reads, 'the stored record is read once for the whole write');
+    }
+
+    public function test_a_rule_source_gets_the_locales_the_block_values_are_checked_in(): void
+    {
+        $container = $this->app()->container();
+        $given = [];
+        $container->get(\Preflow\Blocks\BlockRuleSources::class)->add(static function (\Preflow\Data\TypeFieldDefinition $field, \Preflow\Blocks\BlockDefinition $block, \Preflow\Data\Locales $locales) use (&$given): array {
+            $given[] = $locales->default;
+
+            return [];
+        });
+        $checks = $container->get(BlockValueChecks::class);
+
+        $checks->blocks([self::section(self::A, ['title' => ['fr' => 'Bonjour']])], new \Preflow\Data\Locales(['fr', 'de'], 'fr'));
+        $this->assertNotSame([], $given);
+        $this->assertSame(['fr'], array_values(array_unique($given)), 'the checked locales, not the site\'s');
+
+        $given = [];
+        $checks->errors($this->types()->get('page'), ['sections' => [self::section(self::A)]]);
+        $this->assertSame([$this->types()->get('page')->locales->default], array_values(array_unique($given)), 'a record\'s: its type\'s locales');
+    }
+
     /** The section and FAQ blocks (faq_item is nested-only), and a type "doc" whose two blocks fields offer none. */
     public function test_a_packages_rule_source_listed_before_blocks_is_applied_and_page_areas_stay_checked(): void
     {

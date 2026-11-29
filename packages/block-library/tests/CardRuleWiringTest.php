@@ -18,8 +18,8 @@ use Preflow\Validation\ValidationException;
 
 /**
  * How the card's rule reaches the block value checks (BlockRuleSources, since 0.96): added in the
- * library's register(), read when the checks are first built, so the provider order does not
- * matter and a request that writes nothing builds neither the checks nor the block registry.
+ * library's register(), asked on every check, so the provider order does not matter and a request
+ * that writes nothing builds neither the checks nor the block registry.
  */
 final class CardRuleWiringTest extends BlockLibraryAppTestCase
 {

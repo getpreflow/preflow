@@ -43,20 +43,20 @@ final class BlockWalk
      * stay as they are, keys included. $children walks the nested lists of the block it is given
      * (with this same visitor) and gives that block with them replaced, the shape of each field's
      * value kept as BlockLists::map() keeps it; a visitor that never calls it leaves them as given.
+     * Every area of an areas field is walked, whatever its layout shows.
      *
      * @param array<mixed> $list
      * @param \Closure(array<string, mixed> $block, ?BlockDefinition $definition, string $at, \Closure(array<string, mixed>): array<string, mixed> $children): array<string, mixed> $visit
-     * @param AreaLayoutSets|null $sets with them, only the areas an areas field's layout shows are walked; the others stay as stored
      * @return array<mixed>
      */
-    public static function map(BlockRegistry $registry, array $list, \Closure $visit, string $at = '', ?AreaLayoutSets $sets = null): array
+    public static function map(BlockRegistry $registry, array $list, \Closure $visit, string $at = ''): array
     {
         foreach ($list as $index => $block) {
             if (!is_array($block)) {
                 continue;
             }
             $here = self::path($at, (string) $index);
-            $children = static fn (array $block): array => self::children($registry, $block, $visit, $here, $sets);
+            $children = static fn (array $block): array => self::children($registry, $block, $visit, $here);
             $list[$index] = $visit($block, self::definitionOf($registry, $block), $here, $children);
         }
 
@@ -93,21 +93,14 @@ final class BlockWalk
      * @param array<string, mixed> $block
      * @return array<string, mixed>
      */
-    private static function children(BlockRegistry $registry, array $block, \Closure $visit, string $at, ?AreaLayoutSets $sets): array
+    private static function children(BlockRegistry $registry, array $block, \Closure $visit, string $at): array
     {
         $definition = self::definitionOf($registry, $block);
         foreach ($definition === null ? [] : $definition->fields as $name => $field) {
             if (!BlockLists::holds($field) || !array_key_exists($name, $block)) {
                 continue;
             }
-            $shown = $sets === null ? null : BlockLists::of($field, $block[$name], $sets);
-            $block[$name] = BlockLists::map($field, $block[$name], static function (array $list, string $path) use ($registry, $visit, $at, $name, $sets, $shown): array {
-                if ($shown !== null && !array_key_exists($path, $shown)) {
-                    return $list;
-                }
-
-                return array_values(self::map($registry, $list, $visit, self::path(self::path($at, $name), $path), $sets));
-            });
+            $block[$name] = BlockLists::map($field, $block[$name], static fn (array $list, string $path): array => array_values(self::map($registry, $list, $visit, self::path(self::path($at, $name), $path))));
         }
 
         return $block;

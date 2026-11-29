@@ -24,7 +24,8 @@ use PHPUnit\Framework\TestCase;
  * validation 0.96.0 (Blank, the one definition of blank text; Message's English for a key of
  * another group); data 0.95.0, the
  * release blocks 0.95.0 requires, named since the card's rule reads the content locales (Locales)
- * and the block fields' definitions (TypeFieldDefinition) itself.
+ * and the block fields' definitions (TypeFieldDefinition) itself; fields 0.96.0 (RecordsAsWritten,
+ * through which the card's rule reads a linked record as written).
  */
 final class ComposerConstraintsTest extends TestCase
 {
@@ -37,7 +38,7 @@ final class ComposerConstraintsTest extends TestCase
             'preflow/components' => '<0.91.0',
             'preflow/core' => '<0.91.0',
             'preflow/data' => '<0.95.0',
-            'preflow/fields' => '<0.95.0',
+            'preflow/fields' => '<0.96.0',
             'preflow/i18n' => '<0.91.0',
             'preflow/media' => '<0.94.0',
             'preflow/validation' => '<0.96.0',

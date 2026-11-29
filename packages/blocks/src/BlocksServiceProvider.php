@@ -121,7 +121,7 @@ final class BlocksServiceProvider extends ServiceProvider
         if (!$container->bound(BlockFieldChecks::class)) {
             $container->instance(BlockFieldChecks::class, new BlockFieldChecks());
         }
-        // Packages add rules for block fields in register() or boot(); read when the value checks are first built (0.96).
+        // Packages add rules for block fields in register() or boot(); asked on every check, so add one any time (0.96).
         if (!$container->bound(BlockRuleSources::class)) {
             $container->instance(BlockRuleSources::class, new BlockRuleSources());
         }

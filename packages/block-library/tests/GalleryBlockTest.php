@@ -156,7 +156,7 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $html = $this->renderWith($engine, $page);
 
         $widest = static fn (array $sizes): string => (string) $sizes[max(array_keys($sizes))];
-        $link = static fn (string $id, string $large): string => '<a class="pf-gallery__link" href="' . $library->url($library->find($id) ?? throw new \RuntimeException($id)) . '" data-pf-gallery-large="' . $large . '">';
+        $link = static fn (string $id, string $large): string => '<a class="pf-gallery__link" data-pf-gallery-large="' . $large . '" href="' . $library->url($library->find($id) ?? throw new \RuntimeException($id)) . '">';
         $this->assertStringEndsWith('-1600.webp', $widest($sizes($big)));
         $this->assertStringContainsString($link($big, $widest($sizes($big))), $html, 'the widest variant for the lightbox; the link keeps the file (without a script)');
         $this->assertStringContainsString($link($small, $widest($sizes($small))), $html);
@@ -177,7 +177,7 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $html = $this->renderWith($engine, $page);
 
         $url = $library->url($asset);
-        $this->assertStringContainsString('<a class="pf-gallery__link" href="' . $url . '" data-pf-gallery-large="' . $url . '" aria-label="Image 1 of 1">', $html);
+        $this->assertStringContainsString('<a class="pf-gallery__link" data-pf-gallery-large="' . $url . '" href="' . $url . '" aria-label="Image 1 of 1">', $html);
     }
 
     #[DataProvider('engines')]
@@ -196,7 +196,7 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $html = $this->renderWith($engine, $page);
 
         $url = $library->url($asset);
-        $this->assertStringContainsString('<a class="pf-gallery__link" href="' . $url . '" data-pf-gallery-large="' . $url . '" aria-label="Image 1 of 1">', $html);
+        $this->assertStringContainsString('<a class="pf-gallery__link" data-pf-gallery-large="' . $url . '" href="' . $url . '" aria-label="Image 1 of 1">', $html);
     }
 
     /** @return array<string, array{string, string}> */

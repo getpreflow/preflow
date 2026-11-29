@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Preflow\Folio\Content;
 
+use Preflow\Data\DynamicRecord;
 use Preflow\Data\RecordTitle;
 use Preflow\Data\TypeRegistry;
 use Preflow\Fields\AssetAddresses;
 use Preflow\Fields\RecordAddresses;
 use Preflow\Fields\RecordTitles;
+use Preflow\Fields\RecordsAsWritten;
 use Preflow\Media\MediaLibrary;
 use Preflow\Publishing\LiveContent;
 
@@ -21,24 +23,37 @@ use Preflow\Publishing\LiveContent;
  * an unpublished or deleted record, a type without a title field or a record without title text in
  * the locale (never its id). A file's address is the media library's URL of the asset.
  *
+ * asWritten() (RecordsAsWritten, 0.96) gives the same answers from the working copies, whatever the
+ * render reads (LiveContent::findWorkingCopy()): what the card rule judges a write by, so Folio's
+ * form, REST, a script, a seed and an import agree.
+ *
  * FolioServiceProvider binds it unless the site bound its own RecordAddresses.
  */
-final class FolioLinkAddresses implements RecordAddresses, RecordTitles, AssetAddresses, \Preflow\Fields\AssetImages
+final class FolioLinkAddresses implements RecordAddresses, RecordTitles, AssetAddresses, \Preflow\Fields\AssetImages, RecordsAsWritten
 {
-    /** @param (\Closure(): ?MediaLibrary)|null $media the media library, when it has storage */
+    /**
+     * @param (\Closure(): ?MediaLibrary)|null $media the media library, when it has storage
+     * @param bool $asWritten since 0.96: read the working copies, whatever the render reads (asWritten())
+     */
     public function __construct(
         private readonly FrontendResolver $frontend,
         private readonly LiveContent $live,
         private readonly TypeRegistry $types,
         private readonly ?\Closure $media = null,
+        private readonly bool $asWritten = false,
     ) {}
+
+    public function asWritten(): RecordAddresses
+    {
+        return $this->asWritten ? $this : new self($this->frontend, $this->live, $this->types, $this->media, true);
+    }
 
     public function addressOf(string $type, string $id, string $locale): ?string
     {
         if (!$this->types->has($type) || $this->frontend->routeFor($type) === null) {
             return null;
         }
-        $record = $this->live->find($type, $id);
+        $record = $this->find($type, $id);
 
         return $record !== null ? $this->frontend->urlFor($record, $locale) : null;
     }
@@ -48,7 +63,7 @@ final class FolioLinkAddresses implements RecordAddresses, RecordTitles, AssetAd
         if (!$this->types->has($type)) {
             return null;
         }
-        $record = $this->live->find($type, $id);
+        $record = $this->find($type, $id);
         $field = $record !== null ? RecordTitle::field($record->getType()) : null;
         if ($record === null || $field === null) {
             return null;
@@ -60,6 +75,12 @@ final class FolioLinkAddresses implements RecordAddresses, RecordTitles, AssetAd
         }
 
         return RecordTitle::of($record, $locale);
+    }
+
+    /** The record as the render reads it, or as written (asWritten()). */
+    private function find(string $type, string $id): ?DynamicRecord
+    {
+        return $this->asWritten ? $this->live->findWorkingCopy($type, $id) : $this->live->find($type, $id);
     }
 
     public function assetAddressOf(string $id): ?string

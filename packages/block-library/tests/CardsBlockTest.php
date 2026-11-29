@@ -196,6 +196,16 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertSame(3, substr_count($preview, '<li '));
     }
 
+    public function test_a_records_title_is_trimmed_of_every_blank_character(): void
+    {
+        $this->post('p1', ['en' => "\u{00A0}\u{200B} Harbour walk\u{2060}\u{00A0}"]);
+        $this->publisher()->publish($this->stored('p1'), null);
+
+        $html = $this->render('site.twig', '{{ blocks(page) }}', ['page' => [self::cards([self::recordCard('k1', 'p1')])]]);
+
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p1">Harbour walk</a>', $html, 'no-break and zero-width characters trimmed as Blank counts them');
+    }
+
     public function test_record_card_without_an_address_on_this_page_is_not_shown(): void
     {
         // p1 is written in English only: on a German page it has no address, though its title falls back.
@@ -229,32 +239,34 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
     {
         $this->post('p1', ['en' => 'Harbour walk']);
         $this->publisher()->publish($this->stored('p1'), null);
-        $this->post('p2', ['en' => 'Draft only']); // never published: no title on the site
+        $this->post('p2', ['en' => 'Draft only']); // never published: an address and a title in its working copy only
 
         $refused = [
             ['_uid' => 'a1a1a1a1a1a1a1a1', '_block' => 'card', 'text' => 'No title, no link'],
             ['_uid' => 'a2a2a2a2a2a2a2a2', '_block' => 'card', 'title' => ['en' => " \u{00A0}", 'de' => 'Nur Deutsch'], 'link' => ['kind' => 'url', 'target' => '/x']],
-            self::recordCard('a3a3a3a3a3a3a3a3', 'p2'),
             self::recordCard('a4a4a4a4a4a4a4a4', 'gone'),
         ];
         $kept = [
             self::recordCard('a5a5a5a5a5a5a5a5', 'p1'),
             ['_uid' => 'a6a6a6a6a6a6a6a6', '_block' => 'card', 'title' => 'Own title'],
             self::recordCard('a7a7a7a7a7a7a7a7', 'p2', 'Own title too'),
+            // Judged by the working copy, whatever the write reads (0.96): the site leaves it out until p2 is published.
+            self::recordCard('a3a3a3a3a3a3a3a3', 'p2'),
         ];
         $expected = static fn (string $text): array => [
             'sections.c1c1c1c1c1c1c1c1.cards.a1a1a1a1a1a1a1a1.title' => [$text],
             'sections.c1c1c1c1c1c1c1c1.cards.a2a2a2a2a2a2a2a2.title' => [$text],
-            'sections.c1c1c1c1c1c1c1c1.cards.a3a3a3a3a3a3a3a3.title' => [$text],
             'sections.c1c1c1c1c1c1c1c1.cards.a4a4a4a4a4a4a4a4.title' => [$text],
         ];
 
         $this->assertSame($expected('A card needs a title, or a link to a page whose title it shows.'), $this->landingErrors('l1', [...$refused, ...$kept], 'en'));
         $this->assertSame($expected('Eine Karte braucht einen Titel oder einen Link auf eine Seite, deren Titel sie zeigt.'), $this->landingErrors('l1', [...$refused, ...$kept], 'de'), 'in the language of the write');
+        $this->assertSame($expected('A card needs a title, or a link to a page whose title it shows.'), $this->landingErrors('l1', [...$refused, ...$kept], 'en', true), 'the same verdict in a write that reads working copies');
         $this->assertNull($this->app()->container()->get(DataManager::class)->findType('landing', 'l1'));
 
         $this->assertSame([], $this->landingErrors('l2', $kept, 'en'), 'a title of its own, or a link to a record whose title it shows');
         $this->assertNotNull($this->app()->container()->get(DataManager::class)->findType('landing', 'l2'));
+        $this->assertStringNotContainsString('Draft only', $this->render('site.twig', '{{ blocks(page) }}', ['page' => [self::cards([self::recordCard('a3a3a3a3a3a3a3a3', 'p2')])]]), 'the site: no card for the draft');
     }
 
     public function test_card_linking_a_record_without_a_page_is_refused(): void
@@ -293,19 +305,21 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
 
     /**
      * The errors of saving landing $id with one cards block (uid c1c1…) of $cards, written as a console
-     * command writes, in $locale; [] when it saved.
+     * command writes (reading published copies, or working copies as an admin request reads), in
+     * $locale; [] when it saved.
      *
      * @param list<array<string, mixed>> $cards
      * @return array<string, list<string>>
      */
-    private function landingErrors(string $id, array $cards, string $locale): array
+    private function landingErrors(string $id, array $cards, string $locale, bool $workingCopies = false): array
     {
         $data = $this->app()->container()->get(DataManager::class);
         $type = $data->getTypeRegistry()?->get('landing');
         $this->assertNotNull($type);
         $record = $this->app()->container()->get(RecordInput::class)->create($type, ['uuid' => $id, 'sections' => [['_uid' => 'c1c1c1c1c1c1c1c1'] + self::cards($cards)]]);
         try {
-            Contexts::run(RenderContext::console($this->app()->site(), new SystemClock())->in($locale), static fn () => $data->saveType($record));
+            $ctx = RenderContext::console($this->app()->site(), new SystemClock())->in($locale);
+            Contexts::run($workingCopies ? $ctx->workingCopies() : $ctx, static fn () => $data->saveType($record));
         } catch (ValidationException $e) {
             return $e->errors();
         }

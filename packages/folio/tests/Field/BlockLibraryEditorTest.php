@@ -133,4 +133,38 @@ final class BlockLibraryEditorTest extends TestCase
         $this->assertStringNotContainsString('block-library.card.needs_title', $body, 'no key shown as a text');
         $this->assertNull($this->stored('event', 'e1')->get('sections'), 'nothing saved');
     }
+
+    /**
+     * The card's rule judges a write by the records as editors write them (their working copies),
+     * whatever the request reads (0.96): a card without a title of its own that links to a page
+     * which is still a draft is saved by Folio's form and by the write class (REST, a script, a
+     * seed, an import) alike. The site leaves the card out until the page is published.
+     */
+    public function test_a_card_linking_a_draft_page_gets_one_verdict_through_the_form_and_the_write_class(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\BlockLibrary\\Cards\\Cards::class, \\Preflow\\BlockLibrary\\Card\\Card::class]];\n");
+        $this->writeModel('event', ['label' => 'Events', 'publishing' => false, 'fields' => ['name' => ['type' => 'string'], 'sections' => ['type' => 'blocks']]]);
+        // p9 has an address and a title in its working copy and was never published.
+        $this->working('post', 'p9', ['title' => ['en' => 'Draft only'], 'slug' => ['en' => 'draft-only']]);
+        $this->working('event', 'form', ['name' => 'Fair']);
+        $this->working('event', 'api', ['name' => 'Fair']);
+        $cards = '1c1c1c1c1c1c1c1c';
+        $card = '2c2c2c2c2c2c2c2c';
+
+        $response = $this->post('/folio/event/form', ['name' => 'Fair', '_locale' => 'en', 'sections' => [
+            '_order' => [$cards],
+            $cards => ['_block' => 'cards', 'columns' => '3', 'cards' => ['_order' => [$card], $card => ['_block' => 'card', 'title' => '', 'link' => ['kind' => 'record', 'type' => 'post', 'record' => ['post' => 'p9']]]]],
+        ]]);
+        $this->assertSame(302, $response->getStatusCode(), substr(html_entity_decode((string) $response->getBody(), ENT_QUOTES | ENT_HTML5), 0, 3000));
+
+        $app = $this->app();
+        $dm = $app->container()->get(\Preflow\Data\DataManager::class);
+        $dm->saveType($app->container()->get(\Preflow\Data\Records\RecordInput::class)->update($this->stored('event', 'api'), ['sections' => [
+            ['_uid' => $cards, '_block' => 'cards', 'columns' => '3', 'cards' => [['_uid' => $card, '_block' => 'card', 'link' => ['kind' => 'record', 'target' => ['type' => 'post', 'id' => 'p9']]]]],
+        ]]));
+
+        $linked = static fn (mixed $sections): mixed => (is_string($sections) ? json_decode($sections, true) : $sections)[0]['cards'][0]['link']['target'] ?? null;
+        $this->assertSame(['type' => 'post', 'id' => 'p9'], $linked($this->stored('event', 'form')->get('sections')), 'the form saved the card');
+        $this->assertSame(['type' => 'post', 'id' => 'p9'], $linked($this->stored('event', 'api')->get('sections')), 'the write class saved it too');
+    }
 }

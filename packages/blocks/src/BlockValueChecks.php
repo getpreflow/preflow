@@ -259,7 +259,7 @@ final class BlockValueChecks
                 if (isset($hidden[$name])) {
                     continue;
                 }
-                $fieldRules = $this->rulesOf($field, $definition);
+                $fieldRules = $this->rulesOf($field, $definition, $locales);
                 if ($fieldRules !== []) {
                     $rules[$name] = $fieldRules;
                 }
@@ -299,15 +299,19 @@ final class BlockValueChecks
 
     /**
      * A block field's rules: its "validate", a select's options, its type's checks, the adapters'
-     * rules; a rule name once, a rule object once.
+     * rules, the packages' rule sources (given the locales the block values are checked in); a rule
+     * name once, a rule object once.
      *
      * @return list<string|ValidationRule>
      */
-    private function rulesOf(TypeFieldDefinition $field, BlockDefinition $block): array
+    private function rulesOf(TypeFieldDefinition $field, BlockDefinition $block, Locales $locales): array
     {
         $lists = [$field->validate, SelectRules::of($field, $block->fields, $this->kinds, $this->labels !== null ? ($this->labels)() : null), $this->kinds->rulesOf($field)];
-        foreach ([...$this->extraRules, ...($this->sources?->all() ?? [])] as $extra) {
+        foreach ($this->extraRules as $extra) {
             $lists[] = $extra($field, $block);
+        }
+        foreach ($this->sources?->all() ?? [] as $source) {
+            $lists[] = $source($field, $block, $locales);
         }
         $rules = [];
         $seen = [];
