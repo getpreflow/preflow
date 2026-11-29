@@ -740,20 +740,15 @@ final class BlocksServiceProvider extends ServiceProvider
             self::blockLabels($c),
         ));
         // Built on the first validated write, not at boot (the registry reflects over every block).
-        // A nested-only block already stored is kept (0.96): only when one would be refused is the
-        // stored record read (findIn(), as the areas check below reads it), and the checks run again.
+        // A nested-only block already stored is kept (0.96): the stored record is read (findIn(), as
+        // the areas check below reads it) only when one would be refused.
         $data->recordRules()->check(static function (DynamicRecord $record, array $given) use ($container, $data): array {
-            $checks = $container->get(BlockValueChecks::class);
             $def = $record->getType();
             $values = $record->toArray();
-            $errors = $checks->errors($def, $values, $given);
             $id = $values[$def->idField] ?? null;
-            if (!self::refusesNestedOnly($errors) || !is_scalar($id) || (string) $id === '') {
-                return $errors;
-            }
-            $stored = $data->findIn($def, (string) $id)?->toArray();
+            $stored = is_scalar($id) && (string) $id !== '' ? static fn (): ?array => $data->findIn($def, (string) $id)?->toArray() : null;
 
-            return $stored === null ? $errors : $checks->errors($def, $values, $given, $stored);
+            return $container->get(BlockValueChecks::class)->errors($def, $values, $given, $stored);
         });
 
         // A blocks field's "min" and "max" (0.94; Folio's check before): the kind's check, so a record's
@@ -780,23 +775,6 @@ final class BlocksServiceProvider extends ServiceProvider
 
             return self::errorsOf($container, $checks->problems($def, $values, $stored, $given));
         });
-    }
-
-    /**
-     * Whether $errors refuse a nested-only block (a key "<…>._block"; BlockValueChecks gives no
-     * other key of that name).
-     *
-     * @param array<string, list<string>> $errors
-     */
-    private static function refusesNestedOnly(array $errors): bool
-    {
-        foreach (array_keys($errors) as $key) {
-            if (str_ends_with((string) $key, '._block')) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

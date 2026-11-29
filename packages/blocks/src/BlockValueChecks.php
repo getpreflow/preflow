@@ -87,14 +87,16 @@ final class BlockValueChecks
      *
      * @param array<string, mixed>       $values the record's values
      * @param array<string, list<mixed>> $given  the rules the caller gave per field ([] for a field: not checked)
-     * @param array<string, mixed>|null  $stored the stored record's values (since 0.96): the nested-only blocks they
-     *                                           hold in a list are kept there; null: every one is new
+     * @param array<string, mixed>|(\Closure(): ?array<string, mixed>)|null $stored the stored record's values (since 0.96):
+     *        the nested-only blocks they hold in a list are kept there; null: every one is new. A closure
+     *        giving them is called once at most, and only when a nested-only block would be refused
+     *        (so a write that refuses none reads no stored record).
      * @return array<string, list<string>>
      */
-    public function errors(TypeDefinition $def, array $values, array $given = [], ?array $stored = null): array
+    public function errors(TypeDefinition $def, array $values, array $given = [], array|\Closure|null $stored = null): array
     {
         $errors = [];
-        $kept = $stored === null ? [] : $this->keptIn($this->listsOf($def, $stored));
+        $kept = $this->keptOnce(fn (): array => ($storedValues = $stored instanceof \Closure ? $stored() : $stored) === null ? [] : $this->keptIn($this->listsOf($def, $storedValues)));
         $hidden = array_flip(FieldVisibility::hiddenFieldsOf($def, $values));
         foreach ($def->fields as $name => $field) {
             if (isset($hidden[$name]) || ($given[$name] ?? null) === []) {
@@ -129,9 +131,24 @@ final class BlockValueChecks
      */
     public function blocks(array $list, Locales $locales, string $prefix = '', ?array $offered = null, ?array $stored = null): array
     {
-        $kept = $stored === null ? [] : $this->keptIn([rtrim($prefix, '.') => $stored]);
+        $kept = $this->keptOnce(fn (): array => $stored === null ? [] : $this->keptIn([rtrim($prefix, '.') => $stored]));
 
         return $this->listErrors($list, $locales, $prefix, $kept, $offered, null);
+    }
+
+    /**
+     * $kept, called once at most: on first use, its result kept for the walk.
+     *
+     * @param \Closure(): array<string, list<array{string, string}>> $kept
+     * @return \Closure(): array<string, list<array{string, string}>>
+     */
+    private function keptOnce(\Closure $kept): \Closure
+    {
+        $pairs = null;
+
+        return static function () use (&$pairs, $kept): array {
+            return $pairs ??= $kept();
+        };
     }
 
     /**
@@ -198,11 +215,11 @@ final class BlockValueChecks
      * does not take is left to the area's check (AreaContents), which refuses it already.
      *
      * @param list<array<string, mixed>> $list
-     * @param array<string, list<array{string, string}>> $kept the stored [_uid, _block] pairs per list prefix (keptIn())
+     * @param \Closure(): array<string, list<array{string, string}>> $kept the stored [_uid, _block] pairs per list prefix (keptIn()), asked only for a block it would refuse
      * @param list<string>|null $offered
      * @return array<string, list<string>>
      */
-    private function listErrors(array $list, Locales $locales, string $prefix, array $kept, ?array $offered, ?AreaDefinition $area): array
+    private function listErrors(array $list, Locales $locales, string $prefix, \Closure $kept, ?array $offered, ?AreaDefinition $area): array
     {
         $errors = [];
         foreach (array_values(array_filter($list, 'is_array')) as $index => $block) {
@@ -211,8 +228,9 @@ final class BlockValueChecks
                 continue;
             }
             $uid = BlockLists::uidOf($block, $index);
-            $stored = is_string($block['_uid'] ?? null) && in_array([$block['_uid'], $definition->key], $kept[$prefix] ?? [], true);
-            if ($definition->nested && $offered !== null && !$stored && !in_array($definition->key, $offered, true) && ($area === null || $area->accepts($definition->key))) {
+            // A nested-only block the list does not offer, unless the stored value holds it there.
+            if ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true) && ($area === null || $area->accepts($definition->key))
+                && !(is_string($block['_uid'] ?? null) && in_array([$block['_uid'], $definition->key], $kept()[$prefix] ?? [], true))) {
                 $key = $prefix . $uid . '._block';
                 $errors += $this->validators->make([$key => [new MessageRule(new Message('validation.blocks.nested_only', ['block' => $this->blockLabels !== null ? ($this->blockLabels)($definition->label) : $definition->label]))]], [])->validate()->errors();
                 continue;
