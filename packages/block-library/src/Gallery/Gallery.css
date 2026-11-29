@@ -48,6 +48,8 @@
 
 /* The lightbox (Gallery.js): the image as large as the window allows, the buttons on top of it. */
 .pf-gallery__dialog {
+    /* Centred as the browser centres a modal dialog, also when a site's reset sets every margin to 0. */
+    margin: auto;
     max-inline-size: 100vw;
     max-block-size: 100vh;
     padding: 0;

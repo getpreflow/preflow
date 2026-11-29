@@ -123,4 +123,15 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $this->assertStringNotContainsString('</script>', substr($html, $opened, $at - $opened));
         $this->assertStringNotContainsString('Bildansicht', (string) file_get_contents(dirname(__DIR__) . '/src/Gallery/Gallery.js'), 'no words in the script');
     }
+
+    /**
+     * The dialog centres itself: a site's reset (`* { margin: 0 }`, common) removes the browser's
+     * `margin: auto` on a modal dialog, which then sticks to the top left corner.
+     */
+    public function test_lightbox_dialog_is_centred_whatever_the_sites_reset(): void
+    {
+        $css = (string) preg_replace('#/\*.*?\*/#s', '', (string) file_get_contents(dirname(__DIR__) . '/src/Gallery/Gallery.css'));
+        $this->assertSame(1, preg_match('/\.pf-gallery__dialog\s*\{([^}]*)\}/', $css, $rule));
+        $this->assertMatchesRegularExpression('/(^|;|\{)\s*margin:\s*auto;/', $rule[1]);
+    }
 }
