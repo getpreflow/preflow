@@ -73,6 +73,7 @@ return [
     'blocks' => [
         'min' => 'ブロックを少なくとも :count 個追加してください。',
         'max' => 'ブロックは最大 :count 個までです。',
+        'nested_only' => '「:block」は、それを提供するブロックの中にのみ配置できます。',
     ],
     'record' => [
         'unknown_field' => 'タイプ「:type」にはフィールド「:field」がありません。',

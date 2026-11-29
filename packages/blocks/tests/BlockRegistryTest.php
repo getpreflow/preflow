@@ -200,4 +200,18 @@ final class BlockRegistryTest extends TestCase
         $this->assertNotNull($legacy);
         $this->assertSame('text', $legacy->fields['body']->type);
     }
+
+    public function test_nested_block_is_offered_only_where_allowed(): void
+    {
+        $registry = new BlockRegistry([ConfigCard::class, \Preflow\Blocks\Tests\Fixtures\Packages\LibraryFaq::class, \Preflow\Blocks\Tests\Fixtures\Packages\LibraryFaqItem::class]);
+
+        $this->assertTrue($registry->get('faq_item')?->nested);
+        $this->assertFalse($registry->get('faq')?->nested);
+        $keys = static fn (array $groups): array => array_map(static fn ($b): string => $b->key, array_merge(...array_values($groups)));
+        $this->assertSame(['config_card', 'faq'], $keys($registry->grouped()), 'a field without "allowed": every block but the nested-only ones');
+        $this->assertSame(['faq_item'], $keys($registry->grouped(['faq_item'])), 'a field that lists it (the faq block\'s items) offers it');
+        $this->assertSame(['config_card'], $keys($registry->grouped(['config_card'])));
+        $this->assertTrue(BlockRegistry::fromArray($registry->toArray())->get('faq_item')?->nested, 'kept in the boot manifest\'s catalog');
+        $this->assertFalse(BlockRegistry::fromArray([['key' => 'old', 'label' => 'Old', 'group' => 'Blocks', 'icon' => null, 'description' => null, 'class' => 'X', 'isComponent' => false, 'fields' => []]])->get('old')?->nested, 'a manifest written before 0.95: not nested');
+    }
 }

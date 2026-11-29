@@ -186,6 +186,30 @@ final class BlockValueChecksTest extends BlocksAppTestCase
         $this->assertEquals([new \Preflow\Blocks\Rules\BlockCount(1, null)], \Preflow\Blocks\Rules\BlockCount::of(['min' => '1']));
     }
 
+    public function test_nested_block_in_another_field_is_refused(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn [\n"
+            . "    'classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Section::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaq::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaqItem::class],\n"
+            . "    'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Promo::class],\n"
+            . "];\n");
+        $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
+        $message = ['"faq_item" can only be placed inside a block that offers it.'];
+
+        // The form's path (a validated save).
+        $this->assertSame([], $this->errors('page', ['sections' => [['_uid' => self::A, '_block' => 'faq', 'items' => [$item(self::B)]]]]), 'inside the block whose field lists it');
+        $this->assertSame(['sections.' . self::A . '._block' => $message], $this->errors('page', ['sections' => [$item(self::A)]]), 'a field without "allowed"');
+        $this->assertSame(['_areas.main.' . self::A . '._block' => $message], $this->errors('landing', ['_layout' => 'standard', '_areas' => ['main' => [$item(self::A)]]]), 'a page area that does not list it');
+
+        // The API's path (the body through RecordInput, then the save).
+        try {
+            $this->data()->saveType($this->app()->container()->get(\Preflow\Data\Records\RecordInput::class)->create($this->types()->get('page'), ['uuid' => 'p2', 'sections' => [$item(self::C)]]));
+            $this->fail('a nested-only block was written into a field that does not offer it');
+        } catch (ValidationException $e) {
+            $this->assertSame(['sections.' . self::C . '._block' => $message], $e->errors());
+        }
+        $this->assertNull($this->data()->findType('page', 'p2'));
+    }
+
     /**
      * A valid section, with $values over it.
      *

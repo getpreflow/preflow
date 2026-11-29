@@ -231,7 +231,8 @@ final class AreasEditor
         $config = $area->blocksField()->config;
         if ($area->except !== []) {
             $config['allowed'] = array_values(array_filter(
-                $area->allowed !== [] ? $area->allowed : array_map('strval', array_keys($this->registry->all())),
+                // An area without "allowed" offers every block but the nested-only ones.
+                $area->allowed !== [] ? $area->allowed : array_map('strval', array_keys(array_filter($this->registry->all(), static fn ($block): bool => !$block->nested))),
                 static fn (string $key): bool => !in_array($key, $area->except, true),
             ));
         }

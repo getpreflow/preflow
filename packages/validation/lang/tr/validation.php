@@ -73,6 +73,7 @@ return [
     'blocks' => [
         'min' => 'En az :count blok ekleyin.',
         'max' => 'En fazla :count bloğa izin verilir.',
+        'nested_only' => '":block" yalnızca onu sunan bir bloğun içine yerleştirilebilir.',
     ],
     'record' => [
         'unknown_field' => '":type" türünde ":field" alanı yok.',

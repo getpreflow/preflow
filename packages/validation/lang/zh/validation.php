@@ -73,6 +73,7 @@ return [
     'blocks' => [
         'min' => '请至少添加 :count 个区块。',
         'max' => '最多允许 :count 个区块。',
+        'nested_only' => '“:block”只能放在提供它的区块内。',
     ],
     'record' => [
         'unknown_field' => '类型“:type”没有字段“:field”。',

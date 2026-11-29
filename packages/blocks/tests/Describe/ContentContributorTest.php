@@ -49,7 +49,7 @@ final class ContentContributorTest extends BlocksAppTestCase
         $this->assertInstanceOf(DescriptionContributor::class, $content);
         $this->assertSame(['blocks', 'layouts', 'area_layout_sets'], array_keys($content->sections()));
         $this->assertSame(['version', 'types', 'values', 'blocks', 'layouts', 'area_layout_sets'], array_keys($description));
-        $this->assertEquals($old['blocks'], self::withoutValues($description['blocks']), 'the same blocks; the one description adds each field\'s "value"');
+        $this->assertEquals($old['blocks'], self::withoutValues($description['blocks']), 'the same blocks; the one description adds each field\'s "value" and (0.95) each block\'s "nested"');
         $this->assertEquals($old['layouts'], $description['layouts']);
         $this->assertEquals($old['area_layout_sets'], $description['area_layout_sets']);
 
@@ -109,7 +109,7 @@ final class ContentContributorTest extends BlocksAppTestCase
     }
 
     /**
-     * The blocks section without the "value" the one description adds (an areas field had one in 0.92).
+     * The blocks section without the "value" the one description adds (an areas field had one in 0.92) and its "nested" (0.95).
      *
      * @param array<string, mixed>|\stdClass $blocks
      * @return array<string, mixed>|\stdClass
@@ -120,6 +120,7 @@ final class ContentContributorTest extends BlocksAppTestCase
             return $blocks;
         }
         foreach ($blocks as $key => $block) {
+            unset($blocks[$key]['nested']);
             foreach (is_array($block['fields']) ? $block['fields'] : [] as $name => $field) {
                 if ($field['type'] !== 'areas') {
                     unset($blocks[$key]['fields'][$name]['value']);

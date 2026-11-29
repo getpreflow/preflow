@@ -39,7 +39,9 @@ use Preflow\Data\Values\DescribesShapes;
  * label stays the key, with an area's "label_params" for its :name placeholders since 0.92; translating
  * it is the API's choice, through its translator), so every site
  * and language gets the same description of the same declarations. "renders": the block has its
- * own component (else its parent's template renders it). A field's "required": its "validate" has
+ * own component (else its parent's template renders it). In the one description (sections(), since 0.95)
+ * a block also has "nested": true when it is offered only inside a block whose blocks field lists it
+ * in "allowed" (#[Block(nested: true)]; elsewhere a write is refused). A field's "required": its "validate" has
  * "required"; "list": its value is a list of values (FieldKinds::holdsList(): tags, a multiple
  * relation; a blocks field is told by its type); "config": its options as
  * declared ("show_when", "options_from", a blocks field's "allowed", "min", "max" included). An
@@ -258,15 +260,21 @@ final readonly class ContentDescription implements DescriptionContributor, Descr
             }
         }
 
-        return [
+        $out = [
             'label' => $block->label,
             'group' => $block->group,
             'description' => $block->description,
             'icon' => $block->icon,
             'family' => $block->family?->value,
             'renders' => $block->isComponent,
-            'fields' => self::map($fields),
         ];
+        if ($described) {
+            // Since 0.95, in the one description only (toArray() keeps 0.92's keys): offered only
+            // inside a block whose blocks field lists it in "allowed".
+            $out['nested'] = $block->nested;
+        }
+
+        return $out + ['fields' => self::map($fields)];
     }
 
     /** @return array<string, mixed> */

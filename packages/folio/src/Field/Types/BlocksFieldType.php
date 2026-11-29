@@ -511,7 +511,8 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
             $summary[] = ['uid' => explode('.', $key)[0], 'messages' => $messages];
         }
 
-        $allowed = array_values((array) ($config['allowed'] ?? array_keys($this->blocks->all())));
+        // Without "allowed": every block but the nested-only ones (#[Block(nested: true)]), which only a field listing them offers.
+        $allowed = isset($config['allowed']) ? array_values(array_map('strval', (array) $config['allowed'])) : null;
         $groups = [];
         foreach ($this->blocks->grouped($allowed) as $group => $definitions) {
             foreach ($definitions as $definition) {

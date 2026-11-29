@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Preflow\Blocks;
 
 use Preflow\Blocks\Layouts\AreaLayoutSets;
+use Preflow\Blocks\Layouts\AreasValue;
 use Preflow\Blocks\Layouts\PageLayouts;
+use Preflow\Blocks\Layouts\Rules\MessageRule;
 use Preflow\Data\FieldKinds;
 use Preflow\Data\FieldLabels;
 use Preflow\Data\FieldVisibility;
@@ -14,6 +16,7 @@ use Preflow\Data\Locales;
 use Preflow\Data\TypeDefinition;
 use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\Validation\SelectRules;
+use Preflow\Validation\Message;
 use Preflow\Validation\ValidationRule;
 use Preflow\Validation\ValidatorFactory;
 
@@ -30,6 +33,10 @@ use Preflow\Validation\ValidatorFactory;
  * more) is skipped.
  *
  * An areas field (0.92) is checked in the areas its layout shows, as a page's areas are.
+ *
+ * A nested-only block (#[Block(nested: true)], since 0.95) in a list whose field or area does not
+ * list it in "allowed" is refused, keyed "<…><uid>._block" (validation.blocks.nested_only), and its
+ * fields are not checked.
  *
  * Error keys: "<field>.<uid>.<leaf>", nested "<field>.<uid>.<child>.<cuid>.<leaf>", page areas
  * "_areas.<area>.<uid>.<leaf>", an areas field "<field>.areas.<area>.<uid>.<leaf>".
@@ -81,14 +88,15 @@ final class BlockValueChecks
                 continue;
             }
             foreach (BlockLists::of($field, $values[$name] ?? null, $this->sets) as $path => $list) {
-                $errors += $this->blocks($list, $def->locales, $name . '.' . ($path === '' ? '' : $path . '.'));
+                $errors += $this->blocks($list, $def->locales, $name . '.' . ($path === '' ? '' : $path . '.'), $this->offeredIn($field, $values[$name] ?? null, $path));
             }
         }
 
         $type = $this->layouts?->forType($def->key);
         if ($type !== null && ($given[PageLayouts::AREAS] ?? null) !== []) {
-            foreach ($this->layouts->resolveValues($def, $values)?->placement->placed() ?? [] as $area => $list) {
-                $errors += $this->blocks($list, $def->locales, PageLayouts::AREAS . '.' . $area . '.');
+            $resolved = $this->layouts->resolveValues($def, $values);
+            foreach ($resolved?->placement->placed() ?? [] as $area => $list) {
+                $errors += $this->blocks($list, $def->locales, PageLayouts::AREAS . '.' . $area . '.', $resolved->layout?->areas[$area]->allowed ?? []);
             }
         }
 
@@ -99,9 +107,11 @@ final class BlockValueChecks
      * The errors of one block list, keyed "<prefix><uid>.<leaf>".
      *
      * @param list<array<string, mixed>> $list
+     * @param list<string>|null $offered the keys the list's field or area lists in "allowed" (since 0.95): a
+     *                                   nested-only block it does not list is refused; null: not checked
      * @return array<string, list<string>>
      */
-    public function blocks(array $list, Locales $locales, string $prefix = ''): array
+    public function blocks(array $list, Locales $locales, string $prefix = '', ?array $offered = null): array
     {
         $errors = [];
         foreach (array_values(array_filter($list, 'is_array')) as $index => $block) {
@@ -110,6 +120,11 @@ final class BlockValueChecks
                 continue;
             }
             $uid = BlockLists::uidOf($block, $index);
+            if ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true)) {
+                $key = $prefix . $uid . '._block';
+                $errors += $this->validators->make([$key => [new MessageRule(new Message('validation.blocks.nested_only', ['block' => $definition->key]))]], [])->validate()->errors();
+                continue;
+            }
             $hidden = array_flip($this->blocks->hiddenFieldsOf($definition->key, $block));
             // The whole block is the data (in the default language), so a rule may read another
             // field of it (a select's "options_from"); only the fields with rules are checked.
@@ -121,7 +136,7 @@ final class BlockValueChecks
                     $data[$name] = $block[$name] ?? null;
                     if (!isset($hidden[$name])) {
                         foreach ($nested as $path => $children) {
-                            $errors += $this->blocks($children, $locales, $prefix . $uid . '.' . $name . '.' . ($path === '' ? '' : $path . '.'));
+                            $errors += $this->blocks($children, $locales, $prefix . $uid . '.' . $name . '.' . ($path === '' ? '' : $path . '.'), $this->offeredIn($field, $block[$name] ?? null, $path));
                         }
                     }
                 } else {
@@ -146,6 +161,26 @@ final class BlockValueChecks
         }
 
         return $errors;
+    }
+
+    /**
+     * The keys the list at $path of a field's value is offered: a blocks field's "allowed", an
+     * areas field's area's (of the layout its set resolves; none without the set). [] lists none,
+     * so a nested-only block is refused there.
+     *
+     * @return list<string>
+     */
+    private function offeredIn(TypeFieldDefinition $field, mixed $value, string $path): array
+    {
+        if ($field->type === BlockLists::BLOCKS) {
+            return array_values(array_filter((array) ($field->config['allowed'] ?? []), 'is_string'));
+        }
+        $set = BlockLists::setName($field);
+        if ($set === null || $this->sets === null || !$this->sets->has($set) || !str_starts_with($path, 'areas.')) {
+            return [];
+        }
+
+        return AreasValue::fromStored($value)->resolve($this->sets->get($set))?->areas[substr($path, 6)]->allowed ?? [];
     }
 
     /**

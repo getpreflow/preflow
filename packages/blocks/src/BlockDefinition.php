@@ -13,6 +13,7 @@ final readonly class BlockDefinition
      * @param class-string                       $class
      * @param array<string, TypeFieldDefinition> $fields
      * @param TypeFamily|null                    $family #[Block(family: …)]; null: none (@since 0.75)
+     * @param bool                               $nested #[Block(nested: true)]: offered only inside a block that lists it (@since 0.95)
      */
     public function __construct(
         public string $key,
@@ -24,5 +25,6 @@ final readonly class BlockDefinition
         public bool $isComponent,
         public array $fields,
         public ?TypeFamily $family = null,
+        public bool $nested = false,
     ) {}
 }

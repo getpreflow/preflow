@@ -61,7 +61,10 @@ use Preflow\View\TemplateFunctionDefinition;
 /**
  * Blocks: the registry of every class carrying #[Block] — component blocks found under
  * app/Components, data-only blocks under app/Blocks (App\Blocks\…), the classes installed
- * packages list in composer.json extra.preflow.blocks and config/blocks.php 'classes' —
+ * packages list in composer.json extra.preflow.blocks, those they list in
+ * extra.preflow.blocks-on-request when config/blocks.php 'packages' switches them on (since 0.95;
+ * 'except' leaves single blocks out), and config/blocks.php 'classes'; a site's block with a
+ * package block's key replaces it (BlockRegistry::replaced()) —
  * and the renderer behind the template function blocks(items, preview = null): without the flag,
  * blocks are marked in a Purpose::Preview render (since 0.95); an explicit false turns that off.
  *
@@ -128,11 +131,12 @@ final class BlocksServiceProvider extends ServiceProvider
             return BlockRegistry::fromArray($app->bootManifest()->remember('blocks', static fn (): array => BlockRegistry::discover(
                 $components,
                 $app->basePath('app/Blocks'),
-                // Installed packages' blocks (composer.json extra.preflow.blocks), then config/blocks.php's.
-                [...self::packageClasses($app), ...$config->classes],
+                $config->classes,
                 $config->cacheFile,
                 useCache: !$app->config()->get('app.debug', false),
                 checks: $c->get(BlockFieldChecks::class)->all(),
+                // Installed packages' blocks the site switched on (registered before config/blocks.php's 'classes').
+                packageClasses: self::switchedOnClasses($app, $config),
             )->toArray(), [$app->basePath('app/Blocks'), $app->basePath('app/Components')]));
         });
         $app->bootManifest()->whenBuilding(static function (Application $app): void {
@@ -302,38 +306,117 @@ final class BlocksServiceProvider extends ServiceProvider
 
     /**
      * Classes installed packages list in composer.json extra.preflow.blocks (or, with $kind
-     * "layouts", extra.preflow.layouts; read from vendor/composer/installed.json through the boot
-     * manifest). Installing the package is enough.
+     * "layouts", extra.preflow.layouts; with "blocks-on-request", since 0.95, the blocks a site
+     * switches on in config/blocks.php 'packages'; read from vendor/composer/installed.json through
+     * the boot manifest), of every installed package. The registry registers the "blocks" of every
+     * installed package and the "blocks-on-request" of those the site lists, as
+     * config/blocks.php 'packages' says (switchedOnClasses()).
      *
-     * @param 'blocks'|'layouts' $kind
+     * @param 'blocks'|'blocks-on-request'|'layouts' $kind
      * @return list<class-string>
      */
     public static function packageClasses(Application $app, string $kind = 'blocks'): array
     {
-        $layouts = $kind === 'layouts';
-        $attribute = $layouts ? Layout::class : Block::class;
         $classes = [];
         foreach ($app->installedPackages() as $package) {
-            $declared = InstalledPackages::extra($package, 'preflow.' . $kind);
-            if ($declared === null) {
+            $classes = [...$classes, ...self::declaredBy($package, $kind)];
+        }
+
+        return $classes;
+    }
+
+    /**
+     * The block classes of installed packages the site switched on: each package's
+     * extra.preflow.blocks, and its extra.preflow.blocks-on-request when config/blocks.php
+     * 'packages' lists it (true, or ['except' => [keys]] to leave those blocks out, always-on ones
+     * too; BlocksConfig::fromApp() refused any other value). Refused here: a listed package that is
+     * not installed, an "except" key the package has no block for.
+     *
+     * @return list<class-string>
+     * @throws BlockConfigException
+     */
+    private static function switchedOnClasses(Application $app, BlocksConfig $config): array
+    {
+        $installed = [];
+        foreach ($app->installedPackages() as $package) {
+            $installed[(string) ($package['name'] ?? '')] = $package;
+        }
+        $except = [];
+        foreach ($config->packages as $name => $value) {
+            if (!isset($installed[$name])) {
+                throw new BlockConfigException("config/blocks.php packages names \"{$name}\", which is not installed; composer require it, or remove the entry.");
+            }
+            $except[$name] = $value === true ? [] : $value['except'];
+        }
+
+        $classes = [];
+        foreach ($installed as $name => $package) {
+            $always = self::declaredBy($package, 'blocks');
+            // Checked whether or not the site asks for them, so a package's mistake shows where it is installed.
+            $onRequest = self::declaredBy($package, 'blocks-on-request');
+            if (!isset($except[$name])) {
+                $classes = [...$classes, ...$always];
                 continue;
             }
-            $what = 'extra.preflow.' . $kind;
-            $name = (string) ($package['name'] ?? '?');
-            $refuse = static fn (string $message): \RuntimeException => $layouts ? new LayoutConfigException($message) : new BlockConfigException($message);
-            if (!is_array($declared)) {
-                throw $refuse("Package {$name}: {$what} must be a list of class names.");
+            $keys = [];
+            foreach ([...$onRequest, ...$always] as $class) {
+                $keys[$class] = self::keyOf($class);
             }
-            foreach ($declared as $class) {
-                $class = is_string($class) ? ltrim($class, '\\') : '';
-                if ($class === '' || !class_exists($class)) {
-                    throw $refuse("Package {$name}: {$what} lists " . ($class !== '' ? "{$class}, which is not a class" : 'a value that is not a class name') . '.');
+            foreach ($except[$name] as $key) {
+                if (!in_array($key, $keys, true)) {
+                    throw new BlockConfigException("config/blocks.php packages \"{$name}\" except names \"{$key}\"; the package's blocks are: " . implode(', ', array_unique($keys)) . '.');
                 }
-                if ((new \ReflectionClass($class))->getAttributes($attribute, \ReflectionAttribute::IS_INSTANCEOF) === []) {
-                    throw $refuse("Package {$name}: {$what} lists {$class}, which has no #[" . $attribute . '].');
-                }
-                $classes[] = $class;
             }
+            // Registered in the package's order: its always-on blocks, then those on request.
+            foreach ([...$always, ...array_keys($keys)] as $class) {
+                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $classes, true)) {
+                    $classes[] = $class;
+                }
+            }
+        }
+
+        return $classes;
+    }
+
+    /** @param class-string $class a class with #[Block] (declaredBy() checked it) */
+    private static function keyOf(string $class): string
+    {
+        $attribute = (new \ReflectionClass($class))->getAttributes(Block::class, \ReflectionAttribute::IS_INSTANCEOF)[0];
+
+        return $attribute->newInstance()->key;
+    }
+
+    /**
+     * The classes one installed package lists in extra.preflow.<kind>, each checked: a class with
+     * #[Block] (#[Layout] for "layouts").
+     *
+     * @param array<string, mixed> $package an installed.json entry
+     * @return list<class-string>
+     */
+    private static function declaredBy(array $package, string $kind): array
+    {
+        $declared = InstalledPackages::extra($package, 'preflow.' . $kind);
+        if ($declared === null) {
+            return [];
+        }
+        $layouts = $kind === 'layouts';
+        $attribute = $layouts ? Layout::class : Block::class;
+        $what = 'extra.preflow.' . $kind;
+        $name = (string) ($package['name'] ?? '?');
+        $refuse = static fn (string $message): \RuntimeException => $layouts ? new LayoutConfigException($message) : new BlockConfigException($message);
+        if (!is_array($declared)) {
+            throw $refuse("Package {$name}: {$what} must be a list of class names.");
+        }
+        $classes = [];
+        foreach ($declared as $class) {
+            $class = is_string($class) ? ltrim($class, '\\') : '';
+            if ($class === '' || !class_exists($class)) {
+                throw $refuse("Package {$name}: {$what} lists " . ($class !== '' ? "{$class}, which is not a class" : 'a value that is not a class name') . '.');
+            }
+            if ((new \ReflectionClass($class))->getAttributes($attribute, \ReflectionAttribute::IS_INSTANCEOF) === []) {
+                throw $refuse("Package {$name}: {$what} lists {$class}, which has no #[" . $attribute . '].');
+            }
+            $classes[] = $class;
         }
 
         return $classes;
