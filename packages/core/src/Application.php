@@ -1512,6 +1512,7 @@ final class Application
         $this->bindActivityLog($dataManager, isset($drivers[\Preflow\Data\Activity\StoredActivityLog::STORAGE]) ? \Preflow\Data\Activity\StoredActivityLog::STORAGE : 'default');
         $this->registerTextRuleSteps($dataManager, $migrations, $dataConfig['text_rule'] ?? [], $modelPaths);
         $this->registerChangeDateStep($dataManager, $migrations);
+        $this->registerSearchRebuild($dataManager, $migrations);
         if ($this->pageChanges !== null) {
             $dataManager->observe(new \Preflow\Core\PageCache\DataLayerObserver(
                 $this->container->get(\Preflow\Core\PageCache\DependencyRecorder::class),
@@ -1648,6 +1649,36 @@ final class Application
 
             return (new \Preflow\Data\ChangeDateBackfill($dataManager, $types, $log instanceof \Preflow\Core\Activity\LastChanges ? $log : null, $sources))->run();
         }, sqlOnly: false, last: true);
+    }
+
+    /**
+     * The search texts of records (0.95, Preflow\Data\Search\SearchRebuild): bound for
+     * `preflow search:rebuild [type]`, over every type of the registry and every record table the
+     * packages register (publishing's published copies), and the warning `data.search` that
+     * `migrate` and `db:check` print for a type whose records have no search text yet.
+     */
+    private function registerSearchRebuild(\Preflow\Data\DataManager $dataManager, \Preflow\Data\Migration\MigrationRegistry $migrations): void
+    {
+        if (!class_exists(\Preflow\Data\Search\SearchRebuild::class)) {
+            return;
+        }
+        $container = $this->container;
+        $rebuild = static fn (): \Preflow\Data\Search\SearchRebuild => new \Preflow\Data\Search\SearchRebuild($dataManager, static function () use ($container, $dataManager): array {
+            $defs = [];
+            $registry = $dataManager->getTypeRegistry();
+            foreach ($registry?->keys() ?? [] as $key) {
+                $defs[] = $registry->get($key);
+            }
+            if ($container->bound(\Preflow\Data\Schema\RecordTables::class)) {
+                foreach ($container->get(\Preflow\Data\Schema\RecordTables::class)->all() as $entry) {
+                    $defs[] = $entry['def'];
+                }
+            }
+
+            return $defs;
+        });
+        $container->bind(\Preflow\Data\Search\SearchRebuild::class, $rebuild);
+        $migrations->warning('data.search', static fn (): array => $rebuild()->missing());
     }
 
     /**

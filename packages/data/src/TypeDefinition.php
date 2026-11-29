@@ -30,6 +30,10 @@ final readonly class TypeDefinition
      * @param list<list<string>> $publishedIndexes composite indexes only the published copy of a type that
      *        publishes gets (`#[PublishedIndex]`, "published_indexes"), checked like $indexes and not to repeat
      *        one of them. @since 0.89.0
+     * @param bool $searchValues its records keep a search text (Search\SearchTexts, `_search`): the words of its
+     *        fields whose value gives words (a link's label, a table's cells, the text inside blocks), so loose
+     *        search, ranked search and a full-text index find them ("searchValues": true, #[Entity(searchValues: true)]).
+     *        @since 0.95.0
      * @throws \InvalidArgumentException an index without fields, over a field the type does not have (or twice
      *         over one), over a translatable field, or named as another index (a field's own, a unique field's,
      *         another composite's); a titleField the type does not have
@@ -51,6 +55,7 @@ final readonly class TypeDefinition
         public ?IdKind $idKind = null,
         public bool $changeDates = true,
         public array $publishedIndexes = [],
+        public bool $searchValues = false,
     ) {
         $this->creatable = $creatable && !$readonly;
         $this->assertIndexes();

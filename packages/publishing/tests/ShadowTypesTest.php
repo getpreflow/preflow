@@ -35,6 +35,22 @@ final class ShadowTypesTest extends TestCase
         $this->assertSame([], ShadowTypes::revisions($def)->indexes);
     }
 
+    /** A type that searches its structured values (0.95): its snapshots do too, with a search text column of their own. */
+    public function test_published_copies_keep_a_search_text_like_the_working_copies(): void
+    {
+        $def = new TypeDefinition('page', 'page', 'sqlite', ['title' => new TypeFieldDefinition('title')], searchValues: true);
+        $pdo = new \PDO('sqlite::memory:');
+        $dm = new DataManager(['sqlite' => new SqliteDriver($pdo)], 'sqlite');
+        $columns = static fn (string $table): array => array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(\PDO::FETCH_ASSOC), 'name');
+
+        $this->assertTrue(ShadowTypes::published($def)->searchValues);
+        $this->assertFalse(ShadowTypes::revisions($def)->searchValues, 'history is free text, never searched');
+        (new RecordTableSync($dm))->sync(ShadowTypes::published($def));
+        $this->assertContains('_search', $columns('page__published'));
+        (new RecordTableSync($dm))->sync(ShadowTypes::published(new TypeDefinition('post', 'post', 'sqlite', ['title' => new TypeFieldDefinition('title')])));
+        $this->assertNotContains('_search', $columns('post__published'), 'a type that does not ask: none');
+    }
+
     /** A one-field composite over a scope field is that field's index in the snapshots, not a second one of the same name. */
     public function test_a_composite_over_a_scope_field_is_its_index_in_the_snapshots(): void
     {

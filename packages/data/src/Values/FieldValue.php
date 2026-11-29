@@ -18,7 +18,7 @@ use Preflow\Data\TypeFieldDefinition;
  * the rules (saveType(), FieldKinds::rules()) refuse it with their message.
  *
  * Optional companions: DescribesShapes (the shapes' descriptions), CleansOnWrite, MergesInput,
- * ListsReferences.
+ * ListsReferences, HoldsSearchText (the words a search text holds, 0.95).
  *
  * @since 0.93.0
  */

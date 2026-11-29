@@ -139,6 +139,11 @@ use Preflow\Testing\PlainDriver;
  *   records are written as before 0.84), and the change-date tests skip.
  *   A store that knows when each record was written by its own means (a file's time) may say so
  *   (WriteTimes): the backfill of `preflow migrate` uses it for records written before 0.84.
+ * - Search texts (@since 0.95.0): for a type that searches its structured values
+ *   (Preflow\Data\Search\SearchTexts), DataManager writes the words of those values as plain text
+ *   into the system key `_search` (a column `preflow migrate` adds; the tests create it as a `text`
+ *   field), and loose search, ranked search and a full-text index take it like a text field.
+ *   A driver stores and matches it as any text; nothing else is asked of it.
  *
  * Optional hooks, for stores that cannot do something generic:
  * - supportsAutoIds() (default true): false skips the test that saves with each empty id ('',
@@ -2406,6 +2411,80 @@ abstract class StorageDriverContract extends TestCase
         } finally {
             @rmdir($models);
         }
+    }
+
+    // --- search text (@since 0.95.0) -------------------------------------------------------------
+
+    /**
+     * A type whose structured values are searched (Search\SearchTexts, "_search"): a field of a kind
+     * whose value gives words (Values\HoldsSearchText, as a link's label), and a DataManager on the
+     * store that knows the kind.
+     *
+     * @return array{0: \Preflow\Data\DataManager, 1: TypeDefinition}
+     */
+    private function searchedType(bool $fullText = false): array
+    {
+        $this->createType('linked', ['uuid' => 'exact', 'title' => 'text', 'link' => 'json', \Preflow\Data\Search\SearchTexts::FIELD => 'text']);
+        if ($fullText) {
+            $this->declareFullText('linked', ['title', \Preflow\Data\Search\SearchTexts::FIELD]);
+        }
+        $def = new TypeDefinition('linked', 'linked', 'default', [
+            'title' => new TypeFieldDefinition('title'),
+            'link' => new TypeFieldDefinition('link', 'contract_link'),
+        ], fullText: $fullText, searchValues: true);
+        $dm = new \Preflow\Data\DataManager(['default' => $this->driver], 'default');
+        $dm->fieldKinds()->value('contract_link', new class implements \Preflow\Data\Values\FieldValue, \Preflow\Data\Values\HoldsSearchText {
+            public function toStored(mixed $input, TypeFieldDefinition $field): mixed
+            {
+                return $input;
+            }
+
+            public function toOutput(mixed $stored, TypeFieldDefinition $field): mixed
+            {
+                return is_string($stored) ? json_decode($stored, true) : $stored;
+            }
+
+            public function shape(TypeFieldDefinition $field): string
+            {
+                return 'link';
+            }
+
+            public function searchText(mixed $stored, TypeFieldDefinition $field): array
+            {
+                $value = is_string($stored) ? json_decode($stored, true) : $stored;
+
+                return is_array($value) && is_string($value['label'] ?? null) ? [$value['label']] : [];
+            }
+        });
+        foreach (['s1' => ['Opening hours', 'Meet the Team'], 's2' => ['Prices', 'Contact sales'], 's3' => ['Team news', null]] as $id => [$title, $label]) {
+            $dm->saveType(\Preflow\Data\DynamicRecord::fromArray($def, ['uuid' => $id, 'title' => $title, 'link' => $label === null ? null : ['href' => '/' . $id, 'label' => $label]]), false);
+        }
+
+        return [$dm, $def];
+    }
+
+    public function test_loose_search_finds_a_word_of_a_structured_value(): void
+    {
+        [$dm, $def] = $this->searchedType();
+        $field = \Preflow\Data\Search\SearchTexts::FIELD;
+
+        $this->assertSame('Meet the Team', ($this->driver->findOne('linked', 's1') ?? [])[$field] ?? null, 'stored as plain text');
+        $this->assertSame(['s2'], $dm->queryIn($def)->searchLoose('SALES')->pluck('uuid'), 'a word of the label, under the text-matching rule');
+        $this->assertSame(['s1', 's3'], $this->sorted($dm->queryIn($def)->searchLoose('team')->pluck('uuid')), 'in the label or in a text field');
+        $this->assertSame(['s1'], $dm->queryIn($def)->searchLoose('opening meet')->pluck('uuid'), 'the words of one term across both');
+        $this->assertSame([], $dm->queryIn($def)->searchLoose('/s1')->pluck('uuid'), 'only the words the value gives: not its address');
+    }
+
+    public function test_ranked_search_scores_a_word_of_a_structured_value(): void
+    {
+        if (!$this->driver instanceof RankedSearch) {
+            $this->markTestSkipped('The driver does not implement RankedSearch (RecordSearch keeps storage order).');
+        }
+        [$dm, $def] = $this->searchedType(fullText: true);
+
+        $this->assertTrue($dm->canScore($def), 'the loose-search fields with the search text, as migrate indexes them');
+        $scores = $dm->scoreIn($def, 'sales', ['s1', 's2']);
+        $this->assertGreaterThan($scores['s1'], $scores['s2']);
     }
 
     // --- change dates (@since 0.84.0) -----------------------------------------------------------

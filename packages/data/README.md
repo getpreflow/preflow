@@ -1938,6 +1938,36 @@ literally. Unlike `search()`, which keeps using exactly the `searchable: true` f
   both sides. They need a `DataManager`; a builder made without one searches the type's own
   fields only.
 
+### Searching structured values (0.95)
+
+A link's label, a table's cells or the text inside blocks are no text fields, so loose search
+does not look into them. A type can ask for it:
+
+```json
+{"key": "page", "table": "pages", "searchValues": true, "fields": {…}}
+```
+
+(`#[Entity(searchValues: true)]` on a class-backed type.) Its records then keep a search text:
+the words of every field whose value gives words (the field type's value implements
+`Values\HoldsSearchText`), one piece of text a line, at most 60,000 characters. It lives in one
+hidden system field, `Search\SearchTexts::FIELD` (`_search`), written by every typed write like
+the change date, and `searchLoose()`, ranked search and the full-text index look into it like
+any text field, on every storage. A field that says `"searchable": false` is left out, and so is
+a hidden one; a field its `show_when` hides gives no words. Without `searchValues`, one field
+can ask alone: `"searchable": true` on a field whose value gives words. A type that asks for
+neither is stored and searched as before: no column, no key.
+
+`_search` is never output, described or accepted by the API (`RecordOutput`, `Description`,
+`RecordInput`). A write that carries none of the fields it is made of leaves it alone; one that
+carries some (`updateFieldsIfVersion()`, `updateWhen()`) reads the stored record first.
+
+After switching it on, run `preflow migrate` (it adds the column) and then
+`preflow search:rebuild` (or `preflow search:rebuild page`): records written before have no
+search text until then. It writes only `_search`, 200 records at a time, the published copies
+too, and moves no change date, version or revision. `migrate` and `db:check` name each type
+whose records have none yet. A package adds the words of a system key it keeps (preflow/blocks:
+`_areas`) with `$dm->searchTexts()->systemKey('_areas', fn (mixed $stored, TypeDefinition $def): array => [...])`.
+
 ## Records saved by code (seeding)
 
 A record you save from a seeder or a script is a working copy. A type with `"publishing": true`

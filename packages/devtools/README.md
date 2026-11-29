@@ -117,6 +117,16 @@ many went. Run it nightly; `members:prune` runs it too:
 23 3 * * * cd /path/to/site/current && php preflow activity:prune
 ```
 
+### `search:rebuild [type]` — write the search texts (since 0.95)
+
+Boots the application and writes the search text (`_search`) of every record of the types that
+search their structured values (`"searchValues": true`, or a field `"searchable": true`; see the
+data README, "Searching structured values"), the published copies included; with a type key, of
+that type only. Run it once after switching that on and running `migrate`; saves keep the text up
+to date from then on. It writes only the search text, 200 records at a time, and prints one line
+per table (`page: 132 records`). `migrate` and `db:check` print a `[data.search]` warning for a
+type whose records have none yet.
+
 ### `db:seed [--class=<Name>] [--force]` — run the seeders
 
 Boots the application (like `migrate`), then runs the classes in `app/Seeds/` in filename order. Each seeder is built by the container, so its constructor can take any service, and gets the container's `DataManager`:

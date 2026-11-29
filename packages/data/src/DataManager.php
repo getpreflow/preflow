@@ -12,6 +12,7 @@ use Preflow\Data\Observe\DataObserver;
 use Preflow\Data\Observe\SqlTables;
 use Preflow\Data\Schema\ColumnKind;
 use Preflow\Data\Search\LooseFields;
+use Preflow\Data\Search\SearchTexts;
 use Preflow\Data\Validation\Unique;
 use Preflow\Validation\Message;
 use Preflow\Validation\ValidationContext;
@@ -61,6 +62,8 @@ final class DataManager
     private ?Html\HtmlCleaner $defaultHtmlCleaner = null;
 
     private ?Values\StoredCleaning $cleaning = null;
+
+    private ?SearchTexts $searchTexts = null;
 
     /** @var (\Closure(): ?TypeLabels)|null */
     private ?\Closure $labels = null;
@@ -287,7 +290,7 @@ final class DataManager
         if (!$driver instanceof RankedSearch) {
             return false;
         }
-        $fields = LooseFields::text($def, $this->fieldKinds());
+        $fields = $this->scoredFields($def);
 
         return $fields !== [] && $driver->canScore($def->table, $fields);
     }
@@ -320,7 +323,7 @@ final class DataManager
             return [];
         }
         $this->reportRead($def->storage, $def->table);
-        $fields = LooseFields::text($def, $this->fieldKinds());
+        $fields = $this->scoredFields($def);
         try {
             return $driver->score($def->table, $term, $fields, $ids, $def->idField);
         } catch (\RuntimeException $e) {
@@ -330,6 +333,20 @@ final class DataManager
 
             return array_fill_keys($ids, 0.0);
         }
+    }
+
+    /**
+     * The fields ranked search scores $def over: its loose-search text fields (LooseFields::text()),
+     * the search text (0.95) only once its table has the column (before migrate the type is
+     * scored as before).
+     *
+     * @return list<string>
+     */
+    private function scoredFields(TypeDefinition $def): array
+    {
+        $fields = LooseFields::text($def, $this->fieldKinds());
+
+        return $this->hasColumn($def, SearchTexts::FIELD) ? $fields : array_values(array_diff($fields, [SearchTexts::FIELD]));
     }
 
     /**
@@ -351,7 +368,7 @@ final class DataManager
             return true;
         }
         $driver = $this->resolveDriver($def->storage);
-        $fields = $this->storageValues($def, $fields);
+        $fields = $this->storageValuesOf($def, $fields, $id);
         if ($driver instanceof ConditionalUpdates) {
             $written = $driver->updateIfVersion($def->table, $id, $fields, $versionField, $expected, $def->idField);
         } else {
@@ -568,6 +585,18 @@ final class DataManager
     public function cleaning(): Values\StoredCleaning
     {
         return $this->cleaning ??= new Values\StoredCleaning($this->fieldKinds());
+    }
+
+    /**
+     * The search texts of this manager's types (SearchTexts, "_search"): which types keep one, the
+     * words each record gives, and the system keys packages add words of
+     * (SearchTexts::systemKey(): preflow/blocks' "_areas"). storageValues() writes them.
+     *
+     * @since 0.95.0
+     */
+    public function searchTexts(): SearchTexts
+    {
+        return $this->searchTexts ??= new SearchTexts($this->fieldKinds());
     }
 
     /**
@@ -1810,8 +1839,10 @@ final class DataManager
      */
     private function differs(TypeDefinition $def, array $data, array $stored, string $versionField): bool
     {
-        // The change date (ChangeDates) is no content: it follows whether the rest changed.
-        $skip = array_flip([$def->idField, $versionField, ChangeDates::FIELD, ...($this->versionFields?->nonContent($def) ?? [])]);
+        // The change date (ChangeDates) is no content: it follows whether the rest changed. Nor is
+        // the search text (SearchTexts, 0.95): it follows the fields, and one a rebuild has not
+        // written yet is no change.
+        $skip = array_flip([$def->idField, $versionField, ChangeDates::FIELD, SearchTexts::FIELD, ...($this->versionFields?->nonContent($def) ?? [])]);
         foreach (array_diff_key($data, $skip) as $key => $value) {
             $kind = isset($def->fields[$key]) ? $this->fieldKinds()->columnKindOf($def->fields[$key]) : null;
             if (self::asStored($value, $kind) !== self::asStored($stored[$key] ?? null, $kind)) {
@@ -2042,6 +2073,13 @@ final class DataManager
      * - an empty string in a number, yes/no or date field is NULL (those columns hold no empty
      *   text), and so is an empty unique value (NULL is never a duplicate in a unique index, ''
      *   would be); other empty text stays ''.
+     * - for a type that keeps a search text (searchTexts()->applies(), since 0.95.0) the search
+     *   text (SearchTexts::FIELD), made from the values: when $data carries none of the keys it is
+     *   made of (SearchTexts::sources()) it is left as given (or out); when it carries some but not
+     *   all and holds the id, the stored record is read and $data laid over it first (a record not
+     *   stored yet, or $data without an id, is made from $data alone: a partial write gives the id,
+     *   as updateWhen(), updateFieldsIfVersion() and the like do). Left out on a storage whose
+     *   table has no column for it yet (hasColumn(): before `preflow migrate`).
      * SQL storage stores a list as JSON text, as before. For callers writing rows to a driver
      * themselves (an import), as saveType() does.
      *
@@ -2049,6 +2087,65 @@ final class DataManager
      * @return array<string, mixed>
      */
     public function storageValues(TypeDefinition $def, array $data): array
+    {
+        return $this->storageValuesOf($def, $data, $data[$def->idField] ?? null);
+    }
+
+    /**
+     * storageValues() of a write to the record $id, which a partial write's search text is merged
+     * from (null: none; the text is made from $data alone).
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function storageValuesOf(TypeDefinition $def, array $data, mixed $id): array
+    {
+        $data = $this->withSearchText($def, $this->converted($def, $data), $id);
+
+        return self::canonicalOrder($data, array_keys($def->fields), $def->idField);
+    }
+
+    /**
+     * $data with the search text of $def made (storageValues()), when the type keeps one.
+     *
+     * @param array<string, mixed> $data cleaned and converted (converted())
+     * @return array<string, mixed>
+     */
+    private function withSearchText(TypeDefinition $def, array $data, mixed $id): array
+    {
+        $search = $this->searchTexts();
+        if (!$search->applies($def)) {
+            return $data;
+        }
+        if (!$this->hasColumn($def, SearchTexts::FIELD)) {
+            unset($data[SearchTexts::FIELD]); // a table migrate has not given the column yet
+
+            return $data;
+        }
+        $sources = $search->sources($def);
+        $carried = array_intersect_key(array_flip($sources), $data);
+        if ($carried === []) {
+            return $data;
+        }
+        $values = $data;
+        if (count($carried) < count($sources) && (is_string($id) || is_int($id)) && !self::emptyId($id)) {
+            $stored = $this->resolveDriver($def->storage)->findOne($def->table, $id, $def->idField);
+            if ($stored !== null) {
+                $values = array_replace($this->converted($def, $stored), $data);
+            }
+        }
+        $data[SearchTexts::FIELD] = $search->of($def, $values);
+
+        return $data;
+    }
+
+    /**
+     * $data cleaned (cleaning()) and each field's value converted as storageValues() stores it.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function converted(TypeDefinition $def, array $data): array
     {
         $data = $this->cleaning()->apply($def, $data);
         $kinds = $this->fieldKinds();
@@ -2074,7 +2171,7 @@ final class DataManager
             };
         }
 
-        return self::canonicalOrder($data, array_keys($def->fields), $def->idField);
+        return $data;
     }
 
     /**
@@ -2338,7 +2435,7 @@ final class DataManager
             if ($set !== null) {
                 // One statement; the record itself is not needed, so it is not read.
                 $row = [$def->idField => $id];
-                $written = $driver->updateWhen($def->table, $id, $condition(), $this->writeValues($def, $set), $def->idField);
+                $written = $driver->updateWhen($def->table, $id, $condition(), $this->writeValues($def, $set, $id), $def->idField);
                 if (!$written) {
                     $this->refuseOverflow($def, $set, $condition, $read);
                 }
@@ -2360,7 +2457,7 @@ final class DataManager
             $when = $condition();
             if ($set !== null) {
                 $row = [$def->idField => $id];
-                $values = $this->writeValues($def, $set);
+                $values = $this->writeValues($def, $set, $id);
                 [$sql, $bindings] = $compiler->update($def->table, $def->idField, $id, $when, $values);
                 $written = $driver->execute($sql, $bindings) > 0;
                 $unchanged = Driver\ConditionCompiler::unchangedBy($values);
@@ -2400,7 +2497,8 @@ final class DataManager
             if ($set === null) {
                 $driver->delete($def->table, $id, $def->idField);
             } else {
-                $values = $this->writeValues($def, $set);
+                // No id: the search text is made from the whole row below, not merged here.
+                $values = $this->writeValues($def, $set, null);
                 foreach ($values as $field => $value) {
                     if ($value instanceof Add) {
                         $values[$field] = $value->applyTo($row[$field] ?? null, (string) $field);
@@ -2446,16 +2544,18 @@ final class DataManager
     }
 
     /**
-     * The values of a conditional write as saveType() stores them; an Add stays as it is.
+     * The values of a conditional write as saveType() stores them; an Add stays as it is. The
+     * search text of a write carrying some of its sources is merged from the stored record $id
+     * (storageValuesOf()); null: made from $set alone, for a caller that writes the whole row.
      *
      * @param array<string, mixed> $set
      * @return array<string, mixed>
      */
-    private function writeValues(TypeDefinition $def, array $set): array
+    private function writeValues(TypeDefinition $def, array $set, string|int|null $id): array
     {
         $adds = array_filter($set, static fn (mixed $value): bool => $value instanceof Add);
 
-        return $this->storageValues($def, array_diff_key($set, $adds)) + $adds;
+        return $this->storageValuesOf($def, array_diff_key($set, $adds), $id) + $adds;
     }
 
     /**

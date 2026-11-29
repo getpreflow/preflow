@@ -12,6 +12,7 @@ use Preflow\Data\Tests\Fixtures\ModelSchema\Job;
 use Preflow\Data\TypeRegistry;
 use Preflow\Data\Tests\Fixtures\ModelSchema\PlainPost;
 use Preflow\Data\Tests\Fixtures\ModelSchema\PreviewJob;
+use Preflow\Data\Tests\Fixtures\ModelSchema\SearchedJob;
 use Preflow\Data\Tests\Fixtures\ModelSchema\UntypedArray;
 use Preflow\Data\Tests\Fixtures\ModelSchema\TranslatableString;
 use Preflow\Data\Tests\Fixtures\ModelSchema\UntypedObject;
@@ -120,6 +121,33 @@ final class ModelSchemaTest extends TestCase
             // A class without it: its admin file's "preview" is an admin setting, as before.
             file_put_contents($dir . '/job.json', json_encode(['key' => 'job', 'preview' => ['component' => 'Teaser']]));
             $this->assertSame(['component' => 'Teaser'], (new TypeRegistry($dir, classes: ['job' => Job::class]))->schema('job')['preview'] ?? null);
+        } finally {
+            array_map('unlink', glob($dir . '/*'));
+            rmdir($dir);
+        }
+    }
+
+    public function test_entity_search_values_reaches_the_schema(): void
+    {
+        $this->assertTrue(ModelSchema::of(SearchedJob::class)['searchValues'] ?? null);
+        $this->assertArrayNotHasKey('searchValues', ModelSchema::of(Job::class), 'not declared: no key');
+
+        $dir = sys_get_temp_dir() . '/preflow_search_values_' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        try {
+            $this->assertTrue((new TypeRegistry($dir, classes: ['searched_job' => SearchedJob::class]))->get('searched_job')->searchValues);
+            $this->assertFalse((new TypeRegistry($dir, classes: ['job' => Job::class]))->get('job')->searchValues);
+
+            // An admin file may add it to a class that leaves it off, never contradict the class.
+            file_put_contents($dir . '/job.json', json_encode(['key' => 'job', 'searchValues' => true]));
+            $this->assertTrue((new TypeRegistry($dir, classes: ['job' => Job::class]))->get('job')->searchValues);
+            file_put_contents($dir . '/searched_job.json', json_encode(['key' => 'searched_job', 'searchValues' => false]));
+            try {
+                new TypeRegistry($dir, classes: ['searched_job' => SearchedJob::class]); // at boot
+                $this->fail('the registry was built');
+            } catch (\RuntimeException $e) {
+                $this->assertSame('Type "searched_job" has "searchValues": true on ' . SearchedJob::class . ' and false in searched_job.json: set it in one place.', $e->getMessage());
+            }
         } finally {
             array_map('unlink', glob($dir . '/*'));
             rmdir($dir);
