@@ -47,7 +47,7 @@ final class SearchTexts
     /** @var array<string, \Closure(mixed, TypeDefinition, array<string, mixed>): list<string>> system key => its words */
     private array $systemKeys = [];
 
-    /** @var array<string, \Closure(TypeDefinition): list<string>> system key => the other keys its words depend on */
+    /** @var array<string, \Closure(TypeDefinition): list<string>> system key => the keys its words come from, itself included ([]: none for that type) */
     private array $systemSources = [];
 
     public function __construct(private readonly FieldKinds $kinds)
@@ -108,13 +108,16 @@ final class SearchTexts
      * The words of the system key $key (one starting with "_", such as "_areas") count in the
      * search text of every type with searchValues whose values hold it: $words gets the stored
      * value (JSON text on SQL included), the type and (an argument a
-     * two-parameter closure ignores) all the record's values, and gives the pieces of text. When
-     * the words also depend on other keys (preflow/blocks: the page's "_layout" decides which areas
-     * show), $sources names them for a type, so a write of one of them recomputes the text. One
-     * step per key; registering a key again replaces its step.
+     * two-parameter closure ignores) all the record's values, and gives the pieces of text.
+     * $sources names, for a type, the keys its words come from, the key itself included: when the
+     * words also depend on other keys (preflow/blocks: the page's "_layout" decides which areas
+     * show), a write of one of them recomputes the text; [] says the key gives that type no words
+     * (preflow/blocks: a type without page layouts), so its writes read nothing for it. Without
+     * $sources the key counts for every type with searchValues, alone. One step per key;
+     * registering a key again replaces its step.
      *
      * @param \Closure(mixed $stored, TypeDefinition $def, array<string, mixed> $values): list<string> $words
-     * @param (\Closure(TypeDefinition $def): list<string>)|null $sources
+     * @param (\Closure(TypeDefinition $def): list<string>)|null $sources the keys the words come from for a type, $key included
      */
     public function systemKey(string $key, \Closure $words, ?\Closure $sources = null): void
     {
@@ -126,15 +129,15 @@ final class SearchTexts
     }
 
     /**
-     * The registered system keys and the keys their words depend on, for $def.
+     * The registered system keys that give $def words and the keys their words come from.
      *
      * @return list<string>
      */
     private function systemKeySources(TypeDefinition $def): array
     {
-        $keys = array_keys($this->systemKeys);
-        foreach ($this->systemSources as $sources) {
-            array_push($keys, ...$sources($def));
+        $keys = [];
+        foreach (array_keys($this->systemKeys) as $key) {
+            array_push($keys, ...(isset($this->systemSources[$key]) ? $this->systemSources[$key]($def) : [$key]));
         }
 
         return $keys;
@@ -172,7 +175,7 @@ final class SearchTexts
         }
         if ($def->searchValues) {
             foreach ($this->systemKeys as $key => $words) {
-                if (($values[$key] ?? null) !== null) {
+                if (($values[$key] ?? null) !== null && (!isset($this->systemSources[$key]) || $this->systemSources[$key]($def) !== [])) {
                     array_push($pieces, ...$words($values[$key], $def, $values));
                 }
             }

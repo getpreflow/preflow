@@ -205,6 +205,19 @@ final class BlockSearchTest extends BlocksAppTestCase
         $this->assertSame(['l1'], array_map(static fn ($hit): string => $hit->id, $this->app()->container()->get(RecordSearch::class)->search('beaver', ['landing'])));
     }
 
+    /**
+     * "_areas" counts only for a type with page layouts: a full save of another type carries every key
+     * its words come from, so it reads nothing stored first (a partial write would).
+     */
+    public function test_areas_are_no_search_source_of_a_type_without_page_layouts(): void
+    {
+        $search = $this->data()->searchTexts();
+        $types = $this->data()->getTypeRegistry();
+
+        $this->assertSame(['sections', 'columns'], $search->sources($types->get('page')), 'its own fields only');
+        $this->assertSame([PageLayouts::AREAS, PageLayouts::LAYOUT, 'slug'], $search->sources($types->get('landing')), 'the areas, the layout and the pinned slug');
+    }
+
     public function test_unplaced_column_words_are_not_indexed_until_shown(): void
     {
         $grid = static fn (string $layout): array => ['layout' => $layout, 'areas' => [

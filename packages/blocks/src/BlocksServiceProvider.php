@@ -521,9 +521,10 @@ final class BlocksServiceProvider extends ServiceProvider
 
             return $resolved === null ? [] : self::blocksValue($container, $data->fieldKinds())->listsText($resolved->placement->placed());
         }, static function (TypeDefinition $def) use ($container): array {
+            // A type without page layouts holds no areas to search: its writes read nothing for them.
             $type = $container->get(PageLayouts::class)->forType($def->key);
 
-            return $type === null ? [] : [PageLayouts::LAYOUT, ...($type->pinned === [] ? [] : [$type->slugField])];
+            return $type === null ? [] : [PageLayouts::AREAS, PageLayouts::LAYOUT, ...($type->pinned === [] ? [] : [$type->slugField])];
         });
         // `preflow migrate` and `db:check` print what needs a person: layouts without a class, pins without a page, pages on an unavailable layout.
         $container->get(MigrationRegistry::class)->warning('blocks.layouts', static fn (): array => (new LayoutReport(

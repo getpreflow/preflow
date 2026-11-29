@@ -302,12 +302,16 @@ final class SearchTextsTest extends TestCase
     {
         $dm = $this->dm();
         $def = self::type([]);
-        $dm->searchTexts()->systemKey('_notes', static fn (mixed $stored, TypeDefinition $def, array $values): array => ($values['_show'] ?? false) === true ? [(string) $stored] : [], static fn (TypeDefinition $def): array => ['_show']);
+        $dm->searchTexts()->systemKey('_notes', static fn (mixed $stored, TypeDefinition $def, array $values): array => ($values['_show'] ?? false) === true ? [(string) $stored] : [], static fn (TypeDefinition $def): array => ['_notes', '_show']);
         $dm->searchTexts()->systemKey('_plain', static fn (mixed $stored, TypeDefinition $def): array => [(string) $stored]);
-        $this->assertSame(['_notes', '_plain', '_show'], $dm->searchTexts()->sources($def));
+        $this->assertSame(['_notes', '_show', '_plain'], $dm->searchTexts()->sources($def));
         $this->assertSame([], $dm->searchTexts()->sources(self::type([], searchValues: false)), 'only for a type with searchValues');
 
-        $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'a', 'title' => 'T', '_notes' => 'Hidden walrus', '_plain' => 'Plain heron', '_show' => false]), false);
+        // A key whose sources are [] for a type gives it no words: no write of the type reads for it.
+        $dm->searchTexts()->systemKey('_elsewhere', static fn (mixed $stored, TypeDefinition $def): array => [(string) $stored], static fn (TypeDefinition $def): array => []);
+        $this->assertSame(['_notes', '_show', '_plain'], $dm->searchTexts()->sources($def));
+
+        $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'a', 'title' => 'T', '_notes' => 'Hidden walrus', '_plain' => 'Plain heron', '_elsewhere' => 'Absent gannet', '_show' => false]), false);
         $this->assertSame('Plain heron', self::stored($dm, $def, 'a')[SearchTexts::FIELD] ?? null);
 
         $this->assertTrue($dm->updateWhen($def, 'a', Condition::all(), ['_show' => true]));
