@@ -50,6 +50,7 @@ use Preflow\Data\TypeRegistry;
 use Preflow\Data\Schema\ColumnKind;
 use Preflow\Data\Values\CoreValues;
 use Preflow\Data\Values\StoredCleaning;
+use Preflow\I18n\Translator;
 use Preflow\Validation\RuleFactory;
 use Preflow\Validation\ValidationContext;
 use Preflow\Validation\ValidatorFactory;
@@ -463,7 +464,18 @@ final class BlocksServiceProvider extends ServiceProvider
             (new TypePreviews(self::typesOf($container), self::componentsOf($container)))->assertTypes();
 
             return true;
-        }, $manifest->isRecording() ? self::typesOf($container)->sources() : []);
+        }, $manifest->isRecording() ? self::typePreviewSources($container) : []);
+    }
+
+    /**
+     * What the `blocks.type_previews` check reads (0.95): the types' sources and app/Components,
+     * where a preview's component lives (one added, renamed or removed there changes the check).
+     *
+     * @return list<string>
+     */
+    private static function typePreviewSources(Container $container): array
+    {
+        return [...self::typesOf($container)->sources(), $container->get(Application::class)->basePath('app/Components')];
     }
 
     /**
@@ -554,7 +566,6 @@ final class BlocksServiceProvider extends ServiceProvider
         $container->singleton(LayoutResource::class, static fn (Container $c): LayoutResource => new LayoutResource(
             $c->get(PageLayouts::class),
             $c->get(BlockRegistry::class),
-            $c->get(AreaLayoutSets::class),
             $c->bound(DataManager::class) ? self::blocksValue($c, $c->get(DataManager::class)->fieldKinds()) : null,
         ));
         // Its part of the one read output (0.93): a page's layout and areas beside its fields.
@@ -566,6 +577,7 @@ final class BlocksServiceProvider extends ServiceProvider
             $c->get(BlockRegistry::class),
             $c->bound(ValidatorFactory::class) ? $c->get(ValidatorFactory::class) : new ValidatorFactory(new RuleFactory()),
             $c->get(AreaLayoutSets::class),
+            self::blockLabels($c),
         ));
         // Its part of the one write class (0.93): a page's layout and areas beside its fields.
         if ($container->bound(RecordParts::class)) {
@@ -625,7 +637,7 @@ final class BlocksServiceProvider extends ServiceProvider
     /**
      * The values of the blocks and areas field types (0.93) on $kinds: BlocksFieldValue (shape
      * "blocks") and AreasFieldValue (shape "areas_value"), each block field through its own value
-     * of $kinds. The registry, LayoutResource and LayoutInput are asked on use.
+     * of $kinds. The registry, the area layout sets and LayoutInput are asked on use.
      */
     private static function registerValues(Container $container, FieldKinds $kinds): void
     {
@@ -633,7 +645,7 @@ final class BlocksServiceProvider extends ServiceProvider
         $kinds->value(BlockLists::BLOCKS, $blocks);
         $kinds->value(BlockLists::AREAS, new AreasFieldValue(
             $blocks,
-            static fn (): LayoutResource => $container->get(LayoutResource::class),
+            static fn (): AreaLayoutSets => $container->get(AreaLayoutSets::class),
             static fn (): LayoutInput => $container->get(LayoutInput::class),
         ));
     }
@@ -647,7 +659,28 @@ final class BlocksServiceProvider extends ServiceProvider
             static fn (): BlockRegistry => $container->get(BlockRegistry::class),
             $kinds,
             static fn (): ValidatorFactory => $container->bound(ValidatorFactory::class) ? $container->get(ValidatorFactory::class) : new ValidatorFactory(new RuleFactory()),
+            self::blockLabels($container),
         );
+    }
+
+    /**
+     * A block's label as a refusal names it (0.95): a key-shaped label ("block-library.columns.label")
+     * translated by the app's translator in the request's language (the render's, the admin's
+     * interface language on the admin surface), falling back as every text does; a plain label,
+     * an unknown key or a site without preflow/i18n: the label as declared.
+     *
+     * @return \Closure(string): string
+     */
+    private static function blockLabels(Container $container): \Closure
+    {
+        return static function (string $label) use ($container): string {
+            if (preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $label) !== 1 || !class_exists(Translator::class) || !$container->bound(Translator::class)) {
+                return $label;
+            }
+            $text = $container->get(Translator::class)->get($label);
+
+            return $text !== '' ? $text : $label;
+        };
     }
 
     /**

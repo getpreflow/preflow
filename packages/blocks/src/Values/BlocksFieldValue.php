@@ -17,6 +17,7 @@ use Preflow\Data\Values\ListsReferences;
 use Preflow\Data\Values\ListsVisibleReferences;
 use Preflow\Data\Values\MergesInput;
 use Preflow\Data\Values\StoredCleaning;
+use Preflow\Validation\Message;
 use Preflow\Validation\RuleFactory;
 use Preflow\Validation\ValidationException;
 use Preflow\Validation\ValidatorFactory;
@@ -38,7 +39,9 @@ use Preflow\Validation\ValidatorFactory;
  * - merge() (MergesInput, 0.94: the write class, RecordInput): toStored() of the given list, a
  *   block field declared hidden refused when given (validation.record.unknown_field at
  *   "<field>.<uid>.<leaf>", nested lists too) and its stored value kept when the block (matched by
- *   uid and key) leaves it out. Folio's form builds its value itself and edits such fields.
+ *   uid and key anywhere in the stored value, 0.95) leaves it out; a uid given to two blocks
+ *   anywhere in the list refused (0.95, validation.layout.uid_twice as LayoutInput's). Folio's
+ *   form builds its value itself and edits such fields.
  * - clean() (on every typed write, StoredCleaning): each block's fields cleaned that clean on
  *   write (rich text), in every list the value holds (BlockLists::map()); a clean value comes back
  *   as given, the same array or the same JSON text, so its bytes and the change date stay; a
@@ -67,11 +70,14 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
      * @param FieldKinds $kinds the kinds whose values a block's fields use (the DataManager's)
      * @param (\Closure(): ValidatorFactory)|null $validators words merge()'s refusals (0.94; the app's
      *        factory, asked on use); null: one without a translator of its own
+     * @param (\Closure(string): string)|null $labels a block's label as merge()'s refusals name it
+     *        (0.95: a key-shaped one translated in the request's language); null: as declared
      */
     public function __construct(
         private readonly \Closure $blocks,
         private readonly FieldKinds $kinds,
         private readonly ?\Closure $validators = null,
+        private readonly ?\Closure $labels = null,
     ) {}
 
     public function toStored(mixed $input, TypeFieldDefinition $field): mixed
@@ -86,9 +92,12 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
 
     /**
      * The given list stored (toStored()), with each block field declared hidden refused when given
-     * and kept from the stored block of the same uid and key when left out, at any depth.
+     * and kept from the stored block of the same uid and key when left out, wherever in the stored
+     * value that block was (0.95: a move to another parent keeps it), at any depth. A uid given to
+     * two blocks anywhere in the list is refused (0.95, as LayoutInput refuses one in areas).
      *
-     * @throws ValidationException a hidden field given ("<field>.<uid>.<leaf>")
+     * @throws ValidationException a hidden field given ("<field>.<uid>.<leaf>"), a uid given twice
+     *         ("<field>.<i>._uid", nested "<field>.<i>.<child>.<j>._uid")
      */
     public function merge(mixed $stored, mixed $input, TypeFieldDefinition $field): mixed
     {
@@ -97,7 +106,9 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
             return $this->toStored($input, $field);
         }
         $registry = ($this->blocks)();
-        $refused = HiddenBlockFields::inList($registry, $list, $field->name . '.');
+        $refused = HiddenBlockFields::inList($registry, $list, $field->name . '.', $this->labels);
+        $taken = [];
+        $refused += self::doubledUids($registry, $list, $field->name, $taken);
         if ($refused !== []) {
             $rules = [];
             foreach ($refused as $key => $message) {
@@ -108,8 +119,49 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
             throw new ValidationException($validators->make($rules, [])->validate());
         }
         $before = self::decoded($stored);
+        $byUid = HiddenBlockFields::byUid($registry, [is_array($before) ? array_values(array_filter($before, 'is_array')) : []]);
 
-        return $this->toStored(HiddenBlockFields::keepList($registry, $list, is_array($before) ? array_values(array_filter($before, 'is_array')) : []), $field);
+        return $this->toStored(HiddenBlockFields::keepList($registry, $list, $byUid), $field);
+    }
+
+    /**
+     * The refusals of a uid given to more than one block of a written list, nested lists and the
+     * areas of a block's areas field included, keyed as LayoutInput keys them; a block without a
+     * uid is a new one.
+     *
+     * @param array<mixed>           $list
+     * @param string                 $at    the list's key ("sections", "sections.0.children")
+     * @param array<array-key, true> $taken the uids already given
+     * @return array<string, Message>
+     */
+    private static function doubledUids(BlockRegistry $registry, array $list, string $at, array &$taken): array
+    {
+        $refused = [];
+        foreach ($list as $index => $block) {
+            if (!is_array($block)) {
+                continue;
+            }
+            $here = $at . '.' . $index;
+            $uid = $block['_uid'] ?? null;
+            if (is_string($uid) && $uid !== '') {
+                if (isset($taken[$uid])) {
+                    $refused[$here . '._uid'] = new Message('validation.layout.uid_twice', ['uid' => $uid]);
+                    continue;
+                }
+                $taken[$uid] = true;
+            }
+            $definition = $registry->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
+            foreach ($definition === null ? [] : $definition->fields as $name => $field) {
+                if (!BlockLists::holds($field) || !array_key_exists($name, $block)) {
+                    continue;
+                }
+                foreach (BlockLists::of($field, $block[$name]) as $path => $nested) {
+                    $refused += self::doubledUids($registry, $nested, $here . '.' . $name . ($path === '' ? '' : '.' . $path), $taken);
+                }
+            }
+        }
+
+        return $refused;
     }
 
     /** @return list<array<string, mixed>> the blocks; none is [], and so is anything stored that is no list */

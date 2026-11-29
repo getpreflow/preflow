@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks\Tests\Preview;
 
+use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Blocks\Preview\PreviewConfigException;
 use Preflow\Blocks\Preview\TypePreviews;
 use Preflow\Blocks\Tests\BlocksAppTestCase;
@@ -96,6 +97,19 @@ final class TypePreviewsBootTest extends BlocksAppTestCase
         $this->assertNull($previews->forType('page'));
         $this->assertNull($previews->forType('unknown'), 'a type the registry does not have');
         $previews->assertTypes();
+    }
+
+    public function test_type_previews_record_lists_app_components(): void
+    {
+        $this->types(['job' => ['preview' => ['component' => 'Banner']]]);
+        $container = $this->app()->container();
+
+        // The boot manifest keeps one list of sources for all its records, so the record's own list is read where it is made.
+        $sources = (new \ReflectionMethod(BlocksServiceProvider::class, 'typePreviewSources'))->invoke(null, $container);
+
+        $ending = static fn (string $suffix): array => array_values(array_filter($sources, static fn (string $path): bool => str_ends_with($path, $suffix)));
+        $this->assertCount(1, $ending('/app/Components'), 'a component added, renamed or removed there changes what the check finds');
+        $this->assertCount(1, $ending('/config/models'), 'and the types, as before');
     }
 
     public function test_a_site_binding_of_type_previews_is_kept(): void

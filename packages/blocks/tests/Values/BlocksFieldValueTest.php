@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Preflow\Blocks\Tests\Values;
 
 use Preflow\Blocks\Layouts\LayoutInput;
-use Preflow\Blocks\Layouts\LayoutResource;
 use Preflow\Blocks\Tests\BlocksAppTestCase;
 use Preflow\Blocks\Values\AreasFieldValue;
 use Preflow\Blocks\Values\BlocksFieldValue;
@@ -125,16 +124,16 @@ final class BlocksFieldValueTest extends BlocksAppTestCase
         $this->assertSame([], $this->blocks()->toOutput(['not a block', 3], self::blocksField()), 'entries that are no block are left out');
     }
 
-    public function test_areas_output_is_the_layout_resource_s_with_values_read(): void
+    public function test_areas_output_gives_layout_areas_and_unplaced_with_values_read(): void
     {
         $stored = ['layout' => '1-1', 'areas' => ['c1' => [self::card(self::A, ['count' => '3'])], 'c2' => [], 'c3' => [self::card(self::B)]]];
 
         $out = $this->areas()->toOutput((string) json_encode($stored), self::areasField());
 
-        $resource = $this->app()->container()->get(LayoutResource::class)->areasField(self::areasField(), $stored);
         $this->assertSame(['layout', 'resolved', 'areas', 'unplaced'], array_keys($out));
-        $this->assertSame($resource['layout'], $out['layout']);
-        $this->assertSame($resource['resolved'], $out['resolved']);
+        $this->assertSame('1-1', $out['layout']);
+        $this->assertSame(['key' => '1-1', 'fallback' => false], $out['resolved']);
+        $this->assertSame(['key' => 'full', 'fallback' => true], $this->areas()->toOutput(['layout' => 'gone', 'areas' => ['c1' => []]], self::areasField())['resolved'], 'a stored key the set lacks: the one with as many areas, marked');
         $this->assertSame(['c1', 'c2'], array_keys($out['areas']));
         $this->assertSame(3, $out['areas']['c1'][0]['count']);
         $this->assertSame(['c3'], array_keys($out['unplaced']));
@@ -253,5 +252,59 @@ final class BlocksFieldValueTest extends BlocksAppTestCase
         $this->assertArrayNotHasKey('secret', $sections[0]['children'][1], 'a new block has none');
         $this->assertArrayNotHasKey('secret', $sections[1], 'nor a block another list stored under its uid');
         $this->assertSame('column', $written['columns']['areas']['c1'][0]['secret'], 'in an areas field\'s area too');
+    }
+
+    public function test_doubled_uid_in_a_blocks_field_is_refused(): void
+    {
+        $page = $this->app()->container()->get(DataManager::class)->getTypeRegistry()->get('page');
+        $message = 'The uid "' . self::A . '" is given to more than one block. Give each block its own "_uid", or leave it out for a new one.';
+        $refused = function (array $sections) use ($page): array {
+            try {
+                $this->app()->container()->get(RecordInput::class)->create($page, ['uuid' => 'p1', 'sections' => $sections]);
+            } catch (ValidationException $e) {
+                return $e->errors();
+            }
+            self::fail('a doubled uid was taken');
+        };
+
+        $this->assertSame(['sections.1._uid' => [$message]], $refused([self::card(self::A), self::card(self::A)]), 'at the top level, as LayoutInput refuses it');
+        $this->assertSame(['sections.1._uid' => [$message]], $refused([self::card(self::B, ['children' => [self::card(self::A)]]), self::card(self::A)]), 'a nested block and a top-level one');
+        $this->assertSame(['sections.0.children.1._uid' => [$message]], $refused([self::card(self::A, ['children' => [self::card(self::B), self::card(self::A)]])]), 'a block and one nested in it');
+        $this->assertSame(
+            ['sections.1.columns.areas.c1.0._uid' => [$message]],
+            $refused([self::card(self::A), ['_uid' => self::G, '_block' => 'grid', 'columns' => ['layout' => 'full', 'areas' => ['c1' => [self::card(self::A)]]]]]),
+            'in the columns of a block too',
+        );
+
+        $written = $this->app()->container()->get(RecordInput::class)->create($page, ['uuid' => 'p2', 'sections' => [self::card(self::A), ['_block' => 'value_card'], ['_block' => 'value_card']]])->toArray();
+        $this->assertCount(3, $written['sections'], 'blocks without a uid are not doubled');
+    }
+
+    public function test_hidden_value_survives_a_move_to_another_parent(): void
+    {
+        $data = $this->app()->container()->get(DataManager::class);
+        $page = $data->getTypeRegistry()->get('page');
+        $data->saveType(DynamicRecord::fromArray($page, [
+            'uuid' => 'p1',
+            'sections' => [self::card(self::A, ['secret' => 'outer', 'children' => [self::card(self::B, ['secret' => 'inner'])]])],
+            'columns' => ['layout' => '1-1', 'areas' => [
+                'c1' => [self::card(self::C, ['secret' => 'column', 'children' => [self::card(self::G, ['secret' => 'deep'])]])],
+                'c2' => [],
+            ]],
+        ]), validate: false);
+        $record = $data->findType('page', 'p1') ?? self::fail('no page');
+
+        // The nested card moves to the top and the top card into it; in the columns the nested card
+        // moves to the other column and its parent into it.
+        $written = $this->app()->container()->get(RecordInput::class)->update($record, [
+            'sections' => [self::card(self::B, ['children' => [self::card(self::A)]])],
+            'columns' => ['areas' => ['c1' => [], 'c2' => [self::card(self::G, ['children' => [self::card(self::C)]])]]],
+        ])->toArray();
+
+        $this->assertSame('inner', $written['sections'][0]['secret'], 'a nested block moved to the top keeps its hidden value');
+        $this->assertSame('outer', $written['sections'][0]['children'][0]['secret'], 'a top-level block moved into another keeps its');
+        $c2 = $written['columns']['areas']['c2'];
+        $this->assertSame('deep', $c2[0]['secret'], 'in an areas field: a nested block moved to another area');
+        $this->assertSame('column', $c2[0]['children'][0]['secret'], 'and a top-level block moved into a nested list');
     }
 }

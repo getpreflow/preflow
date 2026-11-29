@@ -211,7 +211,7 @@ DataManager's `FieldKinds` (`FieldKinds::valueOf()`), for readers and writers of
 | Value | Shape | Does |
 |---|---|---|
 | `Values\BlocksFieldValue` | `blocks` | each block field read and written through its own value (a number stored as `"3"` reads `3`, rich text cleaned, locale maps kept), a field its `show_when` hides read as `null`; `references()` lists the records and assets every block points at |
-| `Values\AreasFieldValue` | `areas_value` | read as `LayoutResource::areasField()`, each block as above; `merge()` is `LayoutInput::mergeField()` |
+| `Values\AreasFieldValue` | `areas_value` | read as `{"layout", "resolved", "areas", "unplaced"}` (the layout of the field's set it shows with, its areas in order, the stored areas it lacks), each block as above; `merge()` is `LayoutInput::mergeField()` |
 
 ## Page layouts (0.92)
 
@@ -359,13 +359,14 @@ core's read, write and describe classes (preflow/data's `RecordOutput`, `RecordI
 
 So a controller reads a page with `$output->toArray($record)` and gets the layout keys beside the
 fields, and `$input->update($record, $body)` takes them from the body. The direct calls below stay
-for 0.92 code: `LayoutResource::toArray()`, `areasField()` and `LayoutInput::mergeField()` are
-deprecated since 0.93.0 (removed no earlier than 0.95), their output unchanged; `ContentDescription::toArray()`
+for 0.92 code: `LayoutResource::toArray()` and `LayoutInput::mergeField()` are
+deprecated since 0.93.0 (removed no earlier than 0.95), their output unchanged; `areasField()` was
+removed in 0.95 (read an `areas` field through `RecordOutput`, which reads it through its value); `ContentDescription::toArray()`
 keeps its version 1 output byte for byte.
 
 | Class | Does |
 |---|---|
-| `LayoutResource::toArray($record)` | the page's `_layout`, its `_areas` and its `_unplaced` areas as JSON-safe data; `areasField($field, $value)` does the same for an `areas` field |
+| `LayoutResource::toArray($record)` | the page's `_layout`, its `_areas` and its `_unplaced` areas as JSON-safe data |
 | `LayoutInput::merge($def, $stored, $input)` | the values after a body `{"_layout": "…", "_areas": {…}}`: only the areas the body names change, every other keeps its blocks, a block without `_uid` gets a fresh one |
 | `ContentDescription::toArray()` | blocks, layouts, area layout sets and the types' layouts as one array with `"version": 1`, declared data only, for an OpenAPI or GraphQL schema builder |
 
@@ -376,8 +377,13 @@ not 16 hex digits, a value of the wrong shape), naming the key. You then save th
 **Hidden block fields (0.94).** A block field declared `"hidden": true` stays out of the API, as a
 type's own hidden field does since 0.93: it is not in the read output (blocks, `areas` fields,
 `_areas`, `_unplaced`), not in the description, and a write that sends it is refused as
-`unknown_field` at `<field>.<uid>.<leaf>`. A write that leaves it out keeps its stored value. Folio's
-form still edits it (it merges with `LayoutInput::merge(…, hiddenFields: true)`).
+`unknown_field` at `<field>.<uid>.<leaf>`, naming the block's label in the request's language (0.95:
+a key-shaped label is translated). A write that leaves it out keeps its stored value: the stored
+block with the same `_uid` is found anywhere in the stored value (0.95), so a block moved into
+another block or to another area keeps it. Folio's form still edits it (it merges with
+`LayoutInput::merge(…, hiddenFields: true)`). Since a uid finds the stored block, a write to a
+`blocks` field that gives one `_uid` to two blocks anywhere in its list is refused (0.95,
+`uid_twice` at `<field>.<i>._uid`, as `_areas` and `areas` fields refuse it).
 
 The keys start with an underscore, as they are stored: an underscore key is a system value, never
 a field of your type. So a type with layouts can still have its own field called `layout` (a

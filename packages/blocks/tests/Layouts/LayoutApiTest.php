@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Preflow\Blocks\Tests\Layouts;
 
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Nyholm\Psr7\ServerRequest;
 use Preflow\Blocks\Layouts\LayoutInput;
 use Preflow\Blocks\Layouts\PageLayouts;
 use Preflow\Blocks\Layouts\LayoutResource;
 use Preflow\Blocks\Tests\BlocksAppTestCase;
 use Preflow\Core\Application;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\RenderContext;
+use Preflow\Core\Context\SystemClock;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
+use Preflow\Data\Records\RecordInput;
 use Preflow\Data\TypeRegistry;
 use Preflow\Testing\TestResponse;
 use Preflow\Validation\ValidationException;
@@ -282,6 +287,60 @@ final class LayoutApiTest extends BlocksAppTestCase
             $this->assertSame(['_layout', '_areas'], array_keys($e->errors()));
             $this->assertSame('The type "note" has no layouts; leave out "_layout" and "_areas".', $e->errors()['_layout'][0]);
         }
+    }
+
+    public function test_hidden_value_survives_a_move_to_another_parent(): void
+    {
+        $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Blocks\\BlocksServiceProvider::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Columns\\GridLayouts::class];\n");
+        $this->write('config/blocks.php', "<?php\nreturn [\n"
+            . "    'classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Section::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\SectionQuote::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Columns\\Grid::class],\n"
+            . "    'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Promo::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Home::class],\n"
+            . "];\n");
+        $grid = static fn (array $c1): array => ['_uid' => self::C, '_block' => 'grid', 'columns' => ['layout' => 'full', 'areas' => ['c1' => $c1]]];
+        $this->store(['uuid' => 'p1', 'title' => 'About', 'slug' => 'about', '_layout' => 'standard', '_areas' => ['main' => [
+            self::section(self::A, ['secret' => 'top']),
+            $grid([self::section(self::B, ['secret' => 'deep'])]),
+        ]]]);
+
+        // The section in the grid's column moves to the area, the area's section into the column.
+        $this->json('PATCH', '/api/pages/p1', ['_areas' => ['main' => [self::section(self::B), $grid([self::section(self::A)])]]])->assertOk();
+
+        $main = $this->areasOf($this->stored('p1'))['main'];
+        $this->assertSame('deep', $main[0]['secret'], 'a nested block moved to the area keeps its hidden value');
+        $this->assertSame('top', $main[1]['columns']['areas']['c1'][0]['secret'], 'a block moved into a column keeps its');
+    }
+
+    public function test_hidden_field_refusal_names_the_translated_block_label(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn [\n"
+            . "    'classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Section::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\SectionQuote::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Vault::class],\n"
+            . "    'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class],\n"
+            . "];\n");
+        $this->write('config/models/page.json', (string) json_encode([
+            'key' => 'page', 'table' => 'page', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['title' => ['type' => 'string'], 'parts' => ['type' => 'blocks']],
+            'layouts' => ['allowed' => ['standard'], 'default' => 'standard'],
+        ]));
+        $this->write('lang/en/site.php', "<?php\nreturn ['blocks' => ['vault' => 'Vault']];\n");
+        $this->write('lang/de/site.php', "<?php\nreturn ['blocks' => ['vault' => 'Tresor']];\n");
+        // The validation package's German texts, as an installed package brings them.
+        $this->write('lang/de/validation.php', (string) file_get_contents(dirname(__DIR__, 3) . '/validation/lang/de/validation.php'));
+        $this->store(['uuid' => 'p1', 'title' => 'About', '_layout' => 'standard', '_areas' => ['main' => []]]);
+        $record = $this->data()->findType('page', 'p1') ?? self::fail('no page');
+        $vault = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'vault', 'title' => 'Safe', 'code' => '1234'];
+        $refused = function (string $locale, array $body) use ($record): array {
+            $visit = RenderContext::fromRequest(new ServerRequest('PATCH', '/' . $locale . '/api/pages/p1'), $this->app()->site(), new SystemClock())->in($locale);
+            try {
+                Contexts::run($visit, fn () => $this->app()->container()->get(RecordInput::class)->update($record, $body));
+            } catch (ValidationException $e) {
+                return $e->errors();
+            }
+            self::fail('a hidden block field was taken');
+        };
+
+        $this->assertSame(['_areas.main.' . self::A . '.code' => ['Der Typ "Tresor" hat kein Feld "code".']], $refused('de', ['_areas' => ['main' => [$vault(self::A)]]]), 'a page\'s areas');
+        $this->assertSame(['parts.' . self::B . '.code' => ['Der Typ "Tresor" hat kein Feld "code".']], $refused('de', ['parts' => [$vault(self::B)]]), 'a blocks field');
+        $this->assertSame(['parts.' . self::B . '.code' => ['The type "Vault" has no field "code".']], $refused('en', ['parts' => [$vault(self::B)]]), 'in the request\'s language');
     }
 
     /**

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Preflow\Blocks\Values;
 
 use Preflow\Blocks\BlockLists;
+use Preflow\Blocks\Layouts\AreaLayoutSets;
+use Preflow\Blocks\Layouts\AreasValue;
+use Preflow\Blocks\Layouts\LayoutConfigException;
 use Preflow\Blocks\Layouts\LayoutInput;
-use Preflow\Blocks\Layouts\LayoutResource;
 use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\Values\CleansOnWrite;
 use Preflow\Data\Values\DescribesShapes;
@@ -22,8 +24,12 @@ use Preflow\Data\Values\MergesInput;
  *
  * - toStored(): the input's blocks through BlocksFieldValue (each block field through its value),
  *   in every area; any other input passes through for the rules.
- * - toOutput(): as LayoutResource::areasField() reads it ({"layout", "resolved", "areas",
- *   "unplaced"}), each block's fields through their values as a blocks field's.
+ * - toOutput(): {"layout": the stored key or null, "resolved": {"key", "fallback"} of the layout of
+ *   the field's set the value shows with (AreaLayoutSet::resolve(); "fallback" true when a stored
+ *   key could not be used; null for an empty set), "areas": that layout's areas in its order,
+ *   "unplaced": the stored areas it lacks that hold blocks}, each block as a blocks field's
+ *   (BlocksFieldValue::outputBlock()); an empty map is an object. (Until 0.94
+ *   LayoutResource::areasField() read it; removed in 0.95.)
  * - merge(): LayoutInput's merge of an areas value (mergeField()'s rules): the areas the input names replace the stored ones, the
  *   others are kept (refusals as ValidationException with the field's keys).
  * - clean() and references(): every stored area's blocks, as a blocks field's (BlocksFieldValue).
@@ -37,12 +43,12 @@ final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, L
     ];
 
     /**
-     * @param \Closure(): LayoutResource $resource asked on read
-     * @param \Closure(): LayoutInput    $input    asked on merge
+     * @param \Closure(): AreaLayoutSets $sets  asked on read (0.95; a LayoutResource before)
+     * @param \Closure(): LayoutInput    $input asked on merge
      */
     public function __construct(
         private readonly BlocksFieldValue $blocks,
-        private readonly \Closure $resource,
+        private readonly \Closure $sets,
         private readonly \Closure $input,
     ) {}
 
@@ -55,18 +61,43 @@ final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, L
         return BlockLists::map($field, $input, $this->blocks->storedList(...));
     }
 
+    /**
+     * @return array{layout: ?string, resolved: array{key: string, fallback: bool}|null, areas: array<string, list<array<string, mixed>>>|\stdClass, unplaced: array<string, list<array<string, mixed>>>|\stdClass}
+     * @throws LayoutConfigException when the field is no areas field or its set is not registered
+     */
     public function toOutput(mixed $stored, TypeFieldDefinition $field): mixed
     {
-        $out = ($this->resource)()->areasValue($field, $stored);
-        foreach (['areas', 'unplaced'] as $key) {
-            if (is_array($out[$key])) {
-                foreach ($out[$key] as $name => $list) {
-                    $out[$key][$name] = array_map($this->blocks->outputBlock(...), $list);
-                }
-            }
+        $name = BlockLists::setName($field);
+        if ($field->type !== BlockLists::AREAS || $name === null) {
+            throw new LayoutConfigException(sprintf('The field "%s" is no areas field with a set ("type": "areas", "layouts": "<set>").', $field->name));
+        }
+        $set = ($this->sets)()->get($name);
+        $areas = AreasValue::fromStored($stored);
+        $resolved = $areas->resolve($set);
+        $placement = $areas->placement($set);
+
+        return [
+            'layout' => $areas->layout,
+            'resolved' => $resolved === null ? null : ['key' => $resolved->key, 'fallback' => $areas->fallback($set)],
+            'areas' => $this->map($placement->placed()),
+            'unplaced' => $this->map($placement->unplaced()),
+        ];
+    }
+
+    /**
+     * @param array<string, list<array<string, mixed>>> $areas
+     * @return array<string, list<array<string, mixed>>>|\stdClass
+     */
+    private function map(array $areas): array|\stdClass
+    {
+        if ($areas === []) {
+            return new \stdClass();
+        }
+        foreach ($areas as $name => $list) {
+            $areas[$name] = array_map($this->blocks->outputBlock(...), $list);
         }
 
-        return $out;
+        return $areas;
     }
 
     public function shape(TypeFieldDefinition $field): string
