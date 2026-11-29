@@ -291,4 +291,26 @@ final class SearchTextsTest extends TestCase
         $dm->saveType($dm->findIn($def, 'a') ?? self::fail('stored'), false);
         $this->assertSame("Continue\nGo", self::stored($dm, $def, 'a')[SearchTexts::FIELD] ?? null);
     }
+
+    /**
+     * A system key's words may depend on other values of the record (0.95: the page layout
+     * decides which areas show): the step gets the record's values as a third argument, and the
+     * keys it names as sources make a write of them alone recompute the text. A step written for
+     * two arguments keeps working.
+     */
+    public function test_system_key_reads_the_record_and_its_sources_recompute(): void
+    {
+        $dm = $this->dm();
+        $def = self::type([]);
+        $dm->searchTexts()->systemKey('_notes', static fn (mixed $stored, TypeDefinition $def, array $values): array => ($values['_show'] ?? false) === true ? [(string) $stored] : [], static fn (TypeDefinition $def): array => ['_show']);
+        $dm->searchTexts()->systemKey('_plain', static fn (mixed $stored, TypeDefinition $def): array => [(string) $stored]);
+        $this->assertSame(['_notes', '_plain', '_show'], $dm->searchTexts()->sources($def));
+        $this->assertSame([], $dm->searchTexts()->sources(self::type([], searchValues: false)), 'only for a type with searchValues');
+
+        $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'a', 'title' => 'T', '_notes' => 'Hidden walrus', '_plain' => 'Plain heron', '_show' => false]), false);
+        $this->assertSame('Plain heron', self::stored($dm, $def, 'a')[SearchTexts::FIELD] ?? null);
+
+        $this->assertTrue($dm->updateWhen($def, 'a', Condition::all(), ['_show' => true]));
+        $this->assertSame("Hidden walrus\nPlain heron", self::stored($dm, $def, 'a')[SearchTexts::FIELD] ?? null, 'a write of a source alone, merged with the stored record');
+    }
 }

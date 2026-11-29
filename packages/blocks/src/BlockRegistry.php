@@ -401,6 +401,7 @@ final class BlockRegistry
 
         self::checkOptionsFrom($block->key, $fields);
         self::checkShowWhen($block->key, $fields);
+        self::checkSearchable($block->key, $fields);
         foreach ($checks as $check) {
             try {
                 $check($fields);
@@ -475,6 +476,26 @@ final class BlockRegistry
             );
         } catch (ShowWhenException $e) {
             throw new BlockConfigException($e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * A block field's "searchable" (0.95: whether its words count in a record's search text) is
+     * true or false; anything else ("false" as text) is refused, naming the block and the field.
+     *
+     * @param array<string, TypeFieldDefinition> $fields
+     */
+    private static function checkSearchable(string $key, array $fields): void
+    {
+        foreach ($fields as $name => $field) {
+            if (array_key_exists('searchable', $field->config) && !is_bool($field->config['searchable'])) {
+                throw new BlockConfigException(sprintf(
+                    'Block "%s": field "%s": "searchable" is true or false, got %s; write \'searchable\' => false (or true) in its config.',
+                    $key,
+                    $name,
+                    json_encode($field->config['searchable']),
+                ));
+            }
         }
     }
 

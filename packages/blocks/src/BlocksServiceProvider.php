@@ -481,11 +481,17 @@ final class BlocksServiceProvider extends ServiceProvider
                 : self::blocksValue($container, $data->fieldKinds())->cleanAreaMap($value);
         });
         // A page's areas give their blocks' words to the search text of a type that searches its
-        // values (0.95, "searchValues": true; SearchTexts counts the key only for such types).
-        $data->searchTexts()->systemKey(PageLayouts::AREAS, static function (mixed $value, TypeDefinition $def) use ($container, $data): array {
-            return $container->get(PageLayouts::class)->forType($def->key) === null
-                ? []
-                : self::blocksValue($container, $data->fieldKinds())->areaMapText($value);
+        // values (0.95, "searchValues": true; SearchTexts counts the key only for such types): the
+        // areas its layout shows (the stored "_layout", or the pin of its slug), as the page renders
+        // them, so a write of "_layout" or of the slug of a pinned type recomputes the text.
+        $data->searchTexts()->systemKey(PageLayouts::AREAS, static function (mixed $value, TypeDefinition $def, array $values = []) use ($container, $data): array {
+            $resolved = $container->get(PageLayouts::class)->resolveValues($def, [PageLayouts::AREAS => $value] + $values);
+
+            return $resolved === null ? [] : self::blocksValue($container, $data->fieldKinds())->listsText($resolved->placement->placed());
+        }, static function (TypeDefinition $def) use ($container): array {
+            $type = $container->get(PageLayouts::class)->forType($def->key);
+
+            return $type === null ? [] : [PageLayouts::LAYOUT, ...($type->pinned === [] ? [] : [$type->slugField])];
         });
         // `preflow migrate` and `db:check` print what needs a person: layouts without a class, pins without a page, pages on an unavailable layout.
         $container->get(MigrationRegistry::class)->warning('blocks.layouts', static fn (): array => (new LayoutReport(

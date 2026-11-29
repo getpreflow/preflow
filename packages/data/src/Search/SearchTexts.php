@@ -44,8 +44,11 @@ final class SearchTexts
     /** The most characters a search text holds. */
     public const int MAX_CHARS = 60000;
 
-    /** @var array<string, \Closure(mixed, TypeDefinition): list<string>> system key => its words */
+    /** @var array<string, \Closure(mixed, TypeDefinition, array<string, mixed>): list<string>> system key => its words */
     private array $systemKeys = [];
+
+    /** @var array<string, \Closure(TypeDefinition): list<string>> system key => the other keys its words depend on */
+    private array $systemSources = [];
 
     public function __construct(private readonly FieldKinds $kinds)
     {
@@ -82,7 +85,8 @@ final class SearchTexts
     /**
      * The keys of a write that change the search text of $def: its fields (fields()), the fields
      * a show_when rule names (they decide what is hidden), and, for a type with searchValues, the
-     * registered system keys. A write that carries none of them leaves the stored text alone.
+     * registered system keys and the keys their words depend on (systemKey()'s $sources). A write
+     * that carries none of them leaves the stored text alone.
      *
      * @return list<string>
      */
@@ -96,21 +100,44 @@ final class SearchTexts
         return array_values(array_unique([
             ...$fields,
             ...($fields === [] ? [] : FieldVisibility::sourcesOf($def)),
-            ...($def->searchValues ? array_keys($this->systemKeys) : []),
+            ...($def->searchValues ? $this->systemKeySources($def) : []),
         ]));
     }
 
     /**
      * The words of the system key $key (one starting with "_", such as "_areas") count in the
      * search text of every type with searchValues whose values hold it: $words gets the stored
-     * value (JSON text on SQL included) and the type and gives the pieces of text. One step per
-     * key; registering a key again replaces its step.
+     * value (JSON text on SQL included), the type and (an argument a
+     * two-parameter closure ignores) all the record's values, and gives the pieces of text. When
+     * the words also depend on other keys (preflow/blocks: the page's "_layout" decides which areas
+     * show), $sources names them for a type, so a write of one of them recomputes the text. One
+     * step per key; registering a key again replaces its step.
      *
-     * @param \Closure(mixed $stored, TypeDefinition $def): list<string> $words
+     * @param \Closure(mixed $stored, TypeDefinition $def, array<string, mixed> $values): list<string> $words
+     * @param (\Closure(TypeDefinition $def): list<string>)|null $sources
      */
-    public function systemKey(string $key, \Closure $words): void
+    public function systemKey(string $key, \Closure $words, ?\Closure $sources = null): void
     {
         $this->systemKeys[$key] = $words;
+        unset($this->systemSources[$key]);
+        if ($sources !== null) {
+            $this->systemSources[$key] = $sources;
+        }
+    }
+
+    /**
+     * The registered system keys and the keys their words depend on, for $def.
+     *
+     * @return list<string>
+     */
+    private function systemKeySources(TypeDefinition $def): array
+    {
+        $keys = array_keys($this->systemKeys);
+        foreach ($this->systemSources as $sources) {
+            array_push($keys, ...$sources($def));
+        }
+
+        return $keys;
     }
 
     /**
@@ -146,7 +173,7 @@ final class SearchTexts
         if ($def->searchValues) {
             foreach ($this->systemKeys as $key => $words) {
                 if (($values[$key] ?? null) !== null) {
-                    array_push($pieces, ...$words($values[$key], $def));
+                    array_push($pieces, ...$words($values[$key], $def, $values));
                 }
             }
         }

@@ -231,6 +231,11 @@ any depth, and the words of a block field whose own value gives words (a link's 
 cells). Code and the other kinds give none. A block field leaves itself out with
 `config: ['searchable' => false]`; one declared hidden gives none (unless it says
 `'searchable' => true`), and one its `show_when` hides gives none until it shows again.
+Only the areas a layout shows count (an areas field's stored layout, a page's `_layout` or the pin
+of its slug): an area the layout lacks is never rendered and gives no words, and a write of the
+layout (or of a pinned type's slug) recomputes the text. After changing a type's `pinned` layouts
+or the areas of a layout or an area layout set in code, run `preflow search:rebuild`: stored texts
+follow the old areas until then.
 
 ## Page layouts (0.92)
 

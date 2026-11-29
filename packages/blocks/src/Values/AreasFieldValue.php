@@ -34,8 +34,10 @@ use Preflow\Data\Values\MergesInput;
  * - merge(): LayoutInput's merge of an areas value (mergeField()'s rules): the areas the input names replace the stored ones, the
  *   others are kept (refusals as ValidationException with the field's keys).
  * - clean() and references(): every stored area's blocks, as a blocks field's (BlocksFieldValue).
- * - searchText() (HoldsSearchText, 0.95): the words of every stored area's blocks, as a blocks
- *   field's (BlocksFieldValue::searchText()).
+ * - searchText() (HoldsSearchText, 0.95): the words of the blocks of the areas the stored layout
+ *   shows (the layout of the field's set it resolves to, as toOutput()'s "areas"), as a blocks
+ *   field's (BlocksFieldValue::listsText()); an area the layout lacks is never rendered and gives
+ *   none. A field whose set is not registered gives every stored area's words.
  *
  * @since 0.93.0
  */
@@ -141,6 +143,8 @@ final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, L
 
     public function searchText(mixed $stored, TypeFieldDefinition $field): array
     {
-        return $this->blocks->searchText($stored, $field);
+        $sets = ($this->sets)();
+
+        return $this->blocks->listsText(BlockLists::of($field, $stored, $sets instanceof AreaLayoutSets ? $sets : null));
     }
 }

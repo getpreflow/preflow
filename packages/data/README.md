@@ -1966,7 +1966,11 @@ After switching it on, run `preflow migrate` (it adds the column) and then
 search text until then. It writes only `_search`, 200 records at a time, the published copies
 too, and moves no change date, version or revision. `migrate` and `db:check` name each type
 whose records have none yet. A package adds the words of a system key it keeps (preflow/blocks:
-`_areas`) with `$dm->searchTexts()->systemKey('_areas', fn (mixed $stored, TypeDefinition $def): array => [...])`.
+`_areas`) with `$dm->searchTexts()->systemKey('_areas', fn (mixed $stored, TypeDefinition $def, array $values): array => [...], fn (TypeDefinition $def): array => ['_layout'])`:
+the step gets the record's values too, and the keys the last argument names (optional) make a
+write of one of them recompute the text. preflow/blocks counts only the areas the page's layout
+shows; after changing which areas a layout shows in code (layouts, area layout sets, pinned
+pages), run `preflow search:rebuild`.
 
 ## Records saved by code (seeding)
 

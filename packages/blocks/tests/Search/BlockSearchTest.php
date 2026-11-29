@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks\Tests\Search;
 
+use Preflow\Blocks\BlockConfigException;
+use Preflow\Blocks\BlockRegistry;
 use Preflow\Blocks\Layouts\PageLayouts;
 use Preflow\Blocks\Tests\BlocksAppTestCase;
 use Preflow\Blocks\Tests\Fixtures\Search\LabelValue;
 use Preflow\Blocks\Values\AreasFieldValue;
 use Preflow\Blocks\Values\BlocksFieldValue;
+use Preflow\Blocks\Tests\Fixtures\Search\TextSearchable;
+use Preflow\Data\Condition;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
 use Preflow\Data\Records\RecordInput;
@@ -33,7 +37,7 @@ final class BlockSearchTest extends BlocksAppTestCase
         parent::setUp();
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Blocks\\BlocksServiceProvider::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Columns\\GridLayouts::class];\n");
         $this->write('config/data.php', "<?php\nreturn ['drivers' => ['json' => ['driver' => \\Preflow\\Data\\Driver\\JsonFileDriver::class, 'path' => __DIR__ . '/../storage/data']], 'default' => 'json', 'models_path' => __DIR__ . '/models'];\n");
-        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Search\\SearchCard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Columns\\Grid::class], 'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class]];\n");
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Search\\SearchCard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Columns\\Grid::class], 'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Promo::class]];\n");
         $fields = ['title' => ['type' => 'string'], 'sections' => ['type' => 'blocks'], 'columns' => ['type' => 'areas', 'layouts' => 'grid']];
         $this->write('config/models/page.json', (string) json_encode([
             'key' => 'page', 'table' => 'page', 'storage' => 'json', 'id_field' => 'uuid', 'searchValues' => true, 'fields' => $fields,
@@ -44,7 +48,7 @@ final class BlockSearchTest extends BlocksAppTestCase
         $this->write('config/models/landing.json', (string) json_encode([
             'key' => 'landing', 'table' => 'landing', 'storage' => 'json', 'id_field' => 'uuid', 'searchValues' => true,
             'fields' => ['title' => ['type' => 'string'], 'slug' => ['type' => 'string']],
-            'layouts' => ['allowed' => ['standard'], 'default' => 'standard'],
+            'layouts' => ['allowed' => ['standard', 'promo'], 'default' => 'standard', 'pinned' => ['home' => 'promo']],
         ]));
     }
 
@@ -199,5 +203,57 @@ final class BlockSearchTest extends BlocksAppTestCase
 
         // RecordSearch (the admin's search) finds it too.
         $this->assertSame(['l1'], array_map(static fn ($hit): string => $hit->id, $this->app()->container()->get(RecordSearch::class)->search('beaver', ['landing'])));
+    }
+
+    public function test_unplaced_column_words_are_not_indexed_until_shown(): void
+    {
+        $grid = static fn (string $layout): array => ['layout' => $layout, 'areas' => [
+            'c1' => [self::card(self::A, ['intro' => 'Shown walrus'])],
+            'c2' => [self::card(self::B, ['intro' => 'Unplaced narwhal'])],
+        ]];
+        // "full" shows c1 only: c2 is kept but never rendered, so it gives no words.
+        $this->seed('page', 'p1', ['title' => 'About', 'columns' => $grid('full'), 'sections' => [
+            ['_uid' => self::C, '_block' => 'grid', 'columns' => ['layout' => 'full', 'areas' => ['c1' => [], 'c2' => [self::card('dddddddddddddddd', ['intro' => 'Nested orca'])]]]],
+        ]]);
+        $this->assertSame(['p1'], $this->found('page', 'walrus'));
+        $this->assertSame([], $this->found('page', 'narwhal'), 'an area the layout does not show');
+        $this->assertSame([], $this->found('page', 'orca'), 'in an areas field inside a block too');
+
+        // Switched to two columns: the area shows, its words count.
+        $data = $this->data();
+        $def = $data->getTypeRegistry()->get('page');
+        $this->assertTrue($data->updateWhen($def, 'p1', Condition::all(), ['columns' => $grid('1-1'), 'sections' => [
+            ['_uid' => self::C, '_block' => 'grid', 'columns' => ['layout' => '1-1', 'areas' => ['c1' => [], 'c2' => [self::card('dddddddddddddddd', ['intro' => 'Nested orca'])]]]],
+        ]]));
+        $this->assertSame(['p1'], $this->found('page', 'narwhal'));
+        $this->assertSame(['p1'], $this->found('page', 'orca'));
+    }
+
+    public function test_page_areas_words_follow_the_layout(): void
+    {
+        // "standard" shows main only; the hero area is kept for "promo".
+        $areas = ['hero' => [self::card(self::A, ['intro' => 'Hero puffin'])], 'main' => [self::card(self::B, ['intro' => 'Main otter'])]];
+        $this->seed('landing', 'l1', ['title' => 'About', 'slug' => 'about', PageLayouts::LAYOUT => 'standard', PageLayouts::AREAS => $areas]);
+        $this->assertSame(['l1'], $this->found('landing', 'otter'));
+        $this->assertSame([], $this->found('landing', 'puffin'), 'an area the page layout does not show');
+
+        // A write of "_layout" alone recomputes the text from the stored areas.
+        $data = $this->data();
+        $def = $data->getTypeRegistry()->get('landing');
+        $this->assertTrue($data->updateWhen($def, 'l1', Condition::all(), [PageLayouts::LAYOUT => 'promo']));
+        $this->assertSame(['l1'], $this->found('landing', 'puffin'));
+        $this->assertTrue($data->updateWhen($def, 'l1', Condition::all(), [PageLayouts::LAYOUT => 'standard']));
+        $this->assertSame([], $this->found('landing', 'puffin'), 'switched back: gone again');
+
+        // The slug of a pinned type decides the layout too: "home" is pinned to promo.
+        $this->assertTrue($data->updateWhen($def, 'l1', Condition::all(), ['slug' => 'home']));
+        $this->assertSame(['l1'], $this->found('landing', 'puffin'), 'a write of the slug alone recomputes the text');
+    }
+
+    public function test_a_block_field_searchable_that_is_no_boolean_is_refused(): void
+    {
+        $this->expectException(BlockConfigException::class);
+        $this->expectExceptionMessage('Block "text_searchable": field "note": "searchable" is true or false, got "false"; write \'searchable\' => false (or true) in its config.');
+        new BlockRegistry([TextSearchable::class]);
     }
 }

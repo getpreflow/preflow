@@ -52,7 +52,9 @@ use Preflow\Validation\ValidatorFactory;
  *   (ListsVisibleReferences, 0.93): the same without the fields their show_when hides and (0.94)
  *   those declared hidden, for the read side.
  * - searchText() (HoldsSearchText, 0.95: a type with "searchValues", Search\SearchTexts): the words
- *   of every block, nested lists and areas included, at any depth: its text kinds (string, text,
+ *   of every block, nested lists included, at any depth, and of the areas an areas field's layout
+ *   shows (through that field's own value, AreasFieldValue: an area the layout lacks is never
+ *   rendered, so it gives no words): its text kinds (string, text,
  *   rich text without its tags, entities decoded; each locale of a translatable one) and the words
  *   of a field whose own value gives words (a link's label). Never code or another kind, a field
  *   whose config says "searchable": false, one declared hidden (unless it says "searchable": true,
@@ -238,38 +240,40 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
     }
 
     /**
-     * The words of every block the value holds (see the class): a blocks field's list, an areas
-     * field's every stored area (JSON text included).
+     * The words of every block the value holds (see the class): a blocks field's list (JSON text
+     * included). An areas field's value gives its words through AreasFieldValue (the shown areas).
      *
      * @return list<string>
      */
     public function searchText(mixed $stored, TypeFieldDefinition $field): array
     {
+        if ($field->type === BlockLists::AREAS) {
+            $value = $this->kinds->valueOf($field);
+
+            return $value instanceof HoldsSearchText && $value !== $this ? $value->searchText($stored, $field) : [];
+        }
+
+        return $this->listsText(BlockLists::of($field, $stored));
+    }
+
+    /**
+     * The words of the blocks of these lists (the shown areas of an areas value, a page's placed
+     * areas), as searchText() gives them.
+     *
+     * @param array<array-key, list<array<string, mixed>>> $lists
+     * @return list<string>
+     * @internal
+     */
+    public function listsText(array $lists): array
+    {
         $pieces = [];
-        foreach (BlockLists::of($field, $stored) as $list) {
+        foreach ($lists as $list) {
             foreach ($list as $block) {
                 $this->blockWords($block, $pieces);
             }
         }
 
         return $pieces;
-    }
-
-    /**
-     * The words of a page's "_areas" (area name => list of blocks, or its JSON text), every stored
-     * area included, as searchText() gives them.
-     *
-     * @return list<string>
-     * @internal
-     */
-    public function areaMapText(mixed $areas): array
-    {
-        $decoded = self::decoded($areas);
-        if (!is_array($decoded) || $decoded === []) {
-            return [];
-        }
-
-        return $this->searchText(['layout' => null, 'areas' => $decoded], new TypeFieldDefinition('_areas', BlockLists::AREAS));
     }
 
     /**
@@ -290,11 +294,7 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
                 continue;
             }
             if (BlockLists::holds($field)) {
-                foreach (BlockLists::of($field, $block[$name]) as $list) {
-                    foreach ($list as $child) {
-                        $this->blockWords($child, $pieces);
-                    }
-                }
+                array_push($pieces, ...$this->searchText($block[$name], $field));
                 continue;
             }
             $value = $this->kinds->valueOf($field);
@@ -314,7 +314,8 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
 
     /**
      * Whether a block field may give words: not when its config says "searchable": false, and a
-     * field declared hidden only when it says "searchable": true.
+     * field declared hidden only when it says "searchable": true. A "searchable" that is no
+     * boolean is refused when the registry is built (BlockRegistry).
      */
     private static function searched(TypeFieldDefinition $field): bool
     {
@@ -326,7 +327,10 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
         return $searchable === true || !HiddenBlockFields::declared($field);
     }
 
-    /** Rich text as words: every tag a space, entities decoded. */
+    /**
+     * Rich text as words: every tag a space, entities decoded. It relies on rich text being
+     * cleaned on write (StoredCleaning: no script or style elements), else their text would count.
+     */
     private static function withoutTags(string $html): string
     {
         $text = (string) preg_replace('/<[^>]*>/', ' ', $html);
