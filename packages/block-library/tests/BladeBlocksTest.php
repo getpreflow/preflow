@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\BlockLibrary\Tests;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * Every block of the package renders the same HTML with its Blade template as with its Twig one, in
+ * the live preview (with the block marks) and on the site. A block added to the package adds a row
+ * to blocks(); test_every_block_has_a_row() fails until it does.
+ */
+final class BladeBlocksTest extends BlockLibraryAppTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->switchOn();
+    }
+
+    /** @return array<string, array{list<array<string, mixed>>}> a row per block and variant: the stored blocks of a page */
+    public static function blocks(): array
+    {
+        return [
+            'columns' => [[self::columns('col1', '1-2', ['c1' => ['A'], 'c2' => ['B', 'B2'], 'c3' => ['Dropped']])]],
+            'text' => [[['_uid' => 't1', '_block' => 'text', 'text' => ['en' => '<p>Open <a href="/hours">daily</a>.</p>', 'de' => '<h2>Zeiten</h2><p>Täglich &amp; gern.</p>']]]],
+            'quote with author and source' => [[['_uid' => 'q1', '_block' => 'quote', 'quote' => ['en' => "One\ntwo\n\nThree <b>&</b> \"four\"", 'de' => "Eins\n\nZwei 'drei'"], 'author' => 'A & B', 'source' => ['en' => 'Talk', 'de' => 'Vortrag <i>']]]],
+            'quote without caption' => [[['_uid' => 'q2', '_block' => 'quote', 'quote' => 'Just this.']]],
+            'divider line' => [[['_uid' => 'd1', '_block' => 'divider', 'kind' => 'line', 'size' => 's']]],
+            'divider space' => [[['_uid' => 'd2', '_block' => 'divider', 'kind' => 'space', 'size' => 'l']]],
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $page */
+    #[DataProvider('blocks')]
+    public function test_blade_renders_what_twig_renders(array $page): void
+    {
+        $twig = [
+            $this->render('preview.twig', '<main>{{ blocks(page, true) }}</main>', ['page' => $page], 'de'),
+            $this->render('site.twig', '<main>{{ blocks(page) }}</main>', ['page' => $page]),
+        ];
+        $this->useEngine('blade');
+        $blade = [
+            $this->render('preview.blade.php', '<main>@blocks($page, true)</main>', ['page' => $page], 'de'),
+            $this->render('site.blade.php', '<main>@blocks($page)</main>', ['page' => $page]),
+        ];
+
+        $this->assertStringContainsString('data-block="' . $page[0]['_uid'] . '"', $twig[0], 'the preview marks');
+        $this->assertStringContainsString('class="pf-', $twig[1]);
+        $this->assertSame($twig, $blade);
+    }
+
+    public function test_every_block_has_a_row(): void
+    {
+        $rows = [];
+        foreach (self::blocks() as [$page]) {
+            $rows[] = $page[0]['_block'];
+        }
+        foreach (self::libraryBlocks() as $class) {
+            $key = (new \ReflectionClass($class))->getAttributes(\Preflow\Blocks\Block::class)[0]->newInstance()->key;
+            $this->assertContains($key, $rows, $class . ' has no row in blocks()');
+        }
+    }
+
+    public function test_columns_renders_placed_columns_with_their_widths(): void
+    {
+        $this->useEngine('blade');
+        $page = [self::columns('col1', '1-2', ['c1' => ['A'], 'c2' => ['B', 'B2'], 'c3' => ['Dropped']])];
+
+        $html = $this->render('page.blade.php', '<main>@blocks($page, true)</main>', ['page' => $page], 'de');
+
+        $note = static fn (string $uid, string $title): string => '<div id="Note-[0-9a-f]+-' . $uid . '" data-block="' . $uid . '" data-block-label="Note"><p class="note">' . $title . '</p>\s*</div>';
+        $this->assertMatchesRegularExpression(
+            '#^<main><div id="Columns-[0-9a-f]+-col1" data-block="col1" data-block-label="block-library.columns.label">'
+            . '<div class="pf-columns pf-columns--1-2">'
+            . '<div class="pf-columns__cell pf-columns__cell--w1">' . $note('A', 'A-de') . '</div>'
+            . '<div class="pf-columns__cell pf-columns__cell--w2">' . $note('B', 'B-de') . $note('B2', 'B2-de') . '</div>'
+            . '</div>\s*</div></main>$#',
+            $html,
+            'one cell per placed column with its width, nested blocks rendered and marked; the dropped column never renders',
+        );
+    }
+}

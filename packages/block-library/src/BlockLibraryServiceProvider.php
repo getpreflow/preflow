@@ -4,26 +4,52 @@ declare(strict_types=1);
 
 namespace Preflow\BlockLibrary;
 
+use Preflow\Blocks\BlockConfigException;
+use Preflow\Blocks\BlockDefinition;
+use Preflow\Blocks\BlockRegistry;
+use Preflow\Blocks\BlocksConfig;
+use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Blocks\Layouts\AreaLayoutSet;
 use Preflow\Blocks\Layouts\AreaLayoutSets;
 use Preflow\Core\Application;
 use Preflow\Core\Container\Container;
 use Preflow\Core\Container\ServiceProvider;
+use Preflow\Fields\EmbedProviders;
 use Preflow\I18n\Translator;
+use Preflow\Media\ImageTag;
 
 /**
  * The block library for a site: the column layout set "columns" (ColumnLayouts, from
  * config/blocks.php) that the columns block's areas field takes its layouts from, and the texts of
  * the group "block-library" (en, de, fr).
  *
- * Installing the package registers its blocks (composer.json extra.preflow.blocks); a site lists
- * this provider in config/providers.php itself, with or without Folio. Without it the block
+ * Installing the package registers the columns block (composer.json extra.preflow.blocks); a site
+ * lists this provider in config/providers.php itself, with or without Folio. Without it the block
  * registry refuses the columns block, naming the set no package registers.
+ *
+ * The starter blocks (text, quote, divider, …; extra.preflow.blocks-on-request, since 0.95) are
+ * registered when the site switches the package on in config/blocks.php 'packages'. Their
+ * templates use the functions of preflow/fields (link_href(), embed_player(), table_html()) and
+ * preflow/media (media_image(), media_url()), so a site that switched them on without
+ * FieldsServiceProvider or MediaServiceProvider is refused at boot (checkProviders()); a site with
+ * the package installed but not switched on needs neither.
  *
  * @since 0.92.0
  */
 final class BlockLibraryServiceProvider extends ServiceProvider
 {
+    /** The package's Composer name, as config/blocks.php 'packages' lists it. */
+    public const string PACKAGE = 'preflow/block-library';
+
+    /**
+     * What the starter blocks need, by package: the provider a site adds and the service it binds
+     * (the check looks for the binding, so it holds whichever provider or site bound it).
+     */
+    private const array NEEDS = [
+        'preflow/fields' => ['provider' => \Preflow\Fields\FieldsServiceProvider::class, 'binds' => EmbedProviders::class],
+        'preflow/media' => ['provider' => \Preflow\Media\MediaServiceProvider::class, 'binds' => ImageTag::class],
+    ];
+
     public function register(Container $container): void
     {
         $app = $container->get(Application::class);
@@ -42,10 +68,64 @@ final class BlockLibraryServiceProvider extends ServiceProvider
 
     public function boot(Container $container): void
     {
+        $this->checkProviders($container);
+
         // Declared in composer.json (extra.preflow.translations); this covers apps whose Composer metadata doesn't list the package.
         if ($container->has(Translator::class)) {
             $container->get(Translator::class)->addDefaultsIfMissing('block-library', self::langPath(), 'public');
         }
+    }
+
+    /**
+     * Refuses a site that switched the starter blocks on (config/blocks.php 'packages' names the
+     * package, and one of its blocks-on-request is registered) without the providers their
+     * templates need, naming each provider to add to config/providers.php and how to switch the
+     * package off instead. Runs at boot, after every provider's register(): Folio registers both
+     * providers itself, in any order. A site that did not switch the package on, or has both
+     * providers, is not checked further (the block registry is not built for it here).
+     *
+     * @throws BlockConfigException
+     * @since 0.95.0
+     */
+    public function checkProviders(Container $container): void
+    {
+        if (!$container->bound(BlocksConfig::class)) {
+            return;
+        }
+        $config = $container->get(BlocksConfig::class);
+        if (!$config instanceof BlocksConfig || !array_key_exists(self::PACKAGE, $config->packages)) {
+            return;
+        }
+        $missing = array_filter(self::NEEDS, static fn (array $need): bool => !$container->bound($need['binds']));
+        // Asked last: a site with both providers never builds the registry here.
+        if ($missing === [] || !self::startersRegistered($container)) {
+            return;
+        }
+        $providers = array_map(static fn (array $need): string => '\\' . $need['provider'] . '::class', $missing);
+
+        throw new BlockConfigException(sprintf(
+            'The blocks of %s are switched on (config/blocks.php packages) and need the template functions of %s; add %s to config/providers.php (a site with Folio has them already), or remove "%s" from config/blocks.php packages to switch them off.',
+            self::PACKAGE,
+            implode(' and ', array_keys($missing)),
+            implode(' and ', $providers),
+            self::PACKAGE,
+        ));
+    }
+
+    /**
+     * Whether a block this package offers on request (extra.preflow.blocks-on-request, as the
+     * blocks package reads installed packages) is registered; a site block that replaces one, or
+     * the always-on columns block, does not count.
+     */
+    private static function startersRegistered(Container $container): bool
+    {
+        $onRequest = array_filter(
+            BlocksServiceProvider::packageClasses($container->get(Application::class), 'blocks-on-request'),
+            static fn (string $class): bool => str_starts_with($class, __NAMESPACE__ . '\\'),
+        );
+        $registered = array_map(static fn (BlockDefinition $definition): string => $definition->class, $container->get(BlockRegistry::class)->all());
+
+        return array_intersect($onRequest, $registered) !== [];
     }
 
     /** The package's lang directory (lang/{en,de,fr}/block-library.php). */

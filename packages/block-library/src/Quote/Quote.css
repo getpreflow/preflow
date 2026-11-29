@@ -1,0 +1,49 @@
+/*
+ * The quote block (preflow/block-library): the quote with a bar at its start, who said it and
+ * where below it. Its own custom properties:
+ *
+ *   --pf-quote-bar     the bar's width, 0.25rem (0 for none)
+ *   --pf-quote-indent  the space between the bar and the text, 1.25rem
+ *   --pf-quote-size    the quote's font size, 1.25em
+ *   --pf-quote-style   the quote's font style, italic
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-accent (the bar) and
+ * --pf-block-muted (the caption).
+ *
+ *   .pf-quote { --pf-quote-bar: 0; --pf-quote-style: normal; }
+ */
+.pf-quote {
+    margin-block: var(--pf-block-gap, 1.5rem);
+    margin-inline: 0;
+    padding-inline-start: var(--pf-quote-indent, 1.25rem);
+    border-inline-start: var(--pf-quote-bar, 0.25rem) solid var(--pf-block-accent, currentColor);
+}
+
+.pf-quote__text {
+    margin: 0;
+    font-size: var(--pf-quote-size, 1.25em);
+    font-style: var(--pf-quote-style, italic);
+}
+
+/* A line break the editor typed stays one; a blank line starts a new paragraph. */
+.pf-quote__text p {
+    margin: 0;
+    white-space: pre-line;
+}
+
+.pf-quote__text p + p {
+    margin-block-start: 0.75em;
+}
+
+.pf-quote__caption {
+    margin-block-start: 0.75em;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+}
+
+.pf-quote__caption::before {
+    content: "\2014\00a0";
+}
+
+.pf-quote__source {
+    font-style: normal;
+}

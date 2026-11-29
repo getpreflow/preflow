@@ -1,30 +1,18 @@
 # preflow/block-library
 
-Ready-made blocks that a site switches on and restyles. The first one is `columns`. More blocks
-(hero, text, gallery and others) come in later releases and are built the same way.
+Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `text`,
+`quote` and `divider` (more follow, built the same way).
 
-## The problem: one section, many column layouts
+## The problem: every site writes the same blocks again
 
-A page section is sometimes one column, sometimes two with a wide left side, sometimes three
-cards in a row. Without a columns block, a site either writes a block per variant (`two_columns`,
-`three_columns`, `wide_left`), each with its own template and CSS, or it gives editors raw HTML.
-Both break when an editor changes their mind: the content has to be moved by hand into another
-block, and something gets lost on the way.
+Almost every site needs a block of formatted text, a quote and a line between two sections.
+Without a library each site writes them again, each with its own fields, its own markup and its own
+CSS, and a site that is moved to another design has to learn them all anew.
 
-## The idea: one block, a column layout an editor picks
+## The idea: blocks a site switches on and restyles
 
-The `columns` block holds a **column layout** and the blocks of each column. The site lists the
-layouts an editor can pick from; a default set ships. One template renders every layout. When an
-editor switches to fewer columns, the blocks of the columns that are gone are kept and shown in a
-"Not shown in this layout" panel. They are never rendered and never dropped.
-
-| Question | Where it lives | Example |
-|---|---|---|
-| Which layouts can an editor pick? | `config/blocks.php` `column_layouts` | `full`, `1-1`, `2-1`, `1-2`, `1-1-1`, `1-1-1-1` |
-| How wide is each column? | the layout's `widths` (shares of the row, 1–12) | `[2, 1]`: two thirds and one third |
-| Which blocks may go into a column? | `config/blocks.php` `column_blocks` | every block except `columns` (the default) |
-| How is it stored? | the block's `columns` field (an `areas` field) | `{"layout": "2-1", "areas": {"c1": [...], "c2": [...]}}` |
-| How does it look? | `Columns.css` and two CSS custom properties | `--pf-columns-gap`, `--pf-columns-breakpoint` |
+The library brings these blocks with their fields, labels in English, German and French, a Twig and
+a Blade template and plain CSS that a site restyles through custom properties.
 
 ## Install
 
@@ -51,6 +39,100 @@ built:
 Block "columns": field "columns": No package registers the area layout set "columns". The package
 that brings the block registers it in its service provider (config/providers.php).
 ```
+
+## Switching the starter blocks on
+
+Installing the package switches nothing on except `columns` (as since 0.92); the site lists the
+package in `config/blocks.php` to get the others:
+
+```php
+// config/blocks.php
+return [
+    'packages' => [
+        'preflow/block-library' => true,                         // every block of the package
+        // 'preflow/block-library' => ['except' => ['quote']],   // all but these keys
+    ],
+];
+```
+
+Switched on, the blocks use the template functions of preflow/fields and preflow/media. A site
+without Folio lists both providers (a site with Folio has them already):
+
+```php
+// config/providers.php
+return [
+    \Preflow\Blocks\BlocksServiceProvider::class,
+    \Preflow\Fields\FieldsServiceProvider::class,
+    \Preflow\Media\MediaServiceProvider::class,
+    \Preflow\BlockLibrary\BlockLibraryServiceProvider::class,
+];
+```
+
+Without one of them the boot stops and says what to do:
+
+```
+The blocks of preflow/block-library are switched on (config/blocks.php packages) and need the
+template functions of preflow/media; add \Preflow\Media\MediaServiceProvider::class to
+config/providers.php (a site with Folio has them already), or remove "preflow/block-library" from
+config/blocks.php packages to switch them off.
+```
+
+A site that already has a block with one of these keys (its own `text`, say) keeps its own: a site
+block replaces a package block with the same key, and `BlockRegistry::replaced()` names each one.
+
+| block | group | fields | renders |
+|---|---|---|---|
+| `text` | Content | `text` rich text, required, translatable | `<div class="pf-text">` with the cleaned rich text |
+| `quote` | Content | `quote` text, required, translatable; `author` string; `source` string, translatable | `<figure class="pf-quote"><blockquote>…</blockquote><figcaption>` (no figcaption without author and source) |
+| `divider` | Layout | `kind` `line` or `space` (default `line`); `size` `s`, `m` or `l` (default `m`) | `<hr class="pf-divider …">`, or an empty `<div aria-hidden="true">` for a space |
+
+### Restyling every block at once
+
+Each block reads the same shared custom properties, each with its default, so one rule changes
+them all, on `:root` or on one section:
+
+```css
+:root { --pf-block-gap: 2rem; --pf-block-accent: #b4462b; }
+```
+
+| property | default | what it does |
+|---|---|---|
+| `--pf-block-gap` | `1.5rem` | the space around a block |
+| `--pf-block-radius` | `0.5rem` | the corners of boxes and images |
+| `--pf-block-accent` | `currentColor` | a quote's bar, links |
+| `--pf-block-muted` | `color-mix(in srgb, currentColor 60%, transparent)` | captions, a quote's author |
+| `--pf-block-surface` | `transparent` | the background of boxes |
+| `--pf-block-border` | `color-mix(in srgb, currentColor 20%, transparent)` | lines: a divider |
+
+A block's own properties are named after it (`--pf-quote-bar`, `--pf-divider-l`, …) and listed at
+the top of its CSS file (`src/Quote/Quote.css`). Each block adds its CSS once per page, into the
+page's style element with its CSP nonce; there are no `style` attributes and no JavaScript.
+
+### Changing a block's markup
+
+A site that wants other markup writes its own block with the same key (see above) and copies the
+library's template as a start: it gets the same values, ready to print.
+
+## Columns: one section, many column layouts
+
+A page section is sometimes one column, sometimes two with a wide left side, sometimes three
+cards in a row. Without a columns block, a site either writes a block per variant (`two_columns`,
+`three_columns`, `wide_left`), each with its own template and CSS, or it gives editors raw HTML.
+Both break when an editor changes their mind: the content has to be moved by hand into another
+block, and something gets lost on the way.
+
+The `columns` block holds a **column layout** and the blocks of each column. The site lists the
+layouts an editor can pick from; a default set ships. One template renders every layout. When an
+editor switches to fewer columns, the blocks of the columns that are gone are kept and shown in a
+"Not shown in this layout" panel. They are never rendered and never dropped.
+
+| Question | Where it lives | Example |
+|---|---|---|
+| Which layouts can an editor pick? | `config/blocks.php` `column_layouts` | `full`, `1-1`, `2-1`, `1-2`, `1-1-1`, `1-1-1-1` |
+| How wide is each column? | the layout's `widths` (shares of the row, 1–12) | `[2, 1]`: two thirds and one third |
+| Which blocks may go into a column? | `config/blocks.php` `column_blocks` | every block except `columns` (the default) |
+| How is it stored? | the block's `columns` field (an `areas` field) | `{"layout": "2-1", "areas": {"c1": [...], "c2": [...]}}` |
+| How does it look? | `Columns.css` and two CSS custom properties | `--pf-columns-gap`, `--pf-columns-breakpoint` |
 
 ## Column layouts
 

@@ -23,7 +23,8 @@ final class NoFolioDependencyTest extends TestCase
         $this->assertGreaterThan(0, $checked);
 
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
-        $this->assertSame(['php', 'preflow/blocks', 'preflow/components', 'preflow/core', 'preflow/i18n', 'preflow/view'], array_keys($composer['require']));
+        // preflow/fields and preflow/media (since 0.95) are Folio-free too: the template helpers of the starter blocks.
+        $this->assertSame(['php', 'preflow/blocks', 'preflow/components', 'preflow/core', 'preflow/fields', 'preflow/i18n', 'preflow/media', 'preflow/view'], array_keys($composer['require']));
         $this->assertArrayNotHasKey('preflow/folio', $composer['require-dev'] ?? []);
         $this->assertArrayNotHasKey('preflow/folio', $composer['suggest'] ?? []);
         $this->assertArrayNotHasKey('preflow/folio', $composer['conflict'] ?? []);

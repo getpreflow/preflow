@@ -1,0 +1,31 @@
+/*
+ * The divider block (preflow/block-library): a line (pf-divider--line, an <hr>) with space above
+ * and below, or only the space (pf-divider--space), in three sizes. Its own custom properties:
+ *
+ *   --pf-divider-s          the small size, 1rem
+ *   --pf-divider-m          the medium size, 2rem
+ *   --pf-divider-l          the large size, 4rem
+ *   --pf-divider-thickness  the line's thickness, 1px
+ *
+ * A line's size is the space above and below it; a space's size is its height. The line's colour
+ * is the shared --pf-block-border.
+ *
+ *   .pf-divider { --pf-divider-l: 6rem; --pf-divider-thickness: 2px; }
+ */
+.pf-divider {
+    margin: 0;
+    border: 0;
+    block-size: 0;
+}
+
+.pf-divider--line {
+    border-block-start: var(--pf-divider-thickness, 1px) solid var(--pf-block-border, color-mix(in srgb, currentColor 20%, transparent));
+}
+
+.pf-divider--line.pf-divider--s { margin-block: var(--pf-divider-s, 1rem); }
+.pf-divider--line.pf-divider--m { margin-block: var(--pf-divider-m, 2rem); }
+.pf-divider--line.pf-divider--l { margin-block: var(--pf-divider-l, 4rem); }
+
+.pf-divider--space.pf-divider--s { block-size: var(--pf-divider-s, 1rem); }
+.pf-divider--space.pf-divider--m { block-size: var(--pf-divider-m, 2rem); }
+.pf-divider--space.pf-divider--l { block-size: var(--pf-divider-l, 4rem); }

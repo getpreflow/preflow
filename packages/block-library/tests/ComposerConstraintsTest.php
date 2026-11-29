@@ -13,7 +13,11 @@ use PHPUnit\Framework\TestCase;
  * areas field the columns block's columns are). Components, core, i18n and view 0.91.0: the
  * release before it, raised with the package (BlockComponent's base, the service provider and
  * Application::configFile(), Translator::addDefaultsIfMissing() with a scope, AssetCollector).
- * It also names in composer.json extra.preflow.blocks the class BlocksServiceProvider registers.
+ * Since 0.95.0: fields and media 0.94.0 (the starter blocks' link, embed and table helpers,
+ * media_image() and media_url(); raised to the release's constraint with it). It also names in
+ * composer.json extra.preflow.blocks the class BlocksServiceProvider registers when the package is
+ * installed, and in extra.preflow.blocks-on-request those it registers when a site switches the
+ * package on (config/blocks.php 'packages').
  */
 final class ComposerConstraintsTest extends TestCase
 {
@@ -25,7 +29,9 @@ final class ComposerConstraintsTest extends TestCase
             'preflow/blocks' => '<0.92.0',
             'preflow/components' => '<0.91.0',
             'preflow/core' => '<0.91.0',
+            'preflow/fields' => '<0.94.0',
             'preflow/i18n' => '<0.91.0',
+            'preflow/media' => '<0.94.0',
             'preflow/view' => '<0.91.0',
         ], $composer['conflict'] ?? null);
         foreach ($composer['conflict'] as $package => $below) {
@@ -37,9 +43,14 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame(['Preflow\\BlockLibrary\\Columns\\Columns'], $composer['extra']['preflow']['blocks'] ?? null);
+        $this->assertSame(['Preflow\\BlockLibrary\\Columns\\Columns'], $composer['extra']['preflow']['blocks'] ?? null, 'always on: installing the package is enough');
+        $this->assertSame([
+            'Preflow\\BlockLibrary\\Text\\Text',
+            'Preflow\\BlockLibrary\\Quote\\Quote',
+            'Preflow\\BlockLibrary\\Divider\\Divider',
+        ], array_slice($composer['extra']['preflow']['blocks-on-request'] ?? [], 0, 3), 'on request: a site lists the package in config/blocks.php packages');
         $this->assertSame(['block-library' => ['path' => 'lang', 'scope' => 'public']], $composer['extra']['preflow']['translations'] ?? null);
-        foreach ($composer['extra']['preflow']['blocks'] as $class) {
+        foreach ([...$composer['extra']['preflow']['blocks'], ...$composer['extra']['preflow']['blocks-on-request']] as $class) {
             $this->assertTrue(class_exists($class), $class);
         }
     }

@@ -146,27 +146,6 @@ final class ColumnsBlockTest extends BlockLibraryAppTestCase
         $this->assertSame(['Spalten', 'Layout', 'Volle Breite', 'Spalte 2'], $texts('de'));
         $this->assertSame(['Colonnes', 'Mise en page', 'Pleine largeur', 'Colonne 2'], $texts('fr'));
         $this->assertSame('public', $translator->scope('block-library'), 'texts a site\'s pages show too');
-
-        foreach (['de', 'fr'] as $locale) {
-            $this->assertSame(
-                self::keys(require dirname(__DIR__) . '/lang/en/block-library.php'),
-                self::keys(require dirname(__DIR__) . '/lang/' . $locale . '/block-library.php'),
-                $locale . ' has every key en has',
-            );
-        }
-    }
-
-    /**
-     * @param array<mixed> $texts
-     * @return list<string>
-     */
-    private static function keys(array $texts, string $prefix = ''): array
-    {
-        $keys = [];
-        foreach ($texts as $key => $value) {
-            array_push($keys, ...(is_array($value) ? self::keys($value, $prefix . $key . '.') : [$prefix . $key]));
-        }
-
-        return $keys;
+        // That de and fr have every key en has: TranslationParityTest.
     }
 }

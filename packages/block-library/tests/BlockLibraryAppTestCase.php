@@ -14,12 +14,18 @@ use Preflow\Core\Application;
 use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\RenderContext;
 use Preflow\Core\Context\SystemClock;
+use Preflow\Fields\FieldsServiceProvider;
+use Preflow\Media\MediaServiceProvider;
 use Preflow\View\TemplateEngineInterface;
 
 /**
  * A temp app without Folio that lists BlocksServiceProvider and BlockLibraryServiceProvider, as a
  * site does: content locales en and de, the blocks "columns" and "note" (Fixtures\Note) in
  * config/blocks.php (the test app has no Composer metadata, so extra.preflow.blocks is not read).
+ *
+ * switchOn() makes it a site that installed the package and switched its blocks on: the package's
+ * own composer.json entry in vendor/composer/installed.json, config/blocks.php 'packages', and the
+ * providers the blocks need (FieldsServiceProvider, MediaServiceProvider).
  */
 abstract class BlockLibraryAppTestCase extends TestCase
 {
@@ -43,6 +49,57 @@ abstract class BlockLibraryAppTestCase extends TestCase
     {
         Contexts::reset();
         $this->remove($this->dir);
+    }
+
+    /**
+     * The package installed (its real composer.json name and extra in vendor/composer/installed.json)
+     * and switched on: config/blocks.php 'packages' => ['preflow/block-library' => $value] (PHP
+     * source, such as "true" or "['except' => ['quote']]") with the note block, and $providers.
+     *
+     * @param list<class-string> $providers
+     */
+    protected function switchOn(string $value = 'true', array $providers = [BlocksServiceProvider::class, FieldsServiceProvider::class, MediaServiceProvider::class, BlockLibraryServiceProvider::class]): void
+    {
+        $this->install();
+        $this->providers($providers);
+        // A site's storage (no types): the data package's field kinds describe the block fields' values.
+        $this->write('config/data.php', "<?php\nreturn ['drivers' => ['json' => ['driver' => \\Preflow\\Data\\Driver\\JsonFileDriver::class, 'path' => __DIR__ . '/../storage/data']], 'default' => 'json', 'models_path' => __DIR__ . '/models'];\n");
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\" . Note::class . "::class], 'packages' => ['preflow/block-library' => " . $value . "]];\n");
+    }
+
+    /** The package installed, nothing switched on: its composer.json entry in vendor/composer/installed.json. */
+    protected function install(): void
+    {
+        $this->write('vendor/composer/installed.json', (string) json_encode(['packages' => [['install-path' => dirname(__DIR__)] + self::composer()]]));
+    }
+
+    /** @return array<string, mixed> the package's composer.json */
+    protected static function composer(): array
+    {
+        $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
+
+        return is_array($composer) ? $composer : [];
+    }
+
+    /**
+     * Every block class the package declares: extra.preflow.blocks, then extra.preflow.blocks-on-request.
+     *
+     * @return list<class-string>
+     */
+    protected static function libraryBlocks(): array
+    {
+        $preflow = self::composer()['extra']['preflow'] ?? [];
+
+        return [...($preflow['blocks'] ?? []), ...($preflow['blocks-on-request'] ?? [])];
+    }
+
+    /** The app renders with $engine from now on (a new app on the same files). */
+    protected function useEngine(string $engine): void
+    {
+        $this->engine = $engine;
+        $this->write('config/app.php', "<?php\nreturn ['name' => 'Block library', 'debug' => 1, 'engine' => '" . $engine . "', 'key' => 'block-library-test-key-0123456789abcdef'];\n");
+        Contexts::reset();
+        $this->app = null;
     }
 
     /** @param list<class-string> $providers */
