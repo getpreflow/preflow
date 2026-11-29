@@ -128,7 +128,7 @@ A listed class without `#[Block]` fails when the registry is first built (the fi
 {{ blocks(page.sections) }}
 ```
 
-`blocks(items, preview = false)` takes the stored list (or its JSON) and renders each block
+`blocks(items, preview = null)` takes the stored list (or its JSON) and renders each block
 through its component, in order:
 
 - **Language:** translatable fields hold one value per language (`{"en": "…", "de": "…"}`); a block
@@ -141,7 +141,11 @@ through its component, in order:
   while rendering is contained by the component error boundary.
 - **Preview:** `blocks(items, true)` marks each block's own root element (no wrapper) with
   `data-block="<uid>"` and `data-block-label`, nested blocks included, so an editor can find
-  them on the page.
+  them on the page. Without the second argument (since 0.95), `blocks(items)` marks them when
+  the render is an editor's preview (the render context's purpose is `Purpose::Preview`), so a
+  page template written for the public site shows the marks in a whole-page preview too.
+  `blocks(items, false)` turns the marks off there; a visit, a share-link preview and a fragment
+  are never marked.
 
 Values reach the template as stored. Escape them as usual (`{{ title }}`). One exception (since
 0.91): a field its `show_when` hides reaches the template as `null`, in the block and in every

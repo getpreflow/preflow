@@ -5,8 +5,9 @@
     {% if job.company %}{{ job.company.name }}{% endif %}{% if job.place %} &middot; {{ job.place }}{% endif %}
 </p>
 <p class="job-card__meta">
-    <span class="job-card__tag">{{ t('app.type.' ~ job.employment_type) }}</span>
-    {% if job.remote != 'no' %}<span class="job-card__tag">{{ t('app.remote.' ~ job.remote) }}</span>{% endif %}
+    {# A draft (the editor's preview) may have neither value yet: no tag then, never a raw key. #}
+    {% if job.employment_type %}<span class="job-card__tag">{{ t('app.type.' ~ job.employment_type) }}</span>{% endif %}
+    {% if job.remote and job.remote != 'no' %}<span class="job-card__tag">{{ t('app.remote.' ~ job.remote) }}</span>{% endif %}
     {% if job.salary %}
         {# 0 is a salary too, so the checks are "is not null", not truthiness. #}
         <span class="job-card__salary">{{ job.salary.currency }}

@@ -545,8 +545,6 @@ return [
         'unknown' => 'Unknown block “:key”',
         'unknown_help' => 'Its block class no longer exists; the content is kept until you remove it.',
         'count' => ':count block|:count blocks',
-        'min' => 'Add at least :count block.|Add at least :count blocks.',
-        'max' => 'At most :count block allowed.|At most :count blocks allowed.',
         'actions' => 'Actions for :label',
         'collapse_all' => 'Collapse all',
         'expand_all' => 'Expand all',

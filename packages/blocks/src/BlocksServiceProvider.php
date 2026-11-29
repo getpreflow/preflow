@@ -62,7 +62,8 @@ use Preflow\View\TemplateFunctionDefinition;
  * Blocks: the registry of every class carrying #[Block] — component blocks found under
  * app/Components, data-only blocks under app/Blocks (App\Blocks\…), the classes installed
  * packages list in composer.json extra.preflow.blocks and config/blocks.php 'classes' —
- * and the renderer behind the template function blocks(items, preview = false).
+ * and the renderer behind the template function blocks(items, preview = null): without the flag,
+ * blocks are marked in a Purpose::Preview render (since 0.95); an explicit false turns that off.
  *
  * The registry is a boot-manifest catalog ("blocks"); without a manifest it is cached in
  * blocks.cache when debug is off (Settings → Cache and cache:clear list it). The renderer
@@ -214,10 +215,11 @@ final class BlocksServiceProvider extends ServiceProvider
         $container->get(CacheRegistry::class)->register(new FileCache('layouts', 'Page layouts', $container->get(BlocksConfig::class)->layoutsCacheFile));
 
         if ($container->has(TemplateEngineInterface::class)) {
-            // blocks(items, preview = false): a blocks field rendered through its blocks' components.
+            // blocks(items, preview = null): a blocks field rendered through its blocks' components;
+            // without the flag, marked in a Purpose::Preview render (since 0.95), false: never marked.
             $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
                 name: 'blocks',
-                callable: static fn (mixed $blocks, bool $preview = false): string => $container->get(BlockRenderer::class)->render($blocks, $preview),
+                callable: static fn (mixed $blocks, ?bool $preview = null): string => $container->get(BlockRenderer::class)->render($blocks, $preview),
                 isSafe: true,
             ));
             // preview_mark(type, record) (since 0.92): a linked record's element marked for the editor.
