@@ -1,7 +1,8 @@
 # preflow/block-library
 
 Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `hero`,
-`text`, `image`, `gallery`, `quote` and `divider` (more follow, built the same way).
+`text`, `image`, `gallery`, `quote`, `divider`, `call_to_action` and `cards` (more follow, built the
+same way).
 
 ## The problem: every site writes the same blocks again
 
@@ -89,6 +90,18 @@ block replaces a package block with the same key, and `BlockRegistry::replaced()
 | `gallery` | Media | `images` assets (several), required; `columns` `2`, `3` or `4` (default `3`); `lightbox` yes or no (default no) | `<div class="pf-gallery pf-gallery--columns-3"><ul>`, each image a link to its file (`media_url()`); with `lightbox`, the image opens in a dialog instead |
 | `quote` | Content | `quote` text, required, translatable; `author` string; `source` string, translatable | `<figure class="pf-quote"><blockquote>…</blockquote><figcaption>` (no figcaption without author and source) |
 | `divider` | Layout | `kind` `line` or `space` (default `line`); `size` `s`, `m` or `l` (default `m`) | `<hr class="pf-divider …">`, or an empty `<div aria-hidden="true">` for a space |
+| `call_to_action` | Content | `title` string, required, translatable; `text` text, translatable; `button` link, required; `has_second` yes or no; `second_button` link, shown while `has_second` is on | `<div class="pf-call-to-action">` with an `<h2>`, the text and the buttons; nothing without a title or a button that has a label and an address |
+| `cards` | Content | `title` string, translatable; `cards` blocks (only `card`, at least one); `columns` `2`, `3` or `4` (default `3`) | `<div class="pf-cards pf-cards--columns-3">` with an `<h2>` when there is a title and a `<ul>` of cards |
+| `card` (only inside `cards`) | Content | `title` string, translatable; `text` text, translatable; `image` asset; `link` link | an `<li>` with the title (an `<h3>` under the cards' title, else an `<h2>`), the text and the image above them; with an address, one link around the title that covers the whole card |
+
+#### A card that links to a record
+
+A card whose own title is empty and whose link points to a record shows the record's title, as the
+page reads the record: the published title on the site, the working copy's in a preview. The cards
+block asks the bound `Preflow\Fields\RecordAddresses` for it when it also implements
+`Preflow\Fields\RecordTitles` (Folio's does; see preflow/fields). A card without a title (its own
+or its record's) is not shown, so the site shows no card for an unpublished or deleted record and
+no link without a name. A site without a `RecordTitles` gives its record cards a title of their own.
 
 ### Restyling every block at once
 
@@ -103,9 +116,9 @@ them all, on `:root` or on one section:
 |---|---|---|
 | `--pf-block-gap` | `1.5rem` | the space around a block |
 | `--pf-block-radius` | `0.5rem` | the corners of boxes and images |
-| `--pf-block-accent` | `currentColor` | a quote's bar, links, the hero's button |
+| `--pf-block-accent` | `currentColor` | a quote's bar, links, the hero's and the call to action's buttons |
 | `--pf-block-muted` | `color-mix(in srgb, currentColor 60%, transparent)` | captions, a quote's author |
-| `--pf-block-surface` | `transparent` | the background of boxes |
+| `--pf-block-surface` | `transparent` | the background of boxes: a call to action, a card |
 | `--pf-block-border` | `color-mix(in srgb, currentColor 20%, transparent)` | lines: a divider |
 
 A block's own properties are named after it (`--pf-quote-bar`, `--pf-divider-l`, …) and listed at

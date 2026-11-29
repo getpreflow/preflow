@@ -36,6 +36,14 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
             'image without caption' => [[['_uid' => 'i2', '_block' => 'image', 'image' => 'asset:door']]],
             'gallery with lightbox' => [[['_uid' => 'g1', '_block' => 'gallery', 'images' => ['asset:sea', 'asset:noalt-hill'], 'columns' => '2', 'lightbox' => true]]],
             'gallery without lightbox' => [[['_uid' => 'g2', '_block' => 'gallery', 'images' => ['asset:sea', 'gone'], 'columns' => '4']]],
+            'call to action with both buttons' => [[['_uid' => 'a1', '_block' => 'call_to_action', 'title' => ['en' => 'Join <us>', 'de' => 'Mach mit'], 'text' => ['en' => "One\ntwo\n\nThree & four", 'de' => 'Eins'], 'button' => ['kind' => 'url', 'target' => '/join', 'label' => ['en' => 'Sign up', 'de' => 'Anmelden']], 'has_second' => true, 'second_button' => ['kind' => 'url', 'target' => 'https://example.org/faq', 'label' => 'FAQ', 'new_tab' => true]]]],
+            'call to action, second button off' => [[['_uid' => 'a2', '_block' => 'call_to_action', 'title' => 'Only one', 'button' => ['kind' => 'url', 'target' => '/go', 'label' => 'Go'], 'has_second' => false, 'second_button' => ['kind' => 'url', 'target' => '/kept', 'label' => 'Kept']]]],
+            'cards with a title' => [[['_uid' => 'k1', '_block' => 'cards', 'title' => ['en' => 'Our <work>', 'de' => 'Unsere Arbeit'], 'columns' => '4', 'cards' => [
+                ['_uid' => 'k11', '_block' => 'card', 'title' => ['en' => 'Boats', 'de' => 'Boote'], 'text' => ['en' => "Built here.\n\nSince 1920 & on.", 'de' => 'Hier gebaut.'], 'image' => 'asset:boat', 'link' => ['kind' => 'url', 'target' => '/boats', 'new_tab' => true]],
+                ['_uid' => 'k12', '_block' => 'card', 'title' => 'Nets', 'text' => 'Mended by hand.'],
+                ['_uid' => 'k13', '_block' => 'card', 'text' => 'Left out: no title.'],
+            ]]]],
+            'cards without a title' => [[['_uid' => 'k2', '_block' => 'cards', 'cards' => [['_uid' => 'k21', '_block' => 'card', 'title' => 'One', 'link' => ['kind' => 'url', 'target' => '/one']], ['_uid' => 'k22', '_block' => 'card', 'title' => 'Two', 'image' => 'asset:noalt-rope']]]]],
         ];
     }
 

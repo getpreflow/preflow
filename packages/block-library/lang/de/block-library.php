@@ -92,4 +92,37 @@ return [
             'size' => ['s' => 'Klein', 'm' => 'Mittel', 'l' => 'Groß'],
         ],
     ],
+    'call_to_action' => [
+        'label' => 'Handlungsaufruf',
+        'description' => 'Ein Titel, ein kurzer Text und ein Button, auf Wunsch mit einem zweiten Button.',
+        'fields' => [
+            'title' => ['label' => 'Titel'],
+            'text' => ['label' => 'Text'],
+            'button' => ['label' => 'Button', 'help' => 'Wohin er führt und was er sagt. Ohne Beschriftung wird der Block nicht angezeigt.'],
+            'has_second' => ['label' => 'Zweiter Button'],
+            'second_button' => ['label' => 'Zweiter Button', 'help' => 'Neben dem ersten, weniger auffällig.'],
+        ],
+    ],
+    'cards' => [
+        'label' => 'Karten',
+        'description' => 'Karten in einem Raster, jede mit Titel, Text, Bild und Link.',
+        'fields' => [
+            'title' => ['label' => 'Titel'],
+            'cards' => ['label' => 'Karten'],
+            'columns' => ['label' => 'Spalten'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 Spalten', '3' => '3 Spalten', '4' => '4 Spalten'],
+        ],
+    ],
+    'card' => [
+        'label' => 'Karte',
+        'description' => 'Eine Karte: Titel, Text, Bild und Link.',
+        'fields' => [
+            'title' => ['label' => 'Titel', 'help' => 'Leer: der Titel der verlinkten Seite. Eine Karte ohne Titel wird nicht angezeigt.'],
+            'text' => ['label' => 'Text'],
+            'image' => ['label' => 'Bild', 'help' => 'Über dem Titel. Der Alternativtext kommt aus der Mediathek.'],
+            'link' => ['label' => 'Link', 'help' => 'Ein Klick irgendwo auf die Karte folgt ihm.'],
+        ],
+    ],
 ];

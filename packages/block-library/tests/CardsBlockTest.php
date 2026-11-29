@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\BlockLibrary\Tests;
+
+use Preflow\BlockLibrary\BlockLibraryServiceProvider;
+use Preflow\BlockLibrary\Tests\Fixtures\Live\LiveAddressesProvider;
+use Preflow\Blocks\BlockRegistry;
+use Preflow\Blocks\BlocksServiceProvider;
+use Preflow\Blocks\Describe\ContentDescription;
+use Preflow\Data\DataManager;
+use Preflow\Data\Records\RecordInput;
+use Preflow\Fields\FieldsServiceProvider;
+use Preflow\Media\MediaServiceProvider;
+use Preflow\Publishing\Publisher;
+use Preflow\Publishing\PublishingServiceProvider;
+use Preflow\Publishing\RecordDeleter;
+use Preflow\Validation\ValidationException;
+
+/**
+ * The cards block, switched on in a site without Folio (Twig), with publishing and the site's own
+ * RecordAddresses (which also answers RecordTitles): cards an editor writes, and cards that link to
+ * a post and show its title, as the page reads the post (the published copy on the site, the
+ * working copy in a preview).
+ */
+final class CardsBlockTest extends BlockLibraryAppTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->switchOn('true', [BlocksServiceProvider::class, FieldsServiceProvider::class, MediaServiceProvider::class, PublishingServiceProvider::class, LiveAddressesProvider::class, BlockLibraryServiceProvider::class]);
+        $this->writeModel('post', ['label' => 'Posts', 'publishing' => true, 'fields' => [
+            'title' => ['type' => 'string', 'translatable' => true, 'validate' => ['required']],
+        ]]);
+        $this->writeModel('landing', ['label' => 'Landings', 'fields' => ['sections' => ['type' => 'blocks']]]);
+    }
+
+    public function test_described_with_its_fields_and_its_nested_card(): void
+    {
+        $blocks = json_decode((string) json_encode($this->app()->container()->get(ContentDescription::class)->sections()['blocks']), true);
+        $cards = $blocks['cards'];
+        $card = $blocks['card'];
+
+        $this->assertSame(['block-library.cards.label', 'block-library.groups.content', 'block-library.cards.description', 'cards'], [$cards['label'], $cards['group'], $cards['description'], $cards['icon']]);
+        $shape = static fn (array $field): array => [$field['type'], $field['label'], $field['translatable'], $field['required']];
+        $this->assertSame([
+            'title' => ['string', 'block-library.cards.fields.title.label', true, false],
+            'cards' => ['blocks', 'block-library.cards.fields.cards.label', false, false],
+            'columns' => ['select', 'block-library.cards.fields.columns.label', false, false],
+        ], array_map($shape, $cards['fields']));
+        $this->assertSame(['card'], $cards['fields']['cards']['config']['allowed']);
+        $this->assertSame(1, $cards['fields']['cards']['config']['min']);
+        $this->assertSame('3', $cards['fields']['columns']['config']['default']);
+
+        $this->assertSame(['block-library.card.label', 'block-library.groups.content', 'block-library.card.description', 'card', true], [$card['label'], $card['group'], $card['description'], $card['icon'], $card['nested']]);
+        $this->assertSame([
+            'title' => ['string', 'block-library.card.fields.title.label', true, false],
+            'text' => ['text', 'block-library.card.fields.text.label', true, false],
+            'image' => ['asset', 'block-library.card.fields.image.label', false, false],
+            'link' => ['link', 'block-library.card.fields.link.label', false, false],
+        ], array_map($shape, $card['fields']));
+    }
+
+    public function test_card_is_not_offered_at_the_top_level(): void
+    {
+        $registry = $this->app()->container()->get(BlockRegistry::class);
+        $keys = static fn (array $groups): array => array_map(static fn ($definition): string => $definition->key, array_merge(...array_values($groups)));
+
+        $this->assertNotContains('card', $keys($registry->grouped(null)), 'a field without "allowed" does not offer it');
+        $this->assertContains('cards', $keys($registry->grouped(null)));
+        $this->assertSame(['card'], $keys($registry->grouped(['card'])), 'the cards field offers it');
+
+        $data = $this->app()->container()->get(DataManager::class);
+        $type = $data->getTypeRegistry()?->get('landing');
+        $this->assertNotNull($type);
+        $card = ['_uid' => 'aaaaaaaaaaaaaaaa', '_block' => 'card', 'title' => 'Loose'];
+        try {
+            $data->saveType($this->app()->container()->get(RecordInput::class)->create($type, ['uuid' => 'l1', 'sections' => [$card]]));
+            $this->fail('a card was written outside the cards block');
+        } catch (ValidationException $e) {
+            $this->assertSame(['sections.aaaaaaaaaaaaaaaa._block' => ['"card" can only be placed inside a block that offers it.']], $e->errors());
+        }
+        $this->assertNull($data->findType('landing', 'l1'));
+
+        $data->saveType($this->app()->container()->get(RecordInput::class)->create($type, ['uuid' => 'l2', 'sections' => [['_uid' => 'bbbbbbbbbbbbbbbb', '_block' => 'cards', 'cards' => [$card]]]]));
+        $this->assertNotNull($data->findType('landing', 'l2'), 'inside the cards block it is saved');
+    }
+
+    public function test_renders_inline_cards_with_one_link_each(): void
+    {
+        $id = $this->image('boat', ['en' => 'A boat', 'de' => 'Ein Boot']);
+        $page = [['_uid' => 'c1', '_block' => 'cards', 'title' => ['en' => 'Our <work>', 'de' => 'Unsere Arbeit'], 'columns' => '2', 'cards' => [
+            ['_uid' => 'k1', '_block' => 'card', 'title' => ['en' => 'Boats', 'de' => 'Boote'], 'text' => ['en' => "Built here.\n\nSince 1920.", 'de' => 'Hier gebaut.'], 'image' => $id,
+                'link' => ['kind' => 'url', 'target' => '/boats', 'label' => 'Ignored: the title names the link', 'new_tab' => true]],
+            ['_uid' => 'k2', '_block' => 'card', 'title' => 'Nets', 'text' => 'Mended by hand.'],
+        ]]];
+
+        $html = $this->render('page.twig', '<main>{{ blocks(page) }}</main>', ['page' => $page]);
+
+        $this->assertMatchesRegularExpression(
+            '#^<main><div id="Cards-[0-9a-f]+-c1"><div class="pf-cards pf-cards--columns-2"><h2 class="pf-cards__heading">Our &lt;work&gt;</h2><ul class="pf-cards__list">'
+            . '<li class="pf-cards__card"><div class="pf-cards__body"><h3 class="pf-cards__title"><a class="pf-cards__link" href="/boats" target="_blank" rel="noopener noreferrer">Boats</a></h3>'
+            . '<p class="pf-cards__text">Built here.</p><p class="pf-cards__text">Since 1920.</p></div><div class="pf-cards__media">(<picture>.*</picture>|<img [^>]*>)</div></li>'
+            . '<li class="pf-cards__card"><div class="pf-cards__body"><h3 class="pf-cards__title">Nets</h3><p class="pf-cards__text">Mended by hand.</p></div></li>'
+            . '</ul></div>\s*</div></main>$#s',
+            $html,
+            'the title and text first (the CSS shows the image above them), one link per card around its title',
+        );
+        $this->assertSame(1, substr_count($html, '<a '), 'one <a> for the linked card, none for the other; the image is not a second link');
+        $this->assertStringContainsString('alt="A boat"', $html);
+        $this->assertStringNotContainsString('Ignored', $html);
+
+        $de = $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de');
+        $this->assertStringContainsString('<h2 class="pf-cards__heading">Unsere Arbeit</h2>', $de);
+        $this->assertStringContainsString('>Boote</a></h3><p class="pf-cards__text">Hier gebaut.</p></div>', $de);
+    }
+
+    public function test_without_a_title_the_cards_are_the_headings_and_empty_cards_are_left_out(): void
+    {
+        $page = [
+            ['_uid' => 'c1', '_block' => 'cards', 'columns' => '9', 'cards' => [
+                ['_uid' => 'k1', '_block' => 'card', 'title' => 'One'],
+                // No title and a link that is no record: not rendered (a link would have no name).
+                ['_uid' => 'k2', '_block' => 'card', 'title' => ' ', 'text' => 'Orphan text', 'link' => ['kind' => 'url', 'target' => '/x', 'label' => 'Orphan label']],
+                ['_uid' => 'k3', '_block' => 'card', 'text' => 'Orphan too'],
+                // A link that leads nowhere: the title without a link.
+                ['_uid' => 'k4', '_block' => 'card', 'title' => 'Four', 'link' => ['kind' => 'url', 'target' => 'javascript:alert(1)']],
+            ]],
+            // No card left to show: nothing renders.
+            ['_uid' => 'c2', '_block' => 'cards', 'title' => 'Orphan heading', 'cards' => [['_uid' => 'k5', '_block' => 'card', 'text' => 'Orphan five']]],
+            ['_uid' => 'c3', '_block' => 'cards', 'title' => 'Orphan empty'],
+        ];
+
+        [$html, $head] = explode('<!--head-->', $this->render('page.twig', '{{ blocks(page) }}<!--head-->{{ head() }}', ['page' => $page]));
+
+        $this->assertStringContainsString('<div class="pf-cards pf-cards--columns-3"><ul class="pf-cards__list"><li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">One</h2></div></li><li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">Four</h2></div></li></ul></div>', $html, 'an unknown column count reads as 3');
+        $this->assertStringNotContainsString('Orphan', $html);
+        $this->assertStringNotContainsString('<a', $html);
+        $this->assertSame(1, substr_count($head, 'The cards block (preflow/block-library)'), 'the CSS once');
+    }
+
+    public function test_record_card_shows_the_records_title(): void
+    {
+        $this->post('p1', ['en' => 'Harbour walk', 'de' => 'Hafenrundgang']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $page = [self::cards([
+            self::recordCard('k1', 'p1'),
+            // An own title wins over the record's.
+            self::recordCard('k2', 'p1', ['en' => 'Walk with us']),
+        ])];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+        $this->assertStringContainsString('<li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title"><a class="pf-cards__link" href="/posts/p1">Harbour walk</a></h2></div></li>', $html);
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p1">Walk with us</a>', $html);
+        $this->assertStringContainsString('>Hafenrundgang</a>', $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de'), 'the title in the page\'s language');
+    }
+
+    public function test_record_card_without_title_follows_the_records_state(): void
+    {
+        // p1: published, then changed in its working copy; p2: never published; p3: deleted.
+        $this->post('p1', ['en' => 'Harbour walk']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $this->post('p1', ['en' => 'Harbour walk (draft)']);
+        $this->post('p2', ['en' => 'Draft only']);
+        $this->post('p3', ['en' => 'Gone soon']);
+        $this->publisher()->publish($this->stored('p3'), null);
+        $this->app()->container()->get(RecordDeleter::class)->delete('post', ['p3']);
+        $page = [self::cards([
+            self::recordCard('k1', 'p1'),
+            self::recordCard('k2', 'p2'),
+            self::recordCard('k3', 'p3'),
+            // With an own title a card shows also when its record is not there: without a link.
+            self::recordCard('k4', 'p2', 'Coming up'),
+        ])];
+
+        $site = $this->render('site.twig', '{{ blocks(page) }}', ['page' => $page]);
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p1">Harbour walk</a>', $site, 'the site: the published title');
+        $this->assertStringNotContainsString('(draft)', $site);
+        $this->assertStringNotContainsString('Draft only', $site, 'the site: no card for an unpublished record');
+        $this->assertStringNotContainsString('Gone soon', $site, 'nor for a deleted one');
+        $this->assertStringNotContainsString('/posts/p2', $site);
+        $this->assertStringNotContainsString('/posts/p3', $site);
+        $this->assertStringContainsString('<li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">Coming up</h2></div></li>', $site, 'no empty or broken link');
+        $this->assertSame(2, substr_count($site, '<li '));
+        $this->assertSame(1, substr_count($site, '<a '));
+
+        $preview = $this->renderPreview('preview.twig', '{{ blocks(page, true) }}', ['page' => $page]);
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p1">Harbour walk (draft)</a>', $preview, 'the preview: the working copy\'s title');
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p2">Draft only</a>', $preview);
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p2">Coming up</a>', $preview);
+        $this->assertStringNotContainsString('Gone soon', $preview, 'deleted: not in the preview either');
+        $this->assertSame(3, substr_count($preview, '<li '));
+    }
+
+    public function test_without_record_titles_a_record_card_needs_its_own_title(): void
+    {
+        // The site's RecordAddresses answers addresses only (no RecordTitles).
+        $this->switchOn('true', [BlocksServiceProvider::class, FieldsServiceProvider::class, MediaServiceProvider::class, PublishingServiceProvider::class, BlockLibraryServiceProvider::class]);
+        $this->post('p1', ['en' => 'Harbour walk']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $page = [self::cards([self::recordCard('k1', 'p1'), self::recordCard('k2', 'p1', 'Own title')])];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringNotContainsString('Harbour walk', $html);
+        $this->assertStringContainsString('<li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">Own title</h2></div></li>', $html, 'nothing bound: a record link has no href');
+        $this->assertSame(1, substr_count($html, '<li '));
+    }
+
+    /** @param array<string, string> $title */
+    private function post(string $id, array $title): void
+    {
+        $data = $this->app()->container()->get(DataManager::class);
+        $type = $data->getTypeRegistry()?->get('post');
+        $this->assertNotNull($type);
+        $input = $this->app()->container()->get(RecordInput::class);
+        $existing = $data->findType('post', $id);
+        $data->saveType($existing !== null ? $input->update($existing, ['title' => $title]) : $input->create($type, ['uuid' => $id, 'title' => $title]));
+    }
+
+    private function stored(string $id): \Preflow\Data\DynamicRecord
+    {
+        return $this->app()->container()->get(DataManager::class)->findType('post', $id) ?? throw new \RuntimeException('missing post ' . $id);
+    }
+
+    private function publisher(): Publisher
+    {
+        return $this->app()->container()->get(Publisher::class);
+    }
+
+    /**
+     * A cards block without a title holding $cards.
+     *
+     * @param list<array<string, mixed>> $cards
+     * @return array<string, mixed>
+     */
+    private static function cards(array $cards): array
+    {
+        return ['_uid' => 'c1', '_block' => 'cards', 'cards' => $cards];
+    }
+
+    /**
+     * A card linking to post $id, with $title of its own (none: '').
+     *
+     * @param array<string, string>|string $title
+     * @return array<string, mixed>
+     */
+    private static function recordCard(string $uid, string $id, array|string $title = ''): array
+    {
+        return ['_uid' => $uid, '_block' => 'card', 'title' => $title, 'link' => ['kind' => 'record', 'target' => ['type' => 'post', 'id' => $id]]];
+    }
+}

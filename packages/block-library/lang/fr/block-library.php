@@ -92,4 +92,37 @@ return [
             'size' => ['s' => 'Petit', 'm' => 'Moyen', 'l' => 'Grand'],
         ],
     ],
+    'call_to_action' => [
+        'label' => 'Appel à l’action',
+        'description' => 'Un titre, un court texte et un bouton, avec un second bouton si vous le souhaitez.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'text' => ['label' => 'Texte'],
+            'button' => ['label' => 'Bouton', 'help' => 'Où il mène et ce qu’il dit. Sans libellé, le bloc n’est pas affiché.'],
+            'has_second' => ['label' => 'Second bouton'],
+            'second_button' => ['label' => 'Second bouton', 'help' => 'Affiché à côté du premier, plus discret.'],
+        ],
+    ],
+    'cards' => [
+        'label' => 'Cartes',
+        'description' => 'Des cartes en grille, chacune avec un titre, un texte, une image et un lien.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'cards' => ['label' => 'Cartes'],
+            'columns' => ['label' => 'Colonnes'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 colonnes', '3' => '3 colonnes', '4' => '4 colonnes'],
+        ],
+    ],
+    'card' => [
+        'label' => 'Carte',
+        'description' => 'Une carte : un titre, un texte, une image et un lien.',
+        'fields' => [
+            'title' => ['label' => 'Titre', 'help' => 'Vide : le titre de la page liée. Une carte sans titre n’est pas affichée.'],
+            'text' => ['label' => 'Texte'],
+            'image' => ['label' => 'Image', 'help' => 'Au-dessus du titre. Son texte alternatif vient de la médiathèque.'],
+            'link' => ['label' => 'Lien', 'help' => 'Un clic n’importe où sur la carte le suit.'],
+        ],
+    ],
 ];

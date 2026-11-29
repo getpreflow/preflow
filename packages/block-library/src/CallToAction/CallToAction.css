@@ -1,0 +1,57 @@
+/*
+ * The call to action block (preflow/block-library): a title, a short text and one or two buttons
+ * in a box. The buttons sit beside each other and wrap below one another when there is no room.
+ * Its own custom properties:
+ *
+ *   --pf-call-to-action-padding       the space inside the box, 2rem
+ *   --pf-call-to-action-title-size    the title's font size, 1.75em
+ *   --pf-call-to-action-button-color  the first button's text, Canvas (the page's background colour)
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-radius (the box's and the buttons'
+ * corners), --pf-block-surface (the box), --pf-block-border (its outline), --pf-block-accent (the
+ * first button's background, the second one's outline and text) and --pf-block-muted (the text).
+ *
+ *   .pf-call-to-action { --pf-call-to-action-padding: 3rem; --pf-call-to-action-title-size: 2rem; }
+ */
+.pf-call-to-action {
+    margin-block: var(--pf-block-gap, 1.5rem);
+    padding: var(--pf-call-to-action-padding, 2rem);
+    border: 1px solid var(--pf-block-border, color-mix(in srgb, currentColor 20%, transparent));
+    border-radius: var(--pf-block-radius, 0.5rem);
+    background: var(--pf-block-surface, transparent);
+}
+
+.pf-call-to-action__title {
+    margin: 0;
+    font-size: var(--pf-call-to-action-title-size, 1.75em);
+    line-height: 1.2;
+}
+
+.pf-call-to-action__text {
+    margin-block: 0.75em 0;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+    white-space: pre-line;
+}
+
+.pf-call-to-action__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75em;
+    margin-block: 1.5em 0;
+}
+
+.pf-call-to-action__button {
+    display: inline-block;
+    padding: 0.6em 1.2em;
+    border: 2px solid var(--pf-block-accent, currentColor);
+    border-radius: var(--pf-block-radius, 0.5rem);
+    background: var(--pf-block-accent, currentColor);
+    color: var(--pf-call-to-action-button-color, Canvas);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pf-call-to-action__button--second {
+    background: transparent;
+    color: var(--pf-block-accent, currentColor);
+}

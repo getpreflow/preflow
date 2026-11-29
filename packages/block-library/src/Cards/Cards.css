@@ -1,0 +1,107 @@
+/*
+ * The cards block (preflow/block-library): cards in a grid of two, three or four columns (the
+ * editor's choice), fewer when the block is too narrow for them. A card's image shows above its
+ * title (it comes after it in the markup, so the title is read first); a linked card is clickable
+ * as a whole: its one link, around the title, stretches over the card. No media query: the
+ * columns follow the block's own width. Its own custom properties:
+ *
+ *   --pf-cards-gap       the space between cards, 1.5rem
+ *   --pf-cards-min       the narrowest a card gets before a column goes, 14rem
+ *   --pf-cards-padding   the space inside a card, 1rem
+ *   --pf-cards-ratio     the images' shape, 16 / 9 (or auto for the image's own)
+ *   --pf-cards-columns   set by the editor's choice (pf-cards--columns-2, -3, -4), 3
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-radius (the cards' corners),
+ * --pf-block-surface (a card's background), --pf-block-border (its outline), --pf-block-accent
+ * (the focus ring and the title on hover) and --pf-block-muted (the text).
+ *
+ *   .pf-cards { --pf-cards-min: 18rem; --pf-cards-ratio: 4 / 3; }
+ */
+.pf-cards {
+    margin-block: var(--pf-block-gap, 1.5rem);
+}
+
+.pf-cards--columns-2 { --pf-cards-columns: 2; }
+.pf-cards--columns-3 { --pf-cards-columns: 3; }
+.pf-cards--columns-4 { --pf-cards-columns: 4; }
+
+.pf-cards__heading {
+    margin-block: 0 1rem;
+}
+
+/* At most the chosen columns, each at least --pf-cards-min wide (or the whole width). */
+.pf-cards__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--pf-cards-min, 14rem), (100% - (var(--pf-cards-columns, 3) - 1) * var(--pf-cards-gap, 1.5rem)) / var(--pf-cards-columns, 3))), 1fr));
+    gap: var(--pf-cards-gap, 1.5rem);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pf-cards__card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--pf-block-border, color-mix(in srgb, currentColor 20%, transparent));
+    border-radius: var(--pf-block-radius, 0.5rem);
+    background: var(--pf-block-surface, transparent);
+}
+
+.pf-cards__body {
+    padding: var(--pf-cards-padding, 1rem);
+}
+
+/* The image above the title, though it follows it in the markup. */
+.pf-cards__media {
+    order: -1;
+}
+
+.pf-cards__media img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: var(--pf-cards-ratio, 16 / 9);
+    object-fit: cover;
+}
+
+.pf-cards__title {
+    margin: 0;
+    font-size: 1.25em;
+    line-height: 1.25;
+}
+
+.pf-cards__link {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* The one link covers the whole card, so a click anywhere on it follows the link. */
+.pf-cards__link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--pf-block-radius, 0.5rem);
+}
+
+.pf-cards__link:hover,
+.pf-cards__link:focus-visible {
+    color: var(--pf-block-accent, currentColor);
+    text-decoration: underline;
+}
+
+.pf-cards__link:focus-visible {
+    outline: none;
+}
+
+.pf-cards__link:focus-visible::after {
+    outline: 2px solid var(--pf-block-accent, currentColor);
+    outline-offset: -2px;
+}
+
+.pf-cards__text {
+    margin-block: 0.5em 0;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+    white-space: pre-line;
+}

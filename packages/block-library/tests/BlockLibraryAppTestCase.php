@@ -12,6 +12,7 @@ use Preflow\BlockLibrary\Tests\Fixtures\Note\Note;
 use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Core\Application;
 use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\Purpose;
 use Preflow\Core\Context\RenderContext;
 use Preflow\Core\Context\SystemClock;
 use Preflow\Fields\FieldsServiceProvider;
@@ -149,6 +150,32 @@ abstract class BlockLibraryAppTestCase extends TestCase
             RenderContext::fromRequest(new ServerRequest('GET', '/'), $this->app()->site(), new SystemClock())->in($locale),
             fn (): string => $this->app()->container()->get(TemplateEngineInterface::class)->render($template, $context),
         );
+    }
+
+    /**
+     * render() as a live preview renders: the purpose Preview, reading the working copies (drafts)
+     * of publishing types, as Folio's preview does.
+     *
+     * @param array<string, mixed> $context
+     */
+    protected function renderPreview(string $template, string $source, array $context = [], string $locale = 'en'): string
+    {
+        $this->write($template, $source);
+
+        return Contexts::run(
+            RenderContext::fromRequest(new ServerRequest('GET', '/'), $this->app()->site(), new SystemClock())->in($locale)->because(Purpose::Preview)->workingCopies(),
+            fn (): string => $this->app()->container()->get(TemplateEngineInterface::class)->render($template, $context),
+        );
+    }
+
+    /**
+     * A type in the app's storage (config/models/<key>.json, JSON storage, id field "uuid").
+     *
+     * @param array<string, mixed> $config label, fields, publishing, …
+     */
+    protected function writeModel(string $key, array $config): void
+    {
+        $this->write('config/models/' . $key . '.json', (string) json_encode(['key' => $key, 'table' => $key, 'storage' => 'json', 'id_field' => 'uuid'] + $config));
     }
 
     /**

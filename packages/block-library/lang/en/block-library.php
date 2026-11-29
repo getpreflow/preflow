@@ -95,4 +95,37 @@ return [
             'size' => ['s' => 'Small', 'm' => 'Medium', 'l' => 'Large'],
         ],
     ],
+    'call_to_action' => [
+        'label' => 'Call to action',
+        'description' => 'A title, a short text and a button, with a second button if you like.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'text' => ['label' => 'Text'],
+            'button' => ['label' => 'Button', 'help' => 'Where it leads and what it says. Without a label the block is not shown.'],
+            'has_second' => ['label' => 'Second button'],
+            'second_button' => ['label' => 'Second button', 'help' => 'Shown beside the first one, less prominent.'],
+        ],
+    ],
+    'cards' => [
+        'label' => 'Cards',
+        'description' => 'Cards in a grid, each with a title, a text, an image and a link.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'cards' => ['label' => 'Cards'],
+            'columns' => ['label' => 'Columns'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 columns', '3' => '3 columns', '4' => '4 columns'],
+        ],
+    ],
+    'card' => [
+        'label' => 'Card',
+        'description' => 'One card: a title, a text, an image and a link.',
+        'fields' => [
+            'title' => ['label' => 'Title', 'help' => 'Empty: the title of the linked page. A card without a title is not shown.'],
+            'text' => ['label' => 'Text'],
+            'image' => ['label' => 'Image', 'help' => 'Above the title. Its alt text comes from the media library.'],
+            'link' => ['label' => 'Link', 'help' => 'A click anywhere on the card follows it.'],
+        ],
+    ],
 ];

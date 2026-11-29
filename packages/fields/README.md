@@ -203,6 +203,13 @@ such a link: "Linked page no longer available."
 For `asset` links the same object may also implement `Preflow\Fields\AssetAddresses`
 (`assetAddressOf(string $id): ?string`). Folio's does, with the media library's address of the file.
 
+It may also implement `Preflow\Fields\RecordTitles` (`titleOf(string $type, string $id, string $locale): ?string`,
+since 0.95): the linked record's title as the page reads the record, null when it is not there for
+the page (deleted, or unpublished on the site). A block that shows a linked record's title when the
+editor gave none asks it, such as the block library's cards. Folio's does, through publishing's
+`LiveContent`: the published title on the site, the working copy's in a preview. Without it a card
+that links to a record needs a title of its own.
+
 ### Search, transfer and export
 
 A link field is not searchable (0.91): its label is short text on a button, and a structured value
