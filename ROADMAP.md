@@ -4,7 +4,7 @@
 
 ## Current State
 
-**v0.95.0** — TBD tests, 29 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.95.0** — 12394 tests, 29 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,7 +525,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
-- **Folio breadth, release 4 (v0.95.0, released TBD):** starter blocks a site switches on and restyles, opt-in search of blocks and structured values, and the follow-ups of 0.94. The last of the four folio-breadth releases.
+- **Folio breadth, release 4 (v0.95.0, released 2026-11-29):** starter blocks a site switches on and restyles, opt-in search of blocks and structured values, and the follow-ups of 0.94. The last of the four folio-breadth releases.
   - **Why:** every site wrote the same blocks again (an opening section, formatted text, an image, a gallery, a quote, a call to action, cards, a video, a table, questions and answers, a divider), each with its own fields, markup and CSS. And loose search never looked into a link's label, a table's cells, an address or the text inside a page's blocks, so a visitor's search missed most of a page built from blocks. Now preflow/block-library brings the blocks, a site lists the package in `config/blocks.php` to switch them on, and a type that asks for it keeps one search text per record that every storage searches as plain text.
   - **Added (block-library):** eleven blocks a site asks for, and two that live only inside one of them. Each is a folder in `src/` with its class, a Twig and a Blade template and plain CSS; labels, help and options in English, German and French.
     - `hero` (title, text, image, button), `text` (rich text), `image` (image, caption, width `content|wide|full`), `gallery` (images, columns `2|3|4`, `lightbox`), `quote` (quote, author, source), `divider` (kind `line|space`, size `s|m|l`), `call_to_action` (title, text, button, `has_second`, `second_button` shown while `has_second` is on), `cards` (title, cards, columns) with the nested `card` (title, text, image, link), `video` (embed, caption; preflow/fields' privacy player), `table` (table, caption; `<th scope="col">`), `faq` (title, items) with the nested `faq_item` (question, answer; `<details>`/`<summary>`, no script).
