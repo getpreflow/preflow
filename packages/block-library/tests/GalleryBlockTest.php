@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\BlockLibrary\Tests;
+
+use Preflow\Blocks\Describe\ContentDescription;
+use Preflow\Media\MediaLibrary;
+
+/**
+ * The gallery block, switched on in a site without Folio (Twig): a list of images from the media
+ * library, each linked to its file, in two to four columns; with the lightbox on, Gallery.js (the
+ * library's only script) once per page with the page's CSP nonce, and the lightbox's words from
+ * the lang files.
+ */
+final class GalleryBlockTest extends BlockLibraryAppTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->switchOn();
+    }
+
+    public function test_described_with_its_fields_labels_and_group(): void
+    {
+        $gallery = json_decode((string) json_encode($this->app()->container()->get(ContentDescription::class)->sections()['blocks']['gallery']), true);
+
+        $this->assertSame(['block-library.gallery.label', 'block-library.groups.media', 'block-library.gallery.description', 'gallery'], [$gallery['label'], $gallery['group'], $gallery['description'], $gallery['icon']]);
+        $this->assertSame(['images', 'columns', 'lightbox'], array_keys($gallery['fields']));
+        $images = $gallery['fields']['images'];
+        $this->assertSame(['asset', 'block-library.gallery.fields.images.label', true, true], [$images['type'], $images['label'], $images['required'], $images['list']], 'a required list of asset ids');
+        $this->assertSame([
+            'options' => ['2' => 'block-library.gallery.options.columns.2', '3' => 'block-library.gallery.options.columns.3', '4' => 'block-library.gallery.options.columns.4'],
+            'default' => '3',
+        ], $gallery['fields']['columns']['config']);
+        $this->assertSame(['boolean', 'block-library.gallery.fields.lightbox.help'], [$gallery['fields']['lightbox']['type'], $gallery['fields']['lightbox']['help']]);
+    }
+
+    public function test_links_each_image_to_its_file_in_columns_without_a_script(): void
+    {
+        $a = $this->image('sea', ['en' => 'The sea', 'de' => 'Das Meer']);
+        $b = $this->image('hill', ['en' => 'A hill']);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$a, 'gone', $b], 'columns' => '4']];
+
+        $html = $this->render('page.twig', '<main>{{ blocks(page) }}</main>{{ assets() }}', ['page' => $page]);
+
+        $url = static fn (string $id): string => preg_quote('/media/' . (string) $library->find($id)?->path, '#');
+        $this->assertMatchesRegularExpression(
+            '#^<main><div id="Gallery-[0-9a-f]+-g1"><div class="pf-gallery pf-gallery--columns-4"><ul class="pf-gallery__list">'
+            . '<li class="pf-gallery__item"><a class="pf-gallery__link" href="' . $url($a) . '">(<picture>.*?</picture>|<img [^>]*>)</a></li>'
+            . '<li class="pf-gallery__item"><a class="pf-gallery__link" href="' . $url($b) . '">(<picture>.*?</picture>|<img [^>]*>)</a></li>'
+            . '</ul></div>\s*</div></main>$#s',
+            $html,
+            'each image a link to its file (it works without a script); an image no longer in the library is left out',
+        );
+        $this->assertStringContainsString('alt="The sea"', $html);
+        $this->assertStringContainsString('alt="A hill"', $html);
+        $this->assertStringNotContainsString('data-pf-gallery', $html, 'no lightbox hooks without the lightbox');
+        $this->assertStringNotContainsString('function preflowGallery(', $html, 'no script without the lightbox');
+        $this->assertStringContainsString('alt="Das Meer"', $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de'));
+    }
+
+    public function test_unknown_columns_render_the_default_and_no_images_render_nothing(): void
+    {
+        $a = $this->image('sea');
+        $page = [
+            ['_uid' => 'g1', '_block' => 'gallery', 'images' => [$a]],
+            ['_uid' => 'g2', '_block' => 'gallery', 'images' => [$a], 'columns' => '7" onclick="x'],
+            ['_uid' => 'g3', '_block' => 'gallery', 'images' => ['gone'], 'lightbox' => true],
+            ['_uid' => 'g4', '_block' => 'gallery', 'images' => null],
+        ];
+
+        [$html, $head] = explode('<!--head-->', $this->render('page.twig', '{{ blocks(page) }}<!--head-->{{ head() }}{{ assets() }}', ['page' => $page]));
+
+        $this->assertSame(2, substr_count($html, '<div class="pf-gallery pf-gallery--columns-3">'));
+        $this->assertStringNotContainsString('onclick', $html);
+        $this->assertMatchesRegularExpression('#<div id="Gallery-[0-9a-f]+-g3">\s*</div>#', $html, 'no empty list');
+        $this->assertStringNotContainsString('function preflowGallery(', $head, 'a lightbox without images needs no script');
+        $this->assertSame(1, substr_count($head, 'The gallery block (preflow/block-library)'), 'the CSS once for four galleries');
+    }
+
+    public function test_lightbox_adds_its_words_and_the_script_once_with_the_nonce(): void
+    {
+        $a = $this->image('sea');
+        $b = $this->image('hill');
+        $page = [
+            ['_uid' => 'g1', '_block' => 'gallery', 'images' => [$a, $b], 'columns' => '2', 'lightbox' => true],
+            ['_uid' => 'g2', '_block' => 'gallery', 'images' => [$b], 'lightbox' => true],
+            ['_uid' => 'g3', '_block' => 'gallery', 'images' => [$a]],
+        ];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}{{ head() }}{{ assets() }}', ['page' => $page], 'de');
+
+        $this->assertSame(2, substr_count(
+            $html,
+            ' data-pf-gallery data-pf-gallery-label="Bildansicht" data-pf-gallery-close="Schließen" data-pf-gallery-previous="Vorheriges Bild" data-pf-gallery-next="Nächstes Bild"><ul class="pf-gallery__list">',
+        ), 'the lightbox\'s words in the page\'s language, for the script to label its buttons with');
+        $this->assertStringContainsString('<div class="pf-gallery pf-gallery--columns-3"><ul', $html, 'a gallery without the lightbox keeps plain links');
+        // The page's nonce, as its style element carries it.
+        $this->assertSame(1, preg_match('#<style nonce="([^"]+)">#', $html, $style));
+        $nonce = $style[1];
+        $this->assertSame(1, substr_count($html, 'function preflowGallery('), 'the script once for two galleries with the lightbox');
+        $at = (int) strpos($html, 'function preflowGallery(');
+        $opened = (int) strrpos(substr($html, 0, $at), '<script');
+        $this->assertStringStartsWith('<script nonce="' . $nonce . '">', substr($html, $opened), 'inline, in a script element with the page\'s CSP nonce');
+        $this->assertStringNotContainsString('</script>', substr($html, $opened, $at - $opened));
+        $this->assertStringNotContainsString('Bildansicht', (string) file_get_contents(dirname(__DIR__) . '/src/Gallery/Gallery.js'), 'no words in the script');
+    }
+}

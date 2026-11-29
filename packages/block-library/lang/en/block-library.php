@@ -9,6 +9,7 @@
 return [
     'groups' => [
         'content' => 'Content',
+        'media' => 'Media',
         'layout' => 'Layout',
     ],
     'columns' => [
@@ -20,11 +21,52 @@ return [
     'layouts' => [
         'full' => 'Full width',
     ],
+    'hero' => [
+        'label' => 'Hero',
+        'description' => 'A section\'s opening: a title, a short text, a button and an image beside them.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'text' => ['label' => 'Text'],
+            'image' => ['label' => 'Image', 'help' => 'Beside the text on wide screens, above it on narrow ones. Its alt text comes from the media library.'],
+            'button' => ['label' => 'Button', 'help' => 'Shown when the link has a label.'],
+        ],
+    ],
     'text' => [
         'label' => 'Text',
         'description' => 'Formatted text: paragraphs, headings, lists and links.',
         'fields' => [
             'text' => ['label' => 'Text'],
+        ],
+    ],
+    'image' => [
+        'label' => 'Image',
+        'description' => 'An image from the media library, with a caption.',
+        'fields' => [
+            'image' => ['label' => 'Image', 'help' => 'Its alt text comes from the media library.'],
+            'caption' => ['label' => 'Caption'],
+            'width' => ['label' => 'Width', 'help' => 'As wide as the text, wider, or the whole width.'],
+        ],
+        'options' => [
+            'width' => ['content' => 'As wide as the text', 'wide' => 'Wide', 'full' => 'Full width'],
+        ],
+    ],
+    'gallery' => [
+        'label' => 'Gallery',
+        'description' => 'Several images in a grid; each opens large.',
+        'fields' => [
+            'images' => ['label' => 'Images', 'help' => 'Their alt texts come from the media library.'],
+            'columns' => ['label' => 'Columns'],
+            'lightbox' => ['label' => 'Open in a lightbox', 'help' => 'A click shows the image large on the page, with buttons to the previous and next one. Off: a click opens the image\'s file.'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 columns', '3' => '3 columns', '4' => '4 columns'],
+        ],
+        // The lightbox's dialog and its buttons, as a screen reader announces them.
+        'lightbox' => [
+            'label' => 'Image viewer',
+            'close' => 'Close',
+            'previous' => 'Previous image',
+            'next' => 'Next image',
         ],
     ],
     'quote' => [

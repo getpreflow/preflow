@@ -6,6 +6,7 @@
 return [
     'groups' => [
         'content' => 'Inhalt',
+        'media' => 'Medien',
         'layout' => 'Layout',
     ],
     'columns' => [
@@ -17,11 +18,52 @@ return [
     'layouts' => [
         'full' => 'Volle Breite',
     ],
+    'hero' => [
+        'label' => 'Hero',
+        'description' => 'Der Auftakt eines Abschnitts: ein Titel, ein kurzer Text, ein Button und ein Bild daneben.',
+        'fields' => [
+            'title' => ['label' => 'Titel'],
+            'text' => ['label' => 'Text'],
+            'image' => ['label' => 'Bild', 'help' => 'Auf breiten Bildschirmen neben dem Text, auf schmalen darüber. Der Alternativtext kommt aus der Mediathek.'],
+            'button' => ['label' => 'Button', 'help' => 'Erscheint, wenn der Link eine Beschriftung hat.'],
+        ],
+    ],
     'text' => [
         'label' => 'Text',
         'description' => 'Formatierter Text: Absätze, Überschriften, Listen und Links.',
         'fields' => [
             'text' => ['label' => 'Text'],
+        ],
+    ],
+    'image' => [
+        'label' => 'Bild',
+        'description' => 'Ein Bild aus der Mediathek, mit Bildunterschrift.',
+        'fields' => [
+            'image' => ['label' => 'Bild', 'help' => 'Der Alternativtext kommt aus der Mediathek.'],
+            'caption' => ['label' => 'Bildunterschrift'],
+            'width' => ['label' => 'Breite', 'help' => 'So breit wie der Text, breiter oder die ganze Breite.'],
+        ],
+        'options' => [
+            'width' => ['content' => 'So breit wie der Text', 'wide' => 'Breit', 'full' => 'Volle Breite'],
+        ],
+    ],
+    'gallery' => [
+        'label' => 'Galerie',
+        'description' => 'Mehrere Bilder in einem Raster; jedes öffnet sich groß.',
+        'fields' => [
+            'images' => ['label' => 'Bilder', 'help' => 'Die Alternativtexte kommen aus der Mediathek.'],
+            'columns' => ['label' => 'Spalten'],
+            'lightbox' => ['label' => 'In einer Lightbox öffnen', 'help' => 'Ein Klick zeigt das Bild groß auf der Seite, mit Buttons zum vorherigen und nächsten. Aus: Ein Klick öffnet die Bilddatei.'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 Spalten', '3' => '3 Spalten', '4' => '4 Spalten'],
+        ],
+        // The lightbox's dialog and its buttons, as a screen reader announces them.
+        'lightbox' => [
+            'label' => 'Bildansicht',
+            'close' => 'Schließen',
+            'previous' => 'Vorheriges Bild',
+            'next' => 'Nächstes Bild',
         ],
     ],
     'quote' => [

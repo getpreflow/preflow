@@ -1,11 +1,12 @@
 # preflow/block-library
 
-Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `text`,
-`quote` and `divider` (more follow, built the same way).
+Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `hero`,
+`text`, `image`, `gallery`, `quote` and `divider` (more follow, built the same way).
 
 ## The problem: every site writes the same blocks again
 
-Almost every site needs a block of formatted text, a quote and a line between two sections.
+Almost every site needs an opening section, a block of formatted text, an image, a few images in
+a grid, a quote and a line between two sections.
 Without a library each site writes them again, each with its own fields, its own markup and its own
 CSS, and a site that is moved to another design has to learn them all anew.
 
@@ -82,7 +83,10 @@ block replaces a package block with the same key, and `BlockRegistry::replaced()
 
 | block | group | fields | renders |
 |---|---|---|---|
+| `hero` | Content | `title` string, required, translatable; `text` text, translatable; `image` asset; `button` link | `<div class="pf-hero">` with an `<h2>`, the text, the button (only with a label and an address) and the image beside the text (above it when the block is narrow) |
 | `text` | Content | `text` rich text, required, translatable | `<div class="pf-text">` with the cleaned rich text |
+| `image` | Media | `image` asset, required; `caption` string, translatable; `width` `content`, `wide` or `full` (default `content`) | `<figure class="pf-image pf-image--content">` with `media_image()` (the alt text from the media library) and a `<figcaption>` when there is a caption |
+| `gallery` | Media | `images` assets (several), required; `columns` `2`, `3` or `4` (default `3`); `lightbox` yes or no (default no) | `<div class="pf-gallery pf-gallery--columns-3"><ul>`, each image a link to its file (`media_url()`); with `lightbox`, the image opens in a dialog instead |
 | `quote` | Content | `quote` text, required, translatable; `author` string; `source` string, translatable | `<figure class="pf-quote"><blockquote>…</blockquote><figcaption>` (no figcaption without author and source) |
 | `divider` | Layout | `kind` `line` or `space` (default `line`); `size` `s`, `m` or `l` (default `m`) | `<hr class="pf-divider …">`, or an empty `<div aria-hidden="true">` for a space |
 
@@ -99,14 +103,27 @@ them all, on `:root` or on one section:
 |---|---|---|
 | `--pf-block-gap` | `1.5rem` | the space around a block |
 | `--pf-block-radius` | `0.5rem` | the corners of boxes and images |
-| `--pf-block-accent` | `currentColor` | a quote's bar, links |
+| `--pf-block-accent` | `currentColor` | a quote's bar, links, the hero's button |
 | `--pf-block-muted` | `color-mix(in srgb, currentColor 60%, transparent)` | captions, a quote's author |
 | `--pf-block-surface` | `transparent` | the background of boxes |
 | `--pf-block-border` | `color-mix(in srgb, currentColor 20%, transparent)` | lines: a divider |
 
 A block's own properties are named after it (`--pf-quote-bar`, `--pf-divider-l`, …) and listed at
 the top of its CSS file (`src/Quote/Quote.css`). Each block adds its CSS once per page, into the
-page's style element with its CSP nonce; there are no `style` attributes and no JavaScript.
+page's style element with its CSP nonce; there are no `style` attributes. The only script is the
+gallery's lightbox (below).
+
+### The gallery's lightbox
+
+With `lightbox` switched on, a click on a thumbnail opens the image in a `<dialog>`: previous and
+next buttons and the arrow keys move through the gallery's images, Esc, the close button or a click
+beside the image close it, and the focus goes back to the thumbnail of the image shown last.
+
+`src/Gallery/Gallery.js` is added once per page, inline with the page's CSP nonce, and only when a
+gallery on the page has the lightbox on. Its buttons' labels for screen readers come from the lang
+files (`block-library.gallery.lightbox.*`, on the gallery as `data-pf-gallery-*` attributes), so the
+script holds no words. Without the script (or in a browser without `<dialog>`), each thumbnail is
+still the link to its image's file.
 
 ### Changing a block's markup
 

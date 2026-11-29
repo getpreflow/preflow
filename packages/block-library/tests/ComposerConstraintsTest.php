@@ -45,10 +45,13 @@ final class ComposerConstraintsTest extends TestCase
 
         $this->assertSame(['Preflow\\BlockLibrary\\Columns\\Columns'], $composer['extra']['preflow']['blocks'] ?? null, 'always on: installing the package is enough');
         $this->assertSame([
+            'Preflow\\BlockLibrary\\Hero\\Hero',
             'Preflow\\BlockLibrary\\Text\\Text',
+            'Preflow\\BlockLibrary\\Image\\Image',
+            'Preflow\\BlockLibrary\\Gallery\\Gallery',
             'Preflow\\BlockLibrary\\Quote\\Quote',
             'Preflow\\BlockLibrary\\Divider\\Divider',
-        ], array_slice($composer['extra']['preflow']['blocks-on-request'] ?? [], 0, 3), 'on request: a site lists the package in config/blocks.php packages');
+        ], array_slice($composer['extra']['preflow']['blocks-on-request'] ?? [], 0, 6), 'on request: a site lists the package in config/blocks.php packages');
         $this->assertSame(['block-library' => ['path' => 'lang', 'scope' => 'public']], $composer['extra']['preflow']['translations'] ?? null);
         foreach ([...$composer['extra']['preflow']['blocks'], ...$composer['extra']['preflow']['blocks-on-request']] as $class) {
             $this->assertTrue(class_exists($class), $class);

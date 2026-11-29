@@ -15,6 +15,7 @@ use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\RenderContext;
 use Preflow\Core\Context\SystemClock;
 use Preflow\Fields\FieldsServiceProvider;
+use Preflow\Media\MediaLibrary;
 use Preflow\Media\MediaServiceProvider;
 use Preflow\View\TemplateEngineInterface;
 
@@ -31,6 +32,9 @@ abstract class BlockLibraryAppTestCase extends TestCase
 {
     protected string $dir;
     private ?Application $app = null;
+
+    /** @var array<string, string> images made by withImages(), by name */
+    private array $images = [];
 
     /** Twig or Blade. */
     protected string $engine = 'twig';
@@ -161,6 +165,46 @@ abstract class BlockLibraryAppTestCase extends TestCase
         }
 
         return ['_uid' => $uid, '_block' => 'columns', 'columns' => ['layout' => $layout, 'areas' => $map]];
+    }
+
+    /**
+     * An image in the app's media library (a PNG of $width × $height, imported as $name.png) with
+     * $alt (locale => text); its id.
+     *
+     * @param array<string, string> $alt
+     */
+    protected function image(string $name, array $alt = [], int $width = 640, int $height = 480): string
+    {
+        $file = $this->dir . '/' . $name . '.png';
+        $image = imagecreatetruecolor($width, $height);
+        imagepng($image, $file);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $asset = $library->importFile($file, $name . '.png', null);
+        if ($alt !== []) {
+            $library->update($asset->id, ['alt' => $alt]);
+        }
+        unlink($file);
+
+        return $asset->id;
+    }
+
+    /**
+     * $value with each "asset:<name>" text replaced by the id of an image named so (made once per
+     * name, alt text "<name>" in English and "<name>-de" in German), so a data provider's rows
+     * can name images before the app exists.
+     */
+    protected function withImages(mixed $value): mixed
+    {
+        if (is_string($value) && str_starts_with($value, 'asset:')) {
+            $name = substr($value, strlen('asset:'));
+
+            return $this->images[$name] ??= $this->image($name, ['en' => $name, 'de' => $name . '-de']);
+        }
+        if (!is_array($value)) {
+            return $value;
+        }
+
+        return array_map($this->withImages(...), $value);
     }
 
     private function remove(string $dir): void

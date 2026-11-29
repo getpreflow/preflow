@@ -1,0 +1,108 @@
+/*
+ * The gallery block (preflow/block-library): thumbnails in a grid of two, three or four columns
+ * (the editor's choice), fewer when the block is too narrow for them, and the lightbox's dialog.
+ * No media query: the columns follow the block's own width. Its own custom properties:
+ *
+ *   --pf-gallery-gap       the space between thumbnails, 0.75rem
+ *   --pf-gallery-min       the narrowest a thumbnail gets before a column goes, 8rem
+ *   --pf-gallery-ratio     the thumbnails' shape, 1 (square; 4 / 3, or auto for the image's own)
+ *   --pf-gallery-columns   set by the editor's choice (pf-gallery--columns-2, -3, -4), 3
+ *   --pf-gallery-backdrop  behind the lightbox's image, rgb(0 0 0 / 0.85)
+ *   --pf-gallery-control   the lightbox's buttons, rgb(255 255 255 / 0.9)
+ *
+ * and the shared --pf-block-gap (space around it) and --pf-block-radius (the thumbnails' corners).
+ *
+ *   .pf-gallery { --pf-gallery-gap: 0.25rem; --pf-gallery-ratio: 4 / 3; }
+ */
+.pf-gallery {
+    margin-block: var(--pf-block-gap, 1.5rem);
+}
+
+.pf-gallery--columns-2 { --pf-gallery-columns: 2; }
+.pf-gallery--columns-3 { --pf-gallery-columns: 3; }
+.pf-gallery--columns-4 { --pf-gallery-columns: 4; }
+
+/* At most the chosen columns, each at least --pf-gallery-min wide (or the whole width). */
+.pf-gallery__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--pf-gallery-min, 8rem), (100% - (var(--pf-gallery-columns, 3) - 1) * var(--pf-gallery-gap, 0.75rem)) / var(--pf-gallery-columns, 3))), 1fr));
+    gap: var(--pf-gallery-gap, 0.75rem);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pf-gallery__link {
+    display: block;
+}
+
+.pf-gallery__link img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: var(--pf-gallery-ratio, 1);
+    object-fit: cover;
+    border-radius: var(--pf-block-radius, 0.5rem);
+}
+
+/* The lightbox (Gallery.js): the image as large as the window allows, the buttons on top of it. */
+.pf-gallery__dialog {
+    max-inline-size: 100vw;
+    max-block-size: 100vh;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.pf-gallery__dialog::backdrop {
+    background: var(--pf-gallery-backdrop, rgb(0 0 0 / 0.85));
+}
+
+.pf-gallery__full {
+    display: block;
+    max-inline-size: 92vw;
+    max-block-size: 88vh;
+    inline-size: auto;
+    block-size: auto;
+}
+
+.pf-gallery__close,
+.pf-gallery__previous,
+.pf-gallery__next {
+    position: fixed;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.5);
+    color: var(--pf-gallery-control, rgb(255 255 255 / 0.9));
+    font-size: 1.75rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.pf-gallery__close {
+    inset-block-start: 1rem;
+    inset-inline-end: 1rem;
+}
+
+.pf-gallery__previous,
+.pf-gallery__next {
+    inset-block-start: 50%;
+    translate: 0 -50%;
+}
+
+.pf-gallery__previous {
+    inset-inline-start: 1rem;
+}
+
+.pf-gallery__next {
+    inset-inline-end: 1rem;
+}
+
+.pf-gallery__close:focus-visible,
+.pf-gallery__previous:focus-visible,
+.pf-gallery__next:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}

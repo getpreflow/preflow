@@ -6,6 +6,7 @@
 return [
     'groups' => [
         'content' => 'Contenu',
+        'media' => 'Médias',
         'layout' => 'Mise en page',
     ],
     'columns' => [
@@ -17,11 +18,52 @@ return [
     'layouts' => [
         'full' => 'Pleine largeur',
     ],
+    'hero' => [
+        'label' => 'Bannière',
+        'description' => 'L’ouverture d’une section : un titre, un court texte, un bouton et une image à côté.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'text' => ['label' => 'Texte'],
+            'image' => ['label' => 'Image', 'help' => 'À côté du texte sur les écrans larges, au-dessus sur les écrans étroits. Son texte alternatif vient de la médiathèque.'],
+            'button' => ['label' => 'Bouton', 'help' => 'Affiché quand le lien a un libellé.'],
+        ],
+    ],
     'text' => [
         'label' => 'Texte',
         'description' => 'Texte mis en forme : paragraphes, titres, listes et liens.',
         'fields' => [
             'text' => ['label' => 'Texte'],
+        ],
+    ],
+    'image' => [
+        'label' => 'Image',
+        'description' => 'Une image de la médiathèque, avec une légende.',
+        'fields' => [
+            'image' => ['label' => 'Image', 'help' => 'Son texte alternatif vient de la médiathèque.'],
+            'caption' => ['label' => 'Légende'],
+            'width' => ['label' => 'Largeur', 'help' => 'Aussi large que le texte, plus large, ou toute la largeur.'],
+        ],
+        'options' => [
+            'width' => ['content' => 'Aussi large que le texte', 'wide' => 'Large', 'full' => 'Pleine largeur'],
+        ],
+    ],
+    'gallery' => [
+        'label' => 'Galerie',
+        'description' => 'Plusieurs images en grille ; chacune s’ouvre en grand.',
+        'fields' => [
+            'images' => ['label' => 'Images', 'help' => 'Leurs textes alternatifs viennent de la médiathèque.'],
+            'columns' => ['label' => 'Colonnes'],
+            'lightbox' => ['label' => 'Ouvrir dans une visionneuse', 'help' => 'Un clic affiche l’image en grand sur la page, avec des boutons vers la précédente et la suivante. Désactivé : un clic ouvre le fichier de l’image.'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 colonnes', '3' => '3 colonnes', '4' => '4 colonnes'],
+        ],
+        // The lightbox's dialog and its buttons, as a screen reader announces them.
+        'lightbox' => [
+            'label' => 'Visionneuse d’images',
+            'close' => 'Fermer',
+            'previous' => 'Image précédente',
+            'next' => 'Image suivante',
         ],
     ],
     'quote' => [

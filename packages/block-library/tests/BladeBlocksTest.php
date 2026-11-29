@@ -30,6 +30,12 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
             'quote without caption' => [[['_uid' => 'q2', '_block' => 'quote', 'quote' => 'Just this.']]],
             'divider line' => [[['_uid' => 'd1', '_block' => 'divider', 'kind' => 'line', 'size' => 's']]],
             'divider space' => [[['_uid' => 'd2', '_block' => 'divider', 'kind' => 'space', 'size' => 'l']]],
+            'hero with text, button and image' => [[['_uid' => 'h1', '_block' => 'hero', 'title' => ['en' => 'Welcome <home>', 'de' => 'Willkommen'], 'text' => ['en' => "One\ntwo\n\nThree & four", 'de' => 'Eins'], 'image' => 'asset:harbour', 'button' => ['kind' => 'url', 'target' => '/visit', 'label' => ['en' => 'Visit', 'de' => 'Besuch'], 'new_tab' => true]]]],
+            'hero title only' => [[['_uid' => 'h2', '_block' => 'hero', 'title' => 'Only this', 'button' => ['kind' => 'url', 'target' => 'javascript:x', 'label' => 'No']]]],
+            'image with caption' => [[['_uid' => 'i1', '_block' => 'image', 'image' => 'asset:door', 'caption' => ['en' => 'A <b>door</b>', 'de' => 'Eine Tür'], 'width' => 'wide']]],
+            'image without caption' => [[['_uid' => 'i2', '_block' => 'image', 'image' => 'asset:door']]],
+            'gallery with lightbox' => [[['_uid' => 'g1', '_block' => 'gallery', 'images' => ['asset:sea', 'asset:hill'], 'columns' => '2', 'lightbox' => true]]],
+            'gallery without lightbox' => [[['_uid' => 'g2', '_block' => 'gallery', 'images' => ['asset:sea', 'gone'], 'columns' => '4']]],
         ];
     }
 
@@ -37,6 +43,9 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
     #[DataProvider('blocks')]
     public function test_blade_renders_what_twig_renders(array $page): void
     {
+        // An "asset:<name>" in a row is an image the media library holds (made with the Twig app; the Blade app shares its storage).
+        $page = $this->withImages($page);
+        $this->assertIsArray($page);
         $twig = [
             $this->render('preview.twig', '<main>{{ blocks(page, true) }}</main>', ['page' => $page], 'de'),
             $this->render('site.twig', '<main>{{ blocks(page) }}</main>', ['page' => $page]),
