@@ -8,6 +8,7 @@ use Preflow\BlockLibrary\BlockStyles;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Validation\Blank;
 use Preflow\Fields\Values\Link;
 use Preflow\Media\ImageTag;
 use Preflow\View\AssetCollector;
@@ -53,11 +54,11 @@ final class Hero extends BlockComponent
 
     public function resolveState(): void
     {
-        $this->title = trim($this->title);
+        $this->title = Blank::text($this->title) ? '' : trim($this->title);
         $text = str_replace(["\r\n", "\r"], "\n", $this->text);
         $this->paragraphs = array_values(array_filter(
             array_map('trim', preg_split('/\n[ \t]*\n/', $text) ?: []),
-            static fn (string $paragraph): bool => $paragraph !== '',
+            static fn (string $paragraph): bool => !Blank::text($paragraph),
         ));
         $this->image = trim($this->image) !== '' && $this->imageTag->url($this->image) !== '' ? trim($this->image) : '';
         $this->button = self::labelled($this->button) ? $this->button : [];

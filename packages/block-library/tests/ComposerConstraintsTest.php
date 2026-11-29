@@ -34,6 +34,7 @@ final class ComposerConstraintsTest extends TestCase
             'preflow/fields' => '<0.95.0',
             'preflow/i18n' => '<0.91.0',
             'preflow/media' => '<0.94.0',
+            'preflow/validation' => '<0.96.0',
             'preflow/view' => '<0.91.0',
         ], $composer['conflict'] ?? null);
         foreach ($composer['conflict'] as $package => $below) {

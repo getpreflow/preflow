@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace Preflow\Validation\Rules;
 
+use Preflow\Validation\Blank;
 use Preflow\Validation\Message;
 use Preflow\Validation\ValidationContext;
 use Preflow\Validation\ValidationRule;
 
+/**
+ * The value is given: not null, not an empty list, not text of only blanks. Since 0.96 a string of
+ * spaces, tabs, line breaks, no-break or zero-width spaces is as empty as '' (Blank::CHARS); '0' is a value.
+ */
 final class Required implements ValidationRule
 {
-    /** Nothing but whitespace: spaces, tabs, line breaks, no-break and zero-width spaces, a byte order mark. */
-    private const string BLANK = '/^[\s\x{00A0}\x{2007}\x{202F}\x{200B}\x{FEFF}]*$/u';
-
     public function validate(mixed $value, ValidationContext $context): true|Message
     {
-        if ($value === null || $value === [] || (is_string($value) && preg_match(self::BLANK, $value) === 1)) {
+        if ($value === null || $value === [] || (is_string($value) && Blank::text($value))) {
             return new Message('validation.required');
         }
         return true;

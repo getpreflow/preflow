@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Preflow\BlockLibrary\Text;
 
 use Preflow\BlockLibrary\BlockStyles;
-use Preflow\BlockLibrary\Html;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -29,7 +29,7 @@ final class Text extends BlockComponent
 
     public function resolveState(): void
     {
-        if (Html::isBlank($this->text)) {
+        if (Blank::html($this->text)) {
             $this->text = '';
 
             return;

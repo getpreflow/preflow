@@ -19,7 +19,7 @@ final class RequiredWhitespaceTest extends TestCase
         $this->staffSite();
         $this->write('config/models/post.json', (string) json_encode([
             'key' => 'post', 'table' => 'post', 'storage' => 'json', 'id_field' => 'uuid', 'label' => 'Posts',
-            'fields' => ['title' => ['type' => 'string', 'validate' => ['required']]],
+            'fields' => ['title' => ['type' => 'string', 'validate' => ['required']], 'body' => ['type' => 'richtext', 'validate' => ['required']]],
         ]));
         $this->flow = $this->app();
     }
@@ -35,8 +35,20 @@ final class RequiredWhitespaceTest extends TestCase
         $this->assertSame('/folio', $this->post('/folio/login', ['email' => 'ada@site.test', 'password' => self::PASSWORD])->getHeaderLine('Location'));
 
         foreach (['  ', "\u{00A0}\u{200B}"] as $blank) {
-            $response = $this->post('/folio/post', ['title' => $blank]);
+            $response = $this->post('/folio/post', ['title' => $blank, 'body' => '<p>x</p>']);
             $this->assertSame(422, $response->getStatusCode());
+            $this->assertStringContainsString('This field is required.', (string) $response->getBody());
+        }
+    }
+
+    public function test_a_required_rich_text_an_empty_editor_leaves_shows_the_required_message(): void
+    {
+        $this->makeStaff();
+        $this->assertSame('/folio', $this->post('/folio/login', ['email' => 'ada@site.test', 'password' => self::PASSWORD])->getHeaderLine('Location'));
+
+        foreach (['<div><br></div>', '<p></p>', '<p>&nbsp;</p>'] as $shell) {
+            $response = $this->post('/folio/post', ['title' => 'A title', 'body' => $shell]);
+            $this->assertSame(422, $response->getStatusCode(), $shell);
             $this->assertStringContainsString('This field is required.', (string) $response->getBody());
         }
     }

@@ -8,6 +8,7 @@ use Preflow\BlockLibrary\BlockStyles;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
 
 /**
@@ -42,7 +43,7 @@ final class Quote extends BlockComponent
         $text = str_replace(["\r\n", "\r"], "\n", $this->quote);
         $this->paragraphs = array_values(array_filter(
             array_map('trim', preg_split('/\n[ \t]*\n/', $text) ?: []),
-            static fn (string $paragraph): bool => $paragraph !== '',
+            static fn (string $paragraph): bool => !Blank::text($paragraph),
         ));
         $this->author = trim($this->author);
         $this->source = trim($this->source);

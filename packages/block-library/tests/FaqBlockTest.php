@@ -75,6 +75,11 @@ final class FaqBlockTest extends BlockLibraryAppTestCase
             $this->refused('l2', [self::faq([self::item(self::Q1, '', '')])]),
             'question and answer are required',
         );
+        $this->assertSame(
+            ['sections.' . self::F . '.items.' . self::Q1 . '.answer' => ['This field is required.']],
+            $this->refused('l4', [self::faq([self::item(self::Q1, 'Open?', '<div><br></div>')])]),
+            'an answer an empty editor leaves is no answer',
+        );
         $this->assertNull($this->data()->findType('landing', 'l1'));
         $this->assertNull($this->data()->findType('landing', 'l2'));
 
