@@ -162,3 +162,26 @@ test('not switched off: htmx requests go out as before', () => {
     p.title.dispatchEvent(request);
     assert.equal(request.defaultPrevented, false);
 });
+
+// The label sits outside the outline, so it never covers the block's own heading: above it, below it
+// when the block starts at the top of the frame, and inside only when the block fills the frame.
+test('a block label sits above the outline, below it at the top of the frame, inside only when the block fills it', () => {
+    const p = preview();
+    const selected = p.box('is-selected');
+    const at = (top, height) => { p.hero.getBoundingClientRect = () => ({ left: 10, top, width: 300, height, bottom: top + height }); };
+
+    at(200, 120);
+    p.send({ uid: 'aaaaaaaaaaaaaaaa', field: null, sticky: true });
+    assert.equal(selected.classList.contains('is-label-below'), false, 'room above: the label above the outline');
+    assert.equal(selected.classList.contains('is-label-inside'), false);
+
+    at(4, 120);
+    p.send({ uid: 'aaaaaaaaaaaaaaaa', field: null, sticky: true });
+    assert.equal(selected.classList.contains('is-label-below'), true, 'no room above: below the outline');
+    assert.equal(selected.classList.contains('is-label-inside'), false);
+
+    at(-50, 2000);
+    p.send({ uid: 'aaaaaaaaaaaaaaaa', field: null, sticky: true });
+    assert.equal(selected.classList.contains('is-label-inside'), true, 'the block fills the frame: inside, at its top');
+    assert.equal(selected.classList.contains('is-label-below'), false);
+});

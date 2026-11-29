@@ -1,0 +1,36 @@
+/*
+ * The image block (preflow/block-library): an image from the media library with its caption below
+ * it, as wide as the text, wider, or the whole width it is given. Its own custom properties:
+ *
+ *   --pf-image-content  the width of an image "as wide as the text", 40rem
+ *   --pf-image-wide     the width of a "wide" image, 64rem
+ *
+ * (a "full" image takes the whole width of the block) and the shared --pf-block-gap (space around
+ * it), --pf-block-radius (the image's corners) and --pf-block-muted (the caption).
+ *
+ *   .pf-image { --pf-image-content: 45rem; --pf-block-radius: 0; }
+ */
+.pf-image {
+    margin-block: var(--pf-block-gap, 1.5rem);
+    margin-inline: auto;
+}
+
+.pf-image--content {
+    max-inline-size: var(--pf-image-content, 40rem);
+}
+
+.pf-image--wide {
+    max-inline-size: var(--pf-image-wide, 64rem);
+}
+
+.pf-image img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--pf-block-radius, 0.5rem);
+}
+
+.pf-image__caption {
+    margin-block-start: 0.5em;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+}

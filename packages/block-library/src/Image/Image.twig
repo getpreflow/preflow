@@ -1,0 +1,1 @@
+{% if image != '' and caption != '' %}<figure class="pf-image pf-image--{{ width }}">{{ media_image(image) }}<figcaption class="pf-image__caption">{{ caption }}</figcaption></figure>{% elseif image != '' %}<figure class="pf-image pf-image--{{ width }}">{{ media_image(image) }}</figure>{% endif %}

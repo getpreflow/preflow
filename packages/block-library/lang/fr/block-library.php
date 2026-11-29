@@ -1,9 +1,12 @@
 <?php
 
-// The block library's texts: block names and groups, column layouts and column labels, in the
-// editor and in a site's own use. A site changes single keys in its own lang/fr/block-library.php.
+// The block library's texts: block names, descriptions and groups, field labels, help texts and
+// select options, column layouts and column labels, in the editor and in a site's own use. A site
+// changes single keys in its own lang/fr/block-library.php.
 return [
     'groups' => [
+        'content' => 'Contenu',
+        'media' => 'Médias',
         'layout' => 'Mise en page',
     ],
     'columns' => [
@@ -14,5 +17,144 @@ return [
     ],
     'layouts' => [
         'full' => 'Pleine largeur',
+    ],
+    'hero' => [
+        'label' => 'Bannière',
+        'description' => 'L’ouverture d’une section : un titre, un court texte, un bouton et une image à côté.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'text' => ['label' => 'Texte'],
+            'image' => ['label' => 'Image', 'help' => 'À côté du texte sur les écrans larges, au-dessus sur les écrans étroits. Son texte alternatif vient de la médiathèque.'],
+            'button' => ['label' => 'Bouton', 'help' => 'Affiché quand le lien a un libellé.'],
+        ],
+    ],
+    'text' => [
+        'label' => 'Texte',
+        'description' => 'Texte mis en forme : paragraphes, titres, listes et liens.',
+        'fields' => [
+            'text' => ['label' => 'Texte'],
+        ],
+    ],
+    'image' => [
+        'label' => 'Image',
+        'description' => 'Une image de la médiathèque, avec une légende.',
+        'fields' => [
+            'image' => ['label' => 'Image', 'help' => 'Son texte alternatif vient de la médiathèque.'],
+            'caption' => ['label' => 'Légende'],
+            'width' => ['label' => 'Largeur', 'help' => 'Aussi large que le texte, plus large, ou toute la largeur.'],
+        ],
+        'options' => [
+            'width' => ['content' => 'Aussi large que le texte', 'wide' => 'Large', 'full' => 'Pleine largeur'],
+        ],
+    ],
+    'gallery' => [
+        'label' => 'Galerie',
+        'description' => 'Plusieurs images en grille ; chacune s’ouvre en grand.',
+        'fields' => [
+            'images' => ['label' => 'Images', 'help' => 'Leurs textes alternatifs viennent de la médiathèque.'],
+            'columns' => ['label' => 'Colonnes'],
+            'lightbox' => ['label' => 'Ouvrir dans une visionneuse', 'help' => 'Un clic affiche l’image en grand sur la page, avec des boutons vers la précédente et la suivante. Désactivé : un clic ouvre le fichier de l’image.'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 colonnes', '3' => '3 colonnes', '4' => '4 colonnes'],
+        ],
+        // A thumbnail's name when its image has no alt text in the page's language, and the
+        // lightbox's position as it moves; :n is the image's number, :count how many there are.
+        'open' => 'Image :n sur :count',
+        // The lightbox's dialog and its buttons, as a screen reader announces them.
+        'lightbox' => [
+            'label' => 'Visionneuse d’images',
+            'close' => 'Fermer',
+            'previous' => 'Image précédente',
+            'next' => 'Image suivante',
+        ],
+    ],
+    'quote' => [
+        'label' => 'Citation',
+        // Between the author and the source in the caption ("Ada Lovelace, Notes").
+        'separator' => ', ',
+        'description' => 'Une citation, avec son auteur et sa source.',
+        'fields' => [
+            'quote' => ['label' => 'Citation'],
+            'author' => ['label' => 'Auteur'],
+            'source' => ['label' => 'Source', 'help' => 'D’où elle vient, par exemple un livre, une conférence ou un site web.'],
+        ],
+    ],
+    'divider' => [
+        'label' => 'Séparateur',
+        'description' => 'Une ligne ou un espace entre deux sections.',
+        'fields' => [
+            'kind' => ['label' => 'Type', 'help' => 'Une ligne se voit ; un espace ajoute seulement de la place.'],
+            'size' => ['label' => 'Taille', 'help' => 'La place qu’il occupe.'],
+        ],
+        'options' => [
+            'kind' => ['line' => 'Ligne', 'space' => 'Espace'],
+            'size' => ['s' => 'Petit', 'm' => 'Moyen', 'l' => 'Grand'],
+        ],
+    ],
+    'call_to_action' => [
+        'label' => 'Appel à l’action',
+        'description' => 'Un titre, un court texte et un bouton, avec un second bouton si vous le souhaitez.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'text' => ['label' => 'Texte'],
+            'button' => ['label' => 'Bouton', 'help' => 'Où il mène et ce qu’il dit. Sans libellé, le bloc n’est pas affiché.'],
+            'has_second' => ['label' => 'Second bouton'],
+            'second_button' => ['label' => 'Second bouton', 'help' => 'Affiché à côté du premier, plus discret.'],
+        ],
+    ],
+    'cards' => [
+        'label' => 'Cartes',
+        'description' => 'Des cartes en grille, chacune avec un titre, un texte, une image et un lien.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'cards' => ['label' => 'Cartes'],
+            'columns' => ['label' => 'Colonnes'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 colonnes', '3' => '3 colonnes', '4' => '4 colonnes'],
+        ],
+    ],
+    'card' => [
+        'label' => 'Carte',
+        'description' => 'Une carte : un titre, un texte, une image et un lien.',
+        'fields' => [
+            'title' => ['label' => 'Titre', 'help' => 'Vide : le titre de la page liée. Une carte sans titre n’est pas affichée.'],
+            'text' => ['label' => 'Texte'],
+            'image' => ['label' => 'Image', 'help' => 'Au-dessus du titre. Son texte alternatif vient de la médiathèque.'],
+            'link' => ['label' => 'Lien', 'help' => 'Un clic n’importe où sur la carte le suit. Le titre de la carte nomme le lien ; le libellé propre du lien n’est pas affiché.'],
+        ],
+    ],
+    'video' => [
+        'label' => 'Vidéo',
+        'description' => 'Une vidéo de YouTube ou de Vimeo, avec une légende. Elle ne se charge que lorsqu’un visiteur la lance.',
+        'fields' => [
+            'video' => ['label' => 'Vidéo', 'help' => 'L’adresse de la vidéo sur YouTube ou Vimeo. Rien n’en est chargé avant qu’un visiteur clique sur lecture.'],
+            'caption' => ['label' => 'Légende'],
+        ],
+    ],
+    'table' => [
+        'label' => 'Tableau',
+        'description' => 'Un tableau de texte, avec une ligne d’en-tête et une légende si vous le souhaitez.',
+        'fields' => [
+            'table' => ['label' => 'Tableau', 'help' => 'La ligne d’en-tête nomme les colonnes.'],
+            'caption' => ['label' => 'Légende', 'help' => 'Au-dessus du tableau ; elle dit ce que le tableau montre.'],
+        ],
+    ],
+    'faq' => [
+        'label' => 'FAQ',
+        'description' => 'Des questions et leurs réponses ; un clic sur une question ouvre sa réponse.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'items' => ['label' => 'Questions'],
+        ],
+    ],
+    'faq_item' => [
+        'label' => 'Question',
+        'description' => 'Une question et sa réponse.',
+        'fields' => [
+            'question' => ['label' => 'Question'],
+            'answer' => ['label' => 'Réponse'],
+        ],
     ],
 ];

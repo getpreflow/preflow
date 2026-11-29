@@ -12,6 +12,7 @@ use Preflow\Auth\NativePasswordHasher;
 use Preflow\Core\Config\Config;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
+use Preflow\Data\Locales;
 use Preflow\Data\Slugs;
 use Preflow\Publishing\PublishState;
 use Preflow\Publishing\Publisher;
@@ -20,8 +21,9 @@ use Preflow\Media\MediaLibrary;
 
 /**
  * Seven fictional companies with logos, forty jobs (34 published through Folio, 6 drafts), three
- * news posts with images, one demo employer and two staff accounts (rbac's staff type: `preflow rbac:install` runs
- * before it), so a fresh install has something to show. Ids and dates are fixed: running it again updates the same rows and
+ * news posts with images, the page /blocks (one of every block of the block library), one demo
+ * employer and two staff accounts (rbac's staff type: `preflow rbac:install` runs before it), so
+ * a fresh install has something to show. Ids and dates are fixed: running it again updates the same rows and
  * publishes only what changed.
  */
 final class DemoSeeder
@@ -31,6 +33,9 @@ final class DemoSeeder
         'admin@example.com' => ['demo-admin', ['admin']],
         'editor@example.com' => ['demo-editor', ['editor']],
     ];
+
+    /** The blocks page's fixed id, so a rerun finds it. */
+    public const string BLOCKS_PAGE = 'e676d2aa5466ac2ff64c0658a2eeae81'; // md5('starter-page-blocks')
 
     public const string EMPLOYER_EMAIL = 'employer@example.com';
     public const string EMPLOYER_PASSWORD = 'demo-employer';
@@ -42,6 +47,7 @@ final class DemoSeeder
         private readonly Config $config,
         private readonly Publisher $publisher,
         private readonly MediaLibrary $media,
+        private readonly Locales $locales,
     ) {}
 
     public function run(DataManager $data): void
@@ -106,6 +112,7 @@ final class DemoSeeder
         }
 
         // News is a JSON-defined Folio type (no PHP class), so its records are DynamicRecords.
+        $newsImages = [];
         foreach ($demo['news'] as $n => $row) {
             $uuid = md5('starter-news-' . ($n + 1));
             // Loaded first, so running the seed again keeps the image it imported the first time.
@@ -124,7 +131,21 @@ final class DemoSeeder
             }
             $data->saveType($post);
             $this->publish($data, 'news', $uuid);
+            // The images the blocks page shows (the same files, not imported again).
+            $id = $post->get('image');
+            $id = is_string($id) && str_starts_with($id, '[') ? (json_decode($id, true)[0] ?? null) : $id;
+            if ($images && is_string($id) && $id !== '' && $this->media->find($id) !== null) {
+                $newsImages[] = $id;
+            }
         }
+
+        // The page /blocks: one of every block of the block library (config/blocks.php), in English and German.
+        $page = $data->findType('page', self::BLOCKS_PAGE) ?? DynamicRecord::fromArray($data->getTypeRegistry()->get('page'), ['uuid' => self::BLOCKS_PAGE]);
+        foreach ($this->blocksPage($newsImages, md5('starter-news-3')) as $field => $value) {
+            $page->set($field, $value);
+        }
+        $data->saveType($page);
+        $this->publish($data, 'page', self::BLOCKS_PAGE);
 
         $hasher = new NativePasswordHasher();
         $n = 0;
@@ -156,6 +177,163 @@ final class DemoSeeder
         foreach (self::STAFF as $email => [$password, $roles]) {
             echo 'Demo ' . $roles[0] . ': ' . $email . ' / ' . $password . " (sign in at /folio)\n";
         }
+    }
+
+    /**
+     * The page /blocks: one of every block of the block library that the starter does not replace
+     * (its own hero and text replace the library's), each text in English and German (those of them
+     * the site has). The uids are fixed so the seed gives the same page every time. Without images
+     * (no image library), the image and gallery blocks are left out: they need an image.
+     *
+     * @param list<string> $images media ids (the news images)
+     * @param string $post a news post's id, for the card that takes its title from the post
+     * @return array<string, mixed>
+     */
+    private function blocksPage(array $images, string $post): array
+    {
+        // A text in English and German, as a locale map holding the languages the site has
+        // (config/i18n.php available): a map with a language the site lacks would not render.
+        $locales = $this->locales;
+        $t = static function (string $en, string $de) use ($locales): array {
+            $map = array_filter(['en' => $en, 'de' => $de], $locales->has(...), ARRAY_FILTER_USE_KEY);
+
+            return $map !== [] ? $map : [$locales->default => $en];
+        };
+        $sections = [
+            [
+                '_uid' => 'b100000000000001',
+                '_block' => 'text',
+                'body' => '<p>This page holds one of every block of <code>preflow/block-library</code>, switched on in <code>config/blocks.php</code>. Sign in to Folio to change it; the page restyles them through the <code>--pf-block-*</code> custom properties in <code>app/pages/_site-css.twig</code>.</p>',
+            ],
+            [
+                '_uid' => 'b100000000000002',
+                '_block' => 'call_to_action',
+                'title' => $t('Hiring this season?', 'Sie stellen ein?'),
+                'text' => $t('Post a job in a few minutes and reach people who read every word.', 'Eine Stelle ist in wenigen Minuten ausgeschrieben.'),
+                'button' => ['kind' => 'url', 'target' => '/employer', 'label' => $t('Post a job', 'Stelle ausschreiben')],
+                'has_second' => true,
+                'second_button' => ['kind' => 'url', 'target' => '/jobs', 'label' => $t('Browse jobs', 'Stellen ansehen')],
+            ],
+            [
+                '_uid' => 'b100000000000003',
+                '_block' => 'cards',
+                'title' => $t('How it works', 'So funktioniert es'),
+                'columns' => '2',
+                'cards' => [
+                    [
+                        '_uid' => 'b100000000000031',
+                        '_block' => 'card',
+                        'title' => $t('Built from blocks', 'Aus Blöcken gebaut'),
+                        'text' => $t('Staff put pages together in Folio from the blocks a site switches on.', 'Redakteure bauen Seiten in Folio aus den Blöcken, die eine Site einschaltet.'),
+                        'image' => $images[0] ?? '',
+                        'link' => ['kind' => 'url', 'target' => '/jobs'],
+                    ],
+                    [
+                        // No title of its own: the card shows the linked news post's title.
+                        '_uid' => 'b100000000000032',
+                        '_block' => 'card',
+                        'title' => '',
+                        'text' => $t('A card that links to a record shows its title.', 'Eine Karte mit einem Link auf einen Eintrag zeigt dessen Titel.'),
+                        'image' => $images[1] ?? '',
+                        'link' => ['kind' => 'record', 'target' => ['type' => 'news', 'id' => $post]],
+                    ],
+                ],
+            ],
+        ];
+        if ($images !== []) {
+            $sections[] = [
+                '_uid' => 'b100000000000004',
+                '_block' => 'gallery',
+                'images' => $images,
+                'columns' => '3',
+                'lightbox' => true,
+            ];
+            $sections[] = [
+                '_uid' => 'b100000000000005',
+                '_block' => 'image',
+                'image' => $images[count($images) - 1],
+                'caption' => $t('An image with its caption, as wide as the text.', 'Ein Bild mit Bildunterschrift, so breit wie der Text.'),
+                'width' => 'content',
+            ];
+        }
+        array_push($sections,
+            [
+                '_uid' => 'b100000000000006',
+                '_block' => 'divider',
+                'kind' => 'line',
+                'size' => 'm',
+            ],
+            [
+                '_uid' => 'b100000000000007',
+                '_block' => 'quote',
+                'quote' => $t("We filled two roles in a week.\n\nThe applications were the best we have had.", "Zwei Stellen in einer Woche besetzt.\n\nDie besten Bewerbungen, die wir je hatten."),
+                'author' => 'A hiring manager',
+                'source' => $t('Feedback form', 'Rückmeldung'),
+            ],
+            [
+                '_uid' => 'b100000000000008',
+                '_block' => 'video',
+                'video' => ['provider' => 'youtube', 'id' => 'aqz-KE-bpKQ', 'url' => 'https://youtu.be/aqz-KE-bpKQ', 'poster' => null],
+                'caption' => $t('A video in the privacy player: nothing loads from YouTube before a click.', 'Ein Video im Datenschutz-Player: Vor dem Klick lädt nichts von YouTube.'),
+            ],
+            [
+                '_uid' => 'b100000000000009',
+                '_block' => 'table',
+                'caption' => $t('Jobs by kind', 'Stellen nach Art'),
+                'table' => [
+                    'head' => [$t('Kind', 'Art'), $t('Jobs', 'Stellen'), $t('Remote', 'Remote')],
+                    'rows' => [
+                        [$t('Full time', 'Vollzeit'), '28', '9'],
+                        [$t('Part time', 'Teilzeit'), '6', '3'],
+                        [$t('Contract', 'Auftrag'), '4', '2'],
+                        [$t('Internship', 'Praktikum'), '2', '0'],
+                    ],
+                ],
+            ],
+            [
+                '_uid' => 'b10000000000000a',
+                '_block' => 'divider',
+                'kind' => 'space',
+                'size' => 'l',
+            ],
+            [
+                '_uid' => 'b10000000000000b',
+                '_block' => 'faq',
+                'title' => $t('Questions', 'Fragen'),
+                'items' => [
+                    [
+                        '_uid' => 'b1000000000000b1',
+                        '_block' => 'faq_item',
+                        'question' => $t('Who can post a job?', 'Wer kann eine Stelle ausschreiben?'),
+                        'answer' => $t('<p>Any employer with an account. <a href="/employer">Sign in</a> to start.</p>', '<p>Jeder Arbeitgeber mit einem Konto. <a href="/employer">Anmelden</a> und loslegen.</p>'),
+                    ],
+                    [
+                        '_uid' => 'b1000000000000b2',
+                        '_block' => 'faq_item',
+                        'question' => $t('Does it cost anything?', 'Kostet es etwas?'),
+                        'answer' => $t('<p>No. This is a demo you can copy.</p>', '<p>Nein. Das ist ein Beispiel zum Kopieren.</p>'),
+                    ],
+                ],
+            ],
+            [
+                '_uid' => 'b10000000000000c',
+                '_block' => 'columns',
+                'columns' => [
+                    'layout' => '1-1',
+                    'areas' => [
+                        'c1' => [['_uid' => 'b1000000000000c1', '_block' => 'text', 'body' => '<h2>Two columns</h2><p>The columns block holds other blocks in a column layout the site lists.</p>']],
+                        'c2' => [['_uid' => 'b1000000000000c2', '_block' => 'text', 'body' => '<p>Below a width of its own, the columns stack, so it works in a narrow space as in a wide one.</p>']],
+                    ],
+                ],
+            ],
+        );
+
+        return [
+            'title' => 'Blocks',
+            'slug' => 'blocks',
+            'sections' => $sections,
+            '_seo' => ['description' => ['en' => 'One of every block of the Preflow block library, as a starter site renders it.']],
+        ];
     }
 
     /**

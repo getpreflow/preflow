@@ -1,9 +1,15 @@
 <?php
 
-// The block library's texts: block names and groups, column layouts and column labels, in the
-// editor and in a site's own use. A site changes single keys in its own lang/en/block-library.php.
+// The block library's texts: block names, descriptions and groups, field labels, help texts and
+// select options, column layouts and column labels, in the editor and in a site's own use. A site
+// changes single keys in its own lang/en/block-library.php.
+//
+// A block's keys: <block>.label and <block>.description (the picker), <block>.fields.<field>.label
+// and .help, <block>.options.<field>.<value> (a select option). The columns block keeps its 0.92 keys.
 return [
     'groups' => [
+        'content' => 'Content',
+        'media' => 'Media',
         'layout' => 'Layout',
     ],
     'columns' => [
@@ -14,5 +20,144 @@ return [
     ],
     'layouts' => [
         'full' => 'Full width',
+    ],
+    'hero' => [
+        'label' => 'Hero',
+        'description' => 'A section\'s opening: a title, a short text, a button and an image beside them.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'text' => ['label' => 'Text'],
+            'image' => ['label' => 'Image', 'help' => 'Beside the text on wide screens, above it on narrow ones. Its alt text comes from the media library.'],
+            'button' => ['label' => 'Button', 'help' => 'Shown when the link has a label.'],
+        ],
+    ],
+    'text' => [
+        'label' => 'Text',
+        'description' => 'Formatted text: paragraphs, headings, lists and links.',
+        'fields' => [
+            'text' => ['label' => 'Text'],
+        ],
+    ],
+    'image' => [
+        'label' => 'Image',
+        'description' => 'An image from the media library, with a caption.',
+        'fields' => [
+            'image' => ['label' => 'Image', 'help' => 'Its alt text comes from the media library.'],
+            'caption' => ['label' => 'Caption'],
+            'width' => ['label' => 'Width', 'help' => 'As wide as the text, wider, or the whole width.'],
+        ],
+        'options' => [
+            'width' => ['content' => 'As wide as the text', 'wide' => 'Wide', 'full' => 'Full width'],
+        ],
+    ],
+    'gallery' => [
+        'label' => 'Gallery',
+        'description' => 'Several images in a grid; each opens large.',
+        'fields' => [
+            'images' => ['label' => 'Images', 'help' => 'Their alt texts come from the media library.'],
+            'columns' => ['label' => 'Columns'],
+            'lightbox' => ['label' => 'Open in a lightbox', 'help' => 'A click shows the image large on the page, with buttons to the previous and next one. Off: a click opens the image\'s file.'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 columns', '3' => '3 columns', '4' => '4 columns'],
+        ],
+        // A thumbnail's name when its image has no alt text in the page's language, and the
+        // lightbox's position as it moves; :n is the image's number, :count how many there are.
+        'open' => 'Image :n of :count',
+        // The lightbox's dialog and its buttons, as a screen reader announces them.
+        'lightbox' => [
+            'label' => 'Image viewer',
+            'close' => 'Close',
+            'previous' => 'Previous image',
+            'next' => 'Next image',
+        ],
+    ],
+    'quote' => [
+        'label' => 'Quote',
+        // Between the author and the source in the caption ("Ada Lovelace, Notes").
+        'separator' => ', ',
+        'description' => 'A quotation, with who said it and where.',
+        'fields' => [
+            'quote' => ['label' => 'Quote'],
+            'author' => ['label' => 'Author'],
+            'source' => ['label' => 'Source', 'help' => 'Where it comes from, such as a book, a talk or a website.'],
+        ],
+    ],
+    'divider' => [
+        'label' => 'Divider',
+        'description' => 'A line or some space between two sections.',
+        'fields' => [
+            'kind' => ['label' => 'Kind', 'help' => 'A line shows; a space only adds room.'],
+            'size' => ['label' => 'Size', 'help' => 'How much room it takes.'],
+        ],
+        'options' => [
+            'kind' => ['line' => 'Line', 'space' => 'Space'],
+            'size' => ['s' => 'Small', 'm' => 'Medium', 'l' => 'Large'],
+        ],
+    ],
+    'call_to_action' => [
+        'label' => 'Call to action',
+        'description' => 'A title, a short text and a button, with a second button if you like.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'text' => ['label' => 'Text'],
+            'button' => ['label' => 'Button', 'help' => 'Where it leads and what it says. Without a label the block is not shown.'],
+            'has_second' => ['label' => 'Second button'],
+            'second_button' => ['label' => 'Second button', 'help' => 'Shown beside the first one, less prominent.'],
+        ],
+    ],
+    'cards' => [
+        'label' => 'Cards',
+        'description' => 'Cards in a grid, each with a title, a text, an image and a link.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'cards' => ['label' => 'Cards'],
+            'columns' => ['label' => 'Columns'],
+        ],
+        'options' => [
+            'columns' => ['2' => '2 columns', '3' => '3 columns', '4' => '4 columns'],
+        ],
+    ],
+    'card' => [
+        'label' => 'Card',
+        'description' => 'One card: a title, a text, an image and a link.',
+        'fields' => [
+            'title' => ['label' => 'Title', 'help' => 'Empty: the title of the linked page. A card without a title is not shown.'],
+            'text' => ['label' => 'Text'],
+            'image' => ['label' => 'Image', 'help' => 'Above the title. Its alt text comes from the media library.'],
+            'link' => ['label' => 'Link', 'help' => 'A click anywhere on the card follows it. The card\'s title names the link; the link\'s own label is not shown.'],
+        ],
+    ],
+    'video' => [
+        'label' => 'Video',
+        'description' => 'A video from YouTube or Vimeo, with a caption. It loads only when a visitor starts it.',
+        'fields' => [
+            'video' => ['label' => 'Video', 'help' => 'The video\'s address on YouTube or Vimeo. Nothing loads from there until a visitor clicks play.'],
+            'caption' => ['label' => 'Caption'],
+        ],
+    ],
+    'table' => [
+        'label' => 'Table',
+        'description' => 'A table of text, with an optional header row and a caption.',
+        'fields' => [
+            'table' => ['label' => 'Table', 'help' => 'The header row names the columns.'],
+            'caption' => ['label' => 'Caption', 'help' => 'Above the table; it says what the table shows.'],
+        ],
+    ],
+    'faq' => [
+        'label' => 'FAQ',
+        'description' => 'Questions and answers; a click on a question opens its answer.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'items' => ['label' => 'Questions'],
+        ],
+    ],
+    'faq_item' => [
+        'label' => 'Question',
+        'description' => 'One question and its answer.',
+        'fields' => [
+            'question' => ['label' => 'Question'],
+            'answer' => ['label' => 'Answer'],
+        ],
     ],
 ];

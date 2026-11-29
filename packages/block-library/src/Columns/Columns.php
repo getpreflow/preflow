@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\BlockLibrary\Columns;
 
+use Preflow\BlockLibrary\BlockStyles;
 use Preflow\BlockLibrary\ColumnLayouts;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
@@ -55,14 +56,7 @@ final class Columns extends BlockComponent
             $this->cells[] = ['width' => $area->width ?? 1, 'blocks' => $placed[$name] ?? []];
         }
 
-        // The page's style element (with its CSP nonce), once per page; never inside the CSS scope
-        // of a component the block is rendered in (resolveState() runs in its parent's scope).
-        $scope = $this->assets->getCssScope();
-        $this->assets->setCssScope(null);
-        try {
-            $this->assets->addCss((string) file_get_contents(__DIR__ . '/Columns.css'), 'pf-columns');
-        } finally {
-            $this->assets->setCssScope($scope);
-        }
+        // The page's style element (with its CSP nonce), once per page, outside the CSS scope.
+        BlockStyles::add($this->assets, __DIR__ . '/Columns.css', 'pf-columns');
     }
 }

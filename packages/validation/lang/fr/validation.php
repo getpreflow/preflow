@@ -77,6 +77,7 @@ return [
     'blocks' => [
         'min' => '{0} Ajoutez au moins :count bloc.|{1} Ajoutez au moins :count bloc.|[2,*] Ajoutez au moins :count blocs.',
         'max' => '{0} :count bloc au maximum.|{1} :count bloc au maximum.|[2,*] :count blocs au maximum.',
+        'nested_only' => '« :block » ne peut être placé que dans un bloc qui le propose.',
     ],
     'record' => [
         'unknown_field' => 'Le type ":type" n\'a pas de champ ":field".',

@@ -1,0 +1,1 @@
+<figure>[{{ title }}]{{ image|json_encode|raw }}{% for n in notes %}<i>{{ n.text }}</i>{% endfor %}{{ blocks(children) }}</figure>

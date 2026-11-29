@@ -1,0 +1,45 @@
+/*
+ * The video block (preflow/block-library): the video player of preflow/fields (a play button
+ * that loads the video only when clicked) with its caption below it, as wide as the text. The
+ * player's own rules (preflow-embed…) have no weight, so these win. Its own custom properties:
+ *
+ *   --pf-video-width       the player's width, 40rem (none for the whole width)
+ *   --pf-video-background  the play area before the video loads (without a poster),
+ *                          color-mix(in srgb, currentColor 8%, transparent)
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-radius (the player's corners),
+ * --pf-block-accent (the play button and its focus ring) and --pf-block-muted (the caption and
+ * the note on where the video plays from).
+ *
+ *   .pf-video { --pf-video-width: 56rem; --pf-video-background: #111; }
+ */
+.pf-video {
+    max-inline-size: var(--pf-video-width, 40rem);
+    margin-block: var(--pf-block-gap, 1.5rem);
+    margin-inline: auto;
+}
+
+.pf-video .preflow-embed-play,
+.pf-video .preflow-embed-frame {
+    border-radius: var(--pf-block-radius, 0.5rem);
+}
+
+.pf-video .preflow-embed-play {
+    background: var(--pf-video-background, color-mix(in srgb, currentColor 8%, transparent));
+    color: var(--pf-block-accent, currentColor);
+}
+
+.pf-video .preflow-embed-play:focus-visible {
+    outline-color: var(--pf-block-accent, currentColor);
+}
+
+.pf-video .preflow-embed-note {
+    margin-block: 0.5em 0;
+    font-size: 0.875em;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+}
+
+.pf-video__caption {
+    margin-block-start: 0.5em;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+}

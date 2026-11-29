@@ -13,10 +13,12 @@ use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\Values\CleansOnWrite;
 use Preflow\Data\Values\DescribesShapes;
 use Preflow\Data\Values\FieldValue;
+use Preflow\Data\Values\HoldsSearchText;
 use Preflow\Data\Values\ListsReferences;
 use Preflow\Data\Values\ListsVisibleReferences;
 use Preflow\Data\Values\MergesInput;
 use Preflow\Data\Values\StoredCleaning;
+use Preflow\Validation\Message;
 use Preflow\Validation\RuleFactory;
 use Preflow\Validation\ValidationException;
 use Preflow\Validation\ValidatorFactory;
@@ -38,7 +40,9 @@ use Preflow\Validation\ValidatorFactory;
  * - merge() (MergesInput, 0.94: the write class, RecordInput): toStored() of the given list, a
  *   block field declared hidden refused when given (validation.record.unknown_field at
  *   "<field>.<uid>.<leaf>", nested lists too) and its stored value kept when the block (matched by
- *   uid and key) leaves it out. Folio's form builds its value itself and edits such fields.
+ *   uid and key anywhere in the stored value, 0.95) leaves it out; a uid given to two blocks
+ *   anywhere in the list refused (0.95, validation.layout.uid_twice as LayoutInput's). Folio's
+ *   form builds its value itself and edits such fields.
  * - clean() (on every typed write, StoredCleaning): each block's fields cleaned that clean on
  *   write (rich text), in every list the value holds (BlockLists::map()); a clean value comes back
  *   as given, the same array or the same JSON text, so its bytes and the change date stay; a
@@ -47,14 +51,25 @@ use Preflow\Validation\ValidatorFactory;
  *   id once (a hidden field's too: media's usage check counts them). visibleReferences()
  *   (ListsVisibleReferences, 0.93): the same without the fields their show_when hides and (0.94)
  *   those declared hidden, for the read side.
+ * - searchText() (HoldsSearchText, 0.95: a type with "searchValues", Search\SearchTexts): the words
+ *   of every block, nested lists included, at any depth, and of the areas an areas field's layout
+ *   shows (through that field's own value, AreasFieldValue: an area the layout lacks is never
+ *   rendered, so it gives no words): its text kinds (string, text,
+ *   rich text without its tags, entities decoded; each locale of a translatable one) and the words
+ *   of a field whose own value gives words (a link's label). Never code or another kind, a field
+ *   whose config says "searchable": false, one declared hidden (unless it says "searchable": true,
+ *   as a type's own), or one its show_when hides (BlockRegistry::hiddenFieldsOf()).
  *
  * The same walk serves an areas field (AreasFieldValue) and a page's "_areas" through the methods
  * marked @internal.
  *
  * @since 0.93.0
  */
-final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes
+final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes, HoldsSearchText
 {
+    /** The block field types whose own text is words (rich text without its tags); code is none. */
+    private const array TEXT_KINDS = ['string' => false, 'text' => false, 'richtext' => true];
+
     public const array SHAPES = [
         'blocks' => 'A list of blocks: each an object with "_uid", "_block" (a key of "blocks") and its fields, each in its own shape (a translatable one a map of locale => value); [] when none.',
     ];
@@ -67,11 +82,14 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
      * @param FieldKinds $kinds the kinds whose values a block's fields use (the DataManager's)
      * @param (\Closure(): ValidatorFactory)|null $validators words merge()'s refusals (0.94; the app's
      *        factory, asked on use); null: one without a translator of its own
+     * @param (\Closure(string): string)|null $labels a block's label as merge()'s refusals name it
+     *        (0.95: a key-shaped one translated in the request's language); null: as declared
      */
     public function __construct(
         private readonly \Closure $blocks,
         private readonly FieldKinds $kinds,
         private readonly ?\Closure $validators = null,
+        private readonly ?\Closure $labels = null,
     ) {}
 
     public function toStored(mixed $input, TypeFieldDefinition $field): mixed
@@ -86,9 +104,12 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
 
     /**
      * The given list stored (toStored()), with each block field declared hidden refused when given
-     * and kept from the stored block of the same uid and key when left out, at any depth.
+     * and kept from the stored block of the same uid and key when left out, wherever in the stored
+     * value that block was (0.95: a move to another parent keeps it), at any depth. A uid given to
+     * two blocks anywhere in the list is refused (0.95, as LayoutInput refuses one in areas).
      *
-     * @throws ValidationException a hidden field given ("<field>.<uid>.<leaf>")
+     * @throws ValidationException a hidden field given ("<field>.<uid>.<leaf>"), a uid given twice
+     *         ("<field>.<i>._uid", nested "<field>.<i>.<child>.<j>._uid")
      */
     public function merge(mixed $stored, mixed $input, TypeFieldDefinition $field): mixed
     {
@@ -97,7 +118,9 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
             return $this->toStored($input, $field);
         }
         $registry = ($this->blocks)();
-        $refused = HiddenBlockFields::inList($registry, $list, $field->name . '.');
+        $refused = HiddenBlockFields::inList($registry, $list, $field->name . '.', $this->labels);
+        $taken = [];
+        $refused += self::doubledUids($registry, $list, $field->name, $taken);
         if ($refused !== []) {
             $rules = [];
             foreach ($refused as $key => $message) {
@@ -108,8 +131,50 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
             throw new ValidationException($validators->make($rules, [])->validate());
         }
         $before = self::decoded($stored);
+        $byUid = HiddenBlockFields::byUid($registry, [is_array($before) ? array_values(array_filter($before, 'is_array')) : []]);
 
-        return $this->toStored(HiddenBlockFields::keepList($registry, $list, is_array($before) ? array_values(array_filter($before, 'is_array')) : []), $field);
+        return $this->toStored(HiddenBlockFields::keepList($registry, $list, $byUid), $field);
+    }
+
+    /**
+     * The refusals of a uid given to more than one block of a written list, nested lists and the
+     * areas of a block's areas field included, keyed as LayoutInput keys them; a block without a
+     * uid is a new one. A uid's format is not checked here (a blocks field takes any string as a
+     * uid, as it did before 0.95); only LayoutInput, for areas, refuses one that is not 16 hex digits.
+     *
+     * @param array<mixed>           $list
+     * @param string                 $at    the list's key ("sections", "sections.0.children")
+     * @param array<array-key, true> $taken the uids already given
+     * @return array<string, Message>
+     */
+    private static function doubledUids(BlockRegistry $registry, array $list, string $at, array &$taken): array
+    {
+        $refused = [];
+        foreach ($list as $index => $block) {
+            if (!is_array($block)) {
+                continue;
+            }
+            $here = $at . '.' . $index;
+            $uid = $block['_uid'] ?? null;
+            if (is_string($uid) && $uid !== '') {
+                if (isset($taken[$uid])) {
+                    $refused[$here . '._uid'] = new Message('validation.layout.uid_twice', ['uid' => $uid]);
+                    continue;
+                }
+                $taken[$uid] = true;
+            }
+            $definition = $registry->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
+            foreach ($definition === null ? [] : $definition->fields as $name => $field) {
+                if (!BlockLists::holds($field) || !array_key_exists($name, $block)) {
+                    continue;
+                }
+                foreach (BlockLists::of($field, $block[$name]) as $path => $nested) {
+                    $refused += self::doubledUids($registry, $nested, $here . '.' . $name . ($path === '' ? '' : '.' . $path), $taken);
+                }
+            }
+        }
+
+        return $refused;
     }
 
     /** @return list<array<string, mixed>> the blocks; none is [], and so is anything stored that is no list */
@@ -172,6 +237,105 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
         }
 
         return self::unique($found);
+    }
+
+    /**
+     * The words of every block the value holds (see the class): a blocks field's list (JSON text
+     * included). An areas field's value gives its words through AreasFieldValue (the shown areas).
+     *
+     * @return list<string>
+     */
+    public function searchText(mixed $stored, TypeFieldDefinition $field): array
+    {
+        if ($field->type === BlockLists::AREAS) {
+            $value = $this->kinds->valueOf($field);
+
+            return $value instanceof HoldsSearchText && $value !== $this ? $value->searchText($stored, $field) : [];
+        }
+
+        return $this->listsText(BlockLists::of($field, $stored));
+    }
+
+    /**
+     * The words of the blocks of these lists (the shown areas of an areas value, a page's placed
+     * areas), as searchText() gives them.
+     *
+     * @param array<array-key, list<array<string, mixed>>> $lists
+     * @return list<string>
+     * @internal
+     */
+    public function listsText(array $lists): array
+    {
+        $pieces = [];
+        foreach ($lists as $list) {
+            foreach ($list as $block) {
+                $this->blockWords($block, $pieces);
+            }
+        }
+
+        return $pieces;
+    }
+
+    /**
+     * @param array<string, mixed> $block
+     * @param list<string> $pieces
+     */
+    private function blockWords(array $block, array &$pieces): void
+    {
+        $registry = ($this->blocks)();
+        $key = is_string($block['_block'] ?? null) ? $block['_block'] : '';
+        $definition = $registry->get($key);
+        if ($definition === null) {
+            return;
+        }
+        $hidden = array_flip($registry->hiddenFieldsOf($key, $block));
+        foreach ($definition->fields as $name => $field) {
+            if (!array_key_exists($name, $block) || isset($hidden[$name]) || !self::searched($field)) {
+                continue;
+            }
+            if (BlockLists::holds($field)) {
+                array_push($pieces, ...$this->searchText($block[$name], $field));
+                continue;
+            }
+            $value = $this->kinds->valueOf($field);
+            $values = $field->translatable && is_array($block[$name]) && $block[$name] !== [] && !array_is_list($block[$name])
+                ? array_values($block[$name]) : [$block[$name]];
+            foreach ($values as $one) {
+                if (isset(self::TEXT_KINDS[$field->type])) {
+                    if (is_string($one)) {
+                        $pieces[] = self::TEXT_KINDS[$field->type] ? self::withoutTags($one) : $one;
+                    }
+                } elseif ($value instanceof HoldsSearchText && $one !== null) {
+                    array_push($pieces, ...$value->searchText($one, $field));
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a block field may give words: not when its config says "searchable": false, and a
+     * field declared hidden only when it says "searchable": true. A "searchable" that is no
+     * boolean is refused when the registry is built (BlockRegistry).
+     */
+    private static function searched(TypeFieldDefinition $field): bool
+    {
+        $searchable = $field->config['searchable'] ?? $field->searchable;
+        if ($searchable === false) {
+            return false;
+        }
+
+        return $searchable === true || !HiddenBlockFields::declared($field);
+    }
+
+    /**
+     * Rich text as words: every tag a space, entities decoded. It relies on rich text being
+     * cleaned on write (StoredCleaning: no script or style elements), else their text would count.
+     */
+    private static function withoutTags(string $html): string
+    {
+        $text = (string) preg_replace('/<[^>]*>/', ' ', $html);
+
+        return str_replace("\u{00A0}", ' ', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /**

@@ -55,6 +55,9 @@
         return b;
     }
 
+    // The room a label takes outside an outline (its height and the outline's border).
+    var LABEL_ROOM = 24;
+
     function place(b, el) {
         if (!el || !el.isConnected) { b.hidden = true; return; }
         var r = el.getBoundingClientRect();
@@ -63,6 +66,20 @@
         b.style.transform = 'translate(' + r.left + 'px,' + r.top + 'px)';
         b.style.width = r.width + 'px';
         b.style.height = r.height + 'px';
+        placeLabel(b, r);
+    }
+
+    // A label sits outside its outline, so it never covers the block's own content (a heading at
+    // its top): above it; below it when the block starts at the top of the frame; inside, at the
+    // top of what shows, only when the block fills the frame and there is no room outside.
+    function placeLabel(b, r) {
+        var l = b.querySelector ? b.querySelector('.folio-pe-label') : null;
+        if (!l) { return; }
+        var below = r.top < LABEL_ROOM && r.bottom + LABEL_ROOM <= window.innerHeight;
+        var inside = r.top < LABEL_ROOM && !below;
+        b.classList.toggle('is-label-below', below);
+        b.classList.toggle('is-label-inside', inside);
+        l.style.top = inside ? Math.max(0, -r.top) + 'px' : '';
     }
 
     function update() {

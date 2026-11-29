@@ -14,7 +14,8 @@ use PHPUnit\Framework\TestCase;
  * validation.phone and validation.link.* messages); view 0.91.0 (raised with the release; the
  * template functions are TemplateFunctionDefinitions); core 0.84.0 (Context\Contexts::peek(), the
  * render's locale the template functions read; the floor data 0.91 needs). Data 0.93.0 (FieldKinds::value(),
- * the field values the twelve types register). Blocks (optional, suggested) 0.91.0:
+ * the field values the twelve types register). Data 0.95.0 (Values\HoldsSearchText, which the link, table and
+ * location values implement: the words they give to a type's search text). Blocks (optional, suggested) 0.91.0:
  * BlockFieldChecks, through which block fields' options are checked.
  */
 final class ComposerConstraintsTest extends TestCase
@@ -26,7 +27,7 @@ final class ComposerConstraintsTest extends TestCase
         $this->assertSame([
             'preflow/blocks' => '<0.91.0',
             'preflow/core' => '<0.84.0',
-            'preflow/data' => '<0.93.0',
+            'preflow/data' => '<0.95.0',
             'preflow/validation' => '<0.91.0',
             'preflow/view' => '<0.91.0',
         ], $composer['conflict'] ?? null);

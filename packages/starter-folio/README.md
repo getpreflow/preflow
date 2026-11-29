@@ -39,6 +39,7 @@ A known limit: Folio's own login at `/folio/login` compares the email case-sensi
 | `/jobs/<slug>` | One job, with more jobs from the same company | `app/Controllers/Site/JobController.php`, `app/pages/_views/job.twig` |
 | `/companies/<slug>` | A company and its open jobs | `app/Controllers/Site/CompanyController.php`, `app/pages/_views/company.twig` |
 | `/news`, `/news/<slug>` | The news list and a post | `config/models/news.json`, `app/pages/news/index.twig`, `resources/folio/frontend/news.twig` |
+| `/blocks` | One of every block of the block library (the demo seed adds it) | the `page` record "Blocks", `config/blocks.php`, `app/Seeds/DemoSeeder.php` |
 | `/<slug>` | Any other page staff add under Pages | Folio serves it with `resources/folio/frontend/page.twig` |
 | `/about-error-boundaries` | A demo of a failing component | `app/pages/about-error-boundaries.twig`, `app/Components/ErrorDemo/` |
 | `/employer` | Employers sign in, then add, edit, publish and unpublish their jobs | `app/Controllers/Site/Employer*Controller.php`, `app/pages/_views/employer/` |
@@ -98,6 +99,8 @@ The `page` type (`config/models/page.json`) has a `sections` field of type `bloc
 
 A block is a `BlockComponent` with a `#[Block(key: ...)]` attribute and `#[BlockField]` properties (`Preflow\Blocks`, from `preflow/blocks`). To add one, copy `Hero` and add its key to `allowed` in `config/models/page.json`. The page template renders the field with `blocks(record.sections)`. In a block template, `folio_editable('headline')` marks an element so that editors can click it in the live preview.
 
+The page also offers the blocks of `preflow/block-library`, which `config/blocks.php` switches on (`'packages' => ['preflow/block-library' => true]`, with `\Preflow\BlockLibrary\BlockLibraryServiceProvider::class` in `config/providers.php`): image, gallery, quote, call to action, cards, video, table, FAQ, divider and columns. The starter's own `hero` and `text` replace the library's blocks with the same keys, so the home page keeps them (`BlockRegistry::replaced()` names both). The demo seed adds the page `/blocks` with one of each. `app/pages/_site-css.twig` gives the library's shared custom properties (`--pf-block-accent` and the rest) the site's colours; the library's README lists them.
+
 ### The API
 
 The same routes, paging (12 per page), tokens and errors as `preflow/starter`; see its README. A job reads as the core's read class gives it (`Preflow\Data\Records\RecordOutput`): `"_id"`, then each field by its name in the model, a relation as the related record's id. The differences come from Folio:
@@ -106,7 +109,7 @@ The same routes, paging (12 per page), tokens and errors as `preflow/starter`; s
 - The owner's view adds `_status`: `draft`, `published` or `changed` (published, with edits not yet published). Public reads show the published copy, with `_published_at` (when Folio published it) and `postedOn` ("Posted on").
 - `app/Controllers/Api/ContentController.php` serves the types in its `TYPES` list (`company`) through the core's description, read and write classes: `GET /api/content`, `GET /api/content/company[/<id>]` (`?locale=de`, `?with=media` for the logo's URL and sizes), and `POST`/`PATCH` with a token. Reads show the published copies. Writes need the type's permissions from the roles (`company.create`, `company.edit`) and change only the working copy, as Folio's Save does; `POST /api/content/company/<id>/publish` (`company.publish`) puts it live, as Folio's Publish button does. The demo employer role has none of them.
 
-If you build only the API, delete `app/Components`, `app/pages` and `app/Controllers/Site`, and remove the `"preview"` key from `config/models/job.json` (and `resources/folio/frontend/preview-canvas.twig`): the key names the `JobPreview` component, and Folio refuses to start when a preview names a component that is gone.
+If you build only the API, delete `app/Components`, `app/pages`, `app/Controllers/Site` and `config/blocks.php` (it switches on the block library's blocks, whose `hero` and `text` the deleted `app/Components` replace; the seeded home page is built from the starter's own), and remove the `"preview"` key from `config/models/job.json` (and `resources/folio/frontend/preview-canvas.twig`): the key names the `JobPreview` component, and Folio refuses to start when a preview names a component that is gone.
 
 ### Make Folio yours
 

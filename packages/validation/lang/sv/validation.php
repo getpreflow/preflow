@@ -73,6 +73,7 @@ return [
     'blocks' => [
         'min' => 'Lägg till minst :count block.',
         'max' => 'Högst :count block är tillåtna.',
+        'nested_only' => '":block" kan bara placeras i ett block som erbjuder det.',
     ],
     'record' => [
         'unknown_field' => 'Typen ":type" har inget fält ":field".',

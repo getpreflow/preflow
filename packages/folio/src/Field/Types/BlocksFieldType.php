@@ -511,7 +511,8 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
             $summary[] = ['uid' => explode('.', $key)[0], 'messages' => $messages];
         }
 
-        $allowed = array_values((array) ($config['allowed'] ?? array_keys($this->blocks->all())));
+        // Without "allowed": every block but the nested-only ones (#[Block(nested: true)]), which only a field listing them offers.
+        $allowed = isset($config['allowed']) ? array_values(array_map('strval', (array) $config['allowed'])) : null;
         $groups = [];
         foreach ($this->blocks->grouped($allowed) as $group => $definitions) {
             foreach ($definitions as $definition) {
@@ -625,6 +626,10 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
             }
 
             $config = $def->config;
+            if (is_array($config['options'] ?? null) && !array_is_list($config['options'])) {
+                // A block's option labels may be keys, as its field labels are (since 0.95).
+                $config['options'] = self::optionLabels($config['options']);
+            }
             if (($source = SelectFieldType::sourceField($config)) !== null) {
                 // The note while the source has no values names it as the block's editor does.
                 $config['options_from_label'] = self::fieldLabel($definition->fields[$source]->label ?? null, $source);
@@ -759,6 +764,26 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
     private static function fieldLabel(?string $label, string $field): string
     {
         return $label !== null ? \Preflow\Folio\FolioText::label($label) : ucfirst(str_replace('_', ' ', $field));
+    }
+
+    /**
+     * A block field's "options" (value => label) with each label that is a key in the interface
+     * language (FolioText::label()), a {label, help} option's two texts too; a label per language
+     * stays a map. Only for options keyed by value: in a plain list the label is the stored value.
+     *
+     * @param array<mixed> $options
+     * @return array<mixed>
+     */
+    private static function optionLabels(array $options): array
+    {
+        $text = static fn (mixed $label): mixed => is_string($label) ? \Preflow\Folio\FolioText::label($label) : $label;
+        foreach ($options as $value => $option) {
+            $options[$value] = is_array($option) && \Preflow\Data\ModelLabelKeys::isDescribedOption($option)
+                ? array_map($text, $option)
+                : $text($option);
+        }
+
+        return $options;
     }
 
     /**

@@ -17,12 +17,18 @@ use Preflow\Data\TypeFieldDefinition;
  * term equals such a field's whole value, compared exactly (exact(), conditions()), on every driver.
  * Relations are not text (their targets' titles are searched through the relation). This is the one
  * list QueryBuilder::searchLoose() searches, ranked search asks for, and a full-text index covers.
+ * For a type that keeps a search text (SearchTexts::applies(), since 0.95: "searchValues", or a
+ * field "searchable": true whose value gives words) the list ends with its system field
+ * SearchTexts::FIELD, so the words of its structured values are found as plain text everywhere.
  *
  * @since 0.78
  */
 final class LooseFields
 {
     /**
+     * The text fields loose search looks into, in field order, then the search text of a type that
+     * keeps one (SearchTexts::FIELD, since 0.95.0).
+     *
      * @return list<string>
      */
     public static function text(TypeDefinition $def, FieldKinds $kinds): array
@@ -35,6 +41,9 @@ final class LooseFields
             if ($kinds->isText($field->type)) {
                 $text[] = $name;
             }
+        }
+        if ((new SearchTexts($kinds))->applies($def)) {
+            $text[] = SearchTexts::FIELD;
         }
 
         return $text;

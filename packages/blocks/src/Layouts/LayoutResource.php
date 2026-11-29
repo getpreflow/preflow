@@ -30,18 +30,16 @@ use Preflow\Data\TypeFieldDefinition;
  * []); "_unplaced" the stored areas it lacks that hold blocks (kept, not shown; a layout switch
  * brings them back). Each block is as BlockRegistry::visibleBlock() reads it: a field its show_when
  * hides is null. Blocks keep "_uid", "_block" and their locale maps; the API picks a locale itself
- * (LocaleValue::resolveTree(), as blocks() does). An empty map is an object ({}), never a list.
- *
- * areasField() reads the value of an areas field (the columns block's columns) the same way.
+ * (BlockRegistry::localized() by each block's fields, as blocks() does since 0.95). An empty map is an object ({}), never a list.
  *
  * Since 0.93 it is the blocks package's output part of the one read class (OutputPart, registered
  * on RecordParts by BlocksServiceProvider): RecordOutput::toArray() of a type with layouts gets
  * these three keys from read(), each block's fields through their values as in a blocks field
  * (BlocksFieldValue: a number stored as text reads as a number, rich text cleaned again; locale
  * maps kept, shape "area_map"), and references() lists what the blocks of every stored area
- * reference (the media package's "_media" covers them). toArray() and areasField() keep their
- * 0.92 output and are deprecated: read a record through RecordOutput, an areas field through its
- * value (AreasFieldValue).
+ * reference (the media package's "_media" covers them). toArray() keeps its 0.92 output and is
+ * deprecated: read a record through RecordOutput. An areas field reads through its value
+ * (AreasFieldValue::toOutput(), which RecordOutput calls); areasField() was removed in 0.95.
  *
  * @since 0.92.0
  */
@@ -53,9 +51,10 @@ final readonly class LayoutResource implements OutputPart, ListsRecordReferences
     public function __construct(
         private PageLayouts $layouts,
         private BlockRegistry $blocks,
-        /** The area layout sets, for an areas field (areasField(), 0.92). */
-        private ?AreaLayoutSets $sets = null,
-        /** Each block's fields through their values in read() (0.93); null: blocks as visibleBlock() reads them. */
+        /**
+         * Each block's fields through their values in read() (0.93); null: blocks as visibleBlock()
+         * reads them. (0.95: the area layout sets before it went with areasField().)
+         */
         private ?BlocksFieldValue $values = null,
     ) {}
 
@@ -141,54 +140,6 @@ final readonly class LayoutResource implements OutputPart, ListsRecordReferences
             ],
             PageLayouts::AREAS => $this->map($resolved->placement->placed()),
             self::UNPLACED => $this->map($resolved->placement->unplaced()),
-        ];
-    }
-
-    /**
-     * The value of an areas field (the columns block's columns) as an API answers with it, by the
-     * same rules as a page's areas (since 0.92):
-     *
-     *     {"layout": "1-1-1", "resolved": {"key": "1-1", "fallback": true},
-     *      "areas": {"c1": […], "c2": […]}, "unplaced": {"c3": […]}}
-     *
-     * "layout" is the stored key (null for none); "resolved" the layout of the field's set the
-     * value shows with (AreaLayoutSet::resolve(): the key, else one with as many areas as are
-     * stored, else the set's fallback; null for an empty set), "fallback" true when a stored key
-     * could not be used. "areas" are that layout's areas in its order, "unplaced" the stored ones it
-     * lacks that hold blocks; each block as BlockRegistry::visibleBlock() reads it.
-     *
-     * @return array{layout: ?string, resolved: array{key: string, fallback: bool}|null, areas: array<string, list<array<string, mixed>>>|\stdClass, unplaced: array<string, list<array<string, mixed>>>|\stdClass}
-     * @throws LayoutConfigException when the field is no areas field or its set is not registered
-     * @deprecated since 0.93.0, removed no earlier than 0.95: an areas field reads through its value (AreasFieldValue::toOutput(), which RecordOutput calls)
-     */
-    public function areasField(TypeFieldDefinition $field, mixed $value): array
-    {
-        return $this->areasValue($field, $value);
-    }
-
-    /**
-     * areasField()'s output, for AreasFieldValue::toOutput().
-     *
-     * @return array{layout: ?string, resolved: array{key: string, fallback: bool}|null, areas: array<string, list<array<string, mixed>>>|\stdClass, unplaced: array<string, list<array<string, mixed>>>|\stdClass}
-     * @throws LayoutConfigException when the field is no areas field or its set is not registered
-     * @internal
-     */
-    public function areasValue(TypeFieldDefinition $field, mixed $value): array
-    {
-        $name = BlockLists::setName($field);
-        if ($field->type !== BlockLists::AREAS || $name === null || $this->sets === null) {
-            throw new LayoutConfigException(sprintf('The field "%s" is no areas field with a set ("type": "areas", "layouts": "<set>"), or no area layout sets are given to LayoutResource.', $field->name));
-        }
-        $set = $this->sets->get($name);
-        $areas = AreasValue::fromStored($value);
-        $resolved = $areas->resolve($set);
-        $placement = $areas->placement($set);
-
-        return [
-            'layout' => $areas->layout,
-            'resolved' => $resolved === null ? null : ['key' => $resolved->key, 'fallback' => $areas->fallback($set)],
-            'areas' => $this->map($placement->placed()),
-            'unplaced' => $this->map($placement->unplaced()),
         ];
     }
 

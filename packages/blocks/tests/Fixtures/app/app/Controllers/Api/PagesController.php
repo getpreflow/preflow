@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Controllers\Api;
 
 use Preflow\Blocks\Layouts\LayoutInput;
-use Preflow\Blocks\Layouts\LayoutResource;
 use Preflow\Core\Exceptions\NotFoundHttpException;
 use Preflow\Core\Http\Json;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
+use Preflow\Data\Records\RecordOutput;
 use Preflow\Routing\Attributes\Get;
 use Preflow\Routing\Attributes\Patch;
 use Preflow\Routing\Attributes\Route;
@@ -18,11 +18,11 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Pages as JSON, written the way a site writes its API: its own fields by name, the layout and
- * areas through the core under the system keys "_layout" and "_areas" (LayoutResource to read,
+ * areas through the core under the system keys "_layout" and "_areas" (RecordOutput to read,
  * LayoutInput to merge a body), so a field of the page's own named "layout" sits beside them; the save through
  * DataManager::saveType(), so a refusal is the core's (422 with "errors", as Folio's form refuses).
- * An areas field of the page (0.92) is read with LayoutResource::areasField() and merged with
- * LayoutInput::mergeField().
+ * An areas field of the page (0.92) is read through RecordOutput (its value, AreasFieldValue) and
+ * merged with LayoutInput::mergeField().
  * A real site adds its authentication (TokenAuthMiddleware) to the write.
  */
 #[Route('/api/pages')]
@@ -33,7 +33,7 @@ final class PagesController
 
     public function __construct(
         private readonly DataManager $data,
-        private readonly LayoutResource $layouts,
+        private readonly RecordOutput $output,
         private readonly LayoutInput $input,
     ) {}
 
@@ -82,12 +82,18 @@ final class PagesController
         foreach ($this->fields($page) as $field) {
             $data[$field] = $page->get($field);
         }
-
-        foreach ($this->areasFields($page) as $name => $field) {
-            $data[$name] = $this->layouts->areasField($field, $page->get($name));
+        // The areas fields and "_layout", "_areas", "_unplaced" as the core reads them out.
+        $read = $this->output->toArray($page);
+        foreach (array_keys($this->areasFields($page)) as $name) {
+            $data[$name] = $read[$name] ?? null;
+        }
+        foreach (['_layout', '_areas', '_unplaced'] as $key) {
+            if (array_key_exists($key, $read)) {
+                $data[$key] = $read[$key];
+            }
         }
 
-        return $data + ($this->layouts->toArray($page) ?? []);
+        return $data;
     }
 
     /**

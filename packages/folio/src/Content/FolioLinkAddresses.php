@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Preflow\Folio\Content;
 
+use Preflow\Data\RecordTitle;
 use Preflow\Data\TypeRegistry;
 use Preflow\Fields\AssetAddresses;
 use Preflow\Fields\RecordAddresses;
+use Preflow\Fields\RecordTitles;
 use Preflow\Media\MediaLibrary;
 use Preflow\Publishing\LiveContent;
 
@@ -14,11 +16,14 @@ use Preflow\Publishing\LiveContent;
  * preflow/fields' RecordAddresses on a Folio site (0.91): a record's address is its public URL in
  * the locale (FrontendResolver::urlFor()), read through LiveContent, so a visitor's page finds only
  * published records (an unpublished or deleted one has no address, its link no href) and a preview
- * finds the working copy. A file's address is the media library's URL of the asset.
+ * finds the working copy. A record's title (RecordTitles, since 0.95) is read the same way:
+ * RecordTitle::of() of the published copy on the site, of the working copy in a preview, none for
+ * an unpublished or deleted record, a type without a title field or a record without title text in
+ * the locale (never its id). A file's address is the media library's URL of the asset.
  *
  * FolioServiceProvider binds it unless the site bound its own RecordAddresses.
  */
-final class FolioLinkAddresses implements RecordAddresses, AssetAddresses, \Preflow\Fields\AssetImages
+final class FolioLinkAddresses implements RecordAddresses, RecordTitles, AssetAddresses, \Preflow\Fields\AssetImages
 {
     /** @param (\Closure(): ?MediaLibrary)|null $media the media library, when it has storage */
     public function __construct(
@@ -36,6 +41,25 @@ final class FolioLinkAddresses implements RecordAddresses, AssetAddresses, \Pref
         $record = $this->live->find($type, $id);
 
         return $record !== null ? $this->frontend->urlFor($record, $locale) : null;
+    }
+
+    public function titleOf(string $type, string $id, string $locale): ?string
+    {
+        if (!$this->types->has($type)) {
+            return null;
+        }
+        $record = $this->live->find($type, $id);
+        $field = $record !== null ? RecordTitle::field($record->getType()) : null;
+        if ($record === null || $field === null) {
+            return null;
+        }
+        // No title text in the locale (RecordTitle::of() would name the record by its id): none.
+        $value = $record->localized($locale)->get($field);
+        if (!(is_string($value) && trim($value) !== '') && !is_int($value) && !is_float($value)) {
+            return null;
+        }
+
+        return RecordTitle::of($record, $locale);
     }
 
     public function assetAddressOf(string $id): ?string

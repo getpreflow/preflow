@@ -7,6 +7,7 @@ namespace Preflow\Blocks;
 use Preflow\Components\ComponentRenderer;
 use Preflow\Core\Container\Container;
 use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\Purpose;
 use Preflow\Data\LocaleValue;
 
 /**
@@ -19,6 +20,12 @@ use Preflow\Data\LocaleValue;
  * Preview mode reaches nested blocks: while a preview render runs, a block template
  * that renders its children with blocks(items) previews them too, and each block's
  * root element carries the BlockPreviewMarks attributes.
+ *
+ * Without an explicit $preview (since 0.95), blocks are marked when the current render context's
+ * purpose is Purpose::Preview (an editor's preview of a whole page whose template calls
+ * blocks(items) as on the public site); an explicit false turns the marks off there (nested blocks
+ * included), and every other render (a visit, a share-link preview, a fragment, code outside every
+ * render) is unmarked.
  */
 final class BlockRenderer
 {
@@ -50,22 +57,38 @@ final class BlockRenderer
         return $this->locale->localeOf(Contexts::current());
     }
 
+    /** True when the current render is an editor's preview (Purpose::Preview); false outside every render. */
+    private static function previewContext(): bool
+    {
+        return Contexts::peek()?->purpose === Purpose::Preview;
+    }
+
     /** True while a preview render (of any depth) is running. */
     public function inPreview(): bool
     {
         return $this->previewDepth > 0;
     }
 
-    public function render(mixed $blocks, bool $preview = false): string
+    /**
+     * @param ?bool $preview null (since 0.95): outside every block, marked when the render context's purpose
+     *                       is Preview; inside a block, as the block was (so an explicit false holds for its children)
+     */
+    public function render(mixed $blocks, ?bool $preview = null): string
     {
-        $preview = $preview || $this->inPreview();
+        $preview = ($preview ?? ($this->depth === 0 && self::previewContext())) || $this->inPreview();
         if (is_string($blocks) && $blocks !== '') {
             $blocks = json_decode($blocks, true);
         }
         if (!is_array($blocks)) {
             return '';
         }
-        $blocks = LocaleValue::resolveTree($blocks, $this->locale->locales(), $this->locale());
+        // Each block's values in the render's locale, by its fields as a record's are, nested blocks
+        // included (since 0.95). A blocks() call inside a block's template gets values its block's props
+        // already hold in that locale, so they are not read as maps a second time (a translatable
+        // object would be): only an object whose keys are all configured locales resolves there, as before.
+        $blocks = $this->depth === 0
+            ? $this->blocks->localized($blocks, $this->locale->locales(), $this->locale())
+            : LocaleValue::resolveTree($blocks, $this->locale->locales(), $this->locale());
 
         $out = '';
         foreach ($blocks as $block) {

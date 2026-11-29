@@ -419,6 +419,17 @@ final class AdminTranslationTest extends TestCase
         $this->assertSame([], array_values(array_diff($keys['fr'], $keys['en'])), 'only in fr');
     }
 
+    public function test_the_block_count_keys_moved_to_the_core_are_gone(): void
+    {
+        // Since 0.94 a blocks field's count is checked by the core (validation.blocks.*); Folio's old keys are unused.
+        foreach (['en', 'de', 'fr'] as $locale) {
+            $keys = array_keys(self::translator($locale)->entries('folio', $locale));
+            $this->assertNotContains('folio.blocks.min', $keys, $locale);
+            $this->assertNotContains('folio.blocks.max', $keys, $locale);
+            $this->assertContains('folio.blocks.count', $keys, $locale . ': the count in the editor stays');
+        }
+    }
+
     public function test_german_writes_a_spaced_en_dash_and_natural_wording(): void
     {
         foreach (self::translator('de')->entries('folio', 'de') as $key => $text) {

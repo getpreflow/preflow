@@ -7,6 +7,7 @@ namespace Preflow\Data;
 use Preflow\Data\Schema\ColumnKind;
 use Preflow\Data\Schema\TextColumns;
 use Preflow\Data\Search\LooseFields;
+use Preflow\Data\Search\SearchTexts;
 
 /**
  * @template T of Model
@@ -405,7 +406,8 @@ final class QueryBuilder
      * runs, so locale() applies.
      *
      * @param list<string>|null $fields restrict to these fields; unknown, hidden and
-     *        "searchable": false names are dropped
+     *        "searchable": false names are dropped; a field whose words are in the search text
+     *        (Search\SearchTexts, since 0.95.0) searches the search text
      */
     public function searchLoose(string $term, ?array $fields = null): self
     {
@@ -458,6 +460,14 @@ final class QueryBuilder
                 } elseif (in_array($name, $own, true)) {
                     $text[] = $name;
                 }
+            }
+            // The search text (0.95): the words of the structured values, asked for with any of
+            // the fields that give them (or by its own name); not before migrate gave its column.
+            if (in_array(SearchTexts::FIELD, $own, true)
+                && ($this->dataManager === null || $this->dataManager->hasColumn($this->typeDef, SearchTexts::FIELD))
+                && ($requested === null || in_array(SearchTexts::FIELD, $requested, true)
+                    || array_intersect($requested, (new SearchTexts($kinds))->fields($this->typeDef)) !== [])) {
+                $text[] = SearchTexts::FIELD;
             }
         } elseif ($this->meta !== null) {
             foreach ($this->meta->fields as $name => $attr) {

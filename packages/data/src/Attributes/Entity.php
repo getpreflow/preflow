@@ -34,5 +34,10 @@ final class Entity
          * @var array<string, mixed>|null
          */
         public readonly ?array $preview = null,
+        /**
+         * The type's structured values are searched (a model file's `searchValues`): its records keep
+         * a search text with the words of its fields whose value gives words (Search\SearchTexts). @since 0.95.0
+         */
+        public readonly bool $searchValues = false,
     ) {}
 }

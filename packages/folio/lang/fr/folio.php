@@ -529,8 +529,6 @@ return [
         'unknown' => 'Bloc inconnu « :key »',
         'unknown_help' => 'Sa classe de bloc n’existe plus ; le contenu est conservé jusqu’à ce que vous le retiriez.',
         'count' => '{0} :count bloc|{1} :count bloc|[2,*] :count blocs',
-        'min' => '{0} Ajoutez au moins :count bloc.|{1} Ajoutez au moins :count bloc.|[2,*] Ajoutez au moins :count blocs.',
-        'max' => '{0} :count bloc au maximum.|{1} :count bloc au maximum.|[2,*] :count blocs au maximum.',
         'actions' => 'Actions pour :label',
         'collapse_all' => 'Tout replier',
         'expand_all' => 'Tout déplier',

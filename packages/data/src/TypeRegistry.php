@@ -460,6 +460,24 @@ final class TypeRegistry
     }
 
     /**
+     * Whether the type's structured values are searched ("searchValues": true, Search\SearchTexts);
+     * false when the model file says nothing.
+     *
+     * @since 0.95.0
+     */
+    private static function searchValues(mixed $value, string $key): bool
+    {
+        if ($value === null) {
+            return false;
+        }
+        if (!is_bool($value)) {
+            throw new \InvalidArgumentException("Type \"{$key}\": \"searchValues\" is true or false.");
+        }
+
+        return $value;
+    }
+
+    /**
      * The editor actions a model file allows ("readonly": true, "creatable": false; both absent: all).
      * A value other than true or false, or a read-only type that says it is creatable, is refused.
      *
@@ -570,6 +588,7 @@ final class TypeRegistry
             creatable: $actions['creatable'],
             publishedIndexes: self::indexes($schema['published_indexes'] ?? null, (string) $schema['key'], 'published_indexes'),
             idKind: isset($this->classes[$schema['key']]) ? IdKind::ofModel($this->classes[$schema['key']], $schema['id_field'] ?? 'uuid') : null,
+            searchValues: self::searchValues($schema['searchValues'] ?? null, (string) $schema['key']),
         );
     }
 }

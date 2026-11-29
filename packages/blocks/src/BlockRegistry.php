@@ -7,16 +7,29 @@ namespace Preflow\Blocks;
 use Preflow\Components\Component;
 use Preflow\Components\ComponentMap;
 use Preflow\Data\FieldVisibility;
+use Preflow\Data\LocaleValue;
+use Preflow\Data\Locales;
 use Preflow\Data\SelectOptionsFrom;
 use Preflow\Data\ShowWhenException;
 use Preflow\Data\TypeFamily;
 use Preflow\Data\TypeFieldDefinition;
 
-/** All declared blocks, by key, built from classes carrying #[Block]. */
+/**
+ * All declared blocks, by key, built from classes carrying #[Block]. A key declared twice fails,
+ * except (since 0.95) a site's class (app/Components, app/Blocks, config/blocks.php 'classes') with
+ * the key of a package's class: the site's wins, and replaced() names each such replacement. Two
+ * site classes or two package classes with one key still fail.
+ */
 final class BlockRegistry
 {
     /** @var array<string, BlockDefinition> */
     private array $blocks = [];
+
+    /** @var array<string, array{site: class-string, package: class-string}> the package blocks a site block replaces, by key */
+    private array $replaced = [];
+
+    /** @var array<string, true> the keys of registered blocks an installed package declares (since 0.95; grouped() offers their groups after the site's) */
+    private array $fromPackage = [];
 
     /** @var array<string, true>|null the keys of blocks with a show_when field; null until first asked */
     private ?array $ruled = null;
@@ -24,13 +37,39 @@ final class BlockRegistry
     /**
      * @param list<class-string> $classes
      * @param list<\Closure(array<string, TypeFieldDefinition>): void> $checks packages' checks of each block's fields (BlockFieldChecks, since 0.91)
+     * @param list<class-string> $fromPackages the classes of $classes installed packages declare (since 0.95): a
+     *                                         class of the others (the site's) with the same key replaces one (replaced())
      */
-    public function __construct(array $classes = [], array $checks = [])
+    public function __construct(array $classes = [], array $checks = [], array $fromPackages = [])
     {
+        $fromPackages = array_flip($fromPackages);
+        $definitions = [];
+        $site = [];
+        $package = [];
         foreach ($classes as $class) {
             $definition = self::define($class, $checks);
-            if ($definition !== null) {
-                $this->add($definition);
+            if ($definition === null) {
+                continue;
+            }
+            $isPackage = isset($fromPackages[$class]);
+            $definitions[] = [$definition, $isPackage];
+            if (!$isPackage) {
+                $site[$definition->key] ??= $definition->class;
+            } elseif (isset($package[$definition->key])) {
+                // Two packages' classes with one key: no site class decides between them.
+                throw self::doubled($definition->key, $package[$definition->key], $definition->class);
+            } else {
+                $package[$definition->key] = $definition->class;
+            }
+        }
+        foreach ($definitions as [$definition, $isPackage]) {
+            if ($isPackage && isset($site[$definition->key])) {
+                $this->replaced[$definition->key] = ['site' => $site[$definition->key], 'package' => $definition->class];
+                continue;
+            }
+            $this->add($definition);
+            if ($isPackage) {
+                $this->fromPackage[$definition->key] = true;
             }
         }
     }
@@ -38,8 +77,11 @@ final class BlockRegistry
     /**
      * @param ComponentMap|array<string, class-string> $components discovered components
      * @param string                                   $blocksDir  app/Blocks (data-only blocks, PSR-4 App\Blocks\…)
-     * @param list<class-string>                       $classes    extra block classes (packages' extra.preflow.blocks, config/blocks.php 'classes')
+     * @param list<class-string>                       $classes    extra block classes of the site (config/blocks.php 'classes'; before 0.95 also the packages')
      * @param list<\Closure(array<string, TypeFieldDefinition>): void> $checks packages' checks of each block's fields (BlockFieldChecks, since 0.91): run here, not for a cached registry
+     * @param list<class-string>                       $packageClasses the block classes of installed packages a site switched on (since 0.95;
+     *                                                                 BlocksServiceProvider filters them by config/blocks.php 'packages'), registered
+     *                                                                 before $classes; a site class with the same key replaces one (replaced())
      */
     public static function discover(
         ComponentMap|array $components,
@@ -48,13 +90,17 @@ final class BlockRegistry
         ?string $cacheFile = null,
         bool $useCache = false,
         array $checks = [],
+        array $packageClasses = [],
     ): self {
-        $all = array_values($components instanceof ComponentMap ? $components->all() : $components);
-        $all = array_values(array_unique([...$all, ...self::scanBlocksDir($blocksDir), ...$classes]));
+        $site = array_values($components instanceof ComponentMap ? $components->all() : $components);
+        $site = [...$site, ...self::scanBlocksDir($blocksDir)];
+        // A class listed by the site and a package is the site's.
+        $packageClasses = array_values(array_diff(array_unique($packageClasses), $site, $classes));
+        $all = array_values(array_unique([...$site, ...$packageClasses, ...$classes]));
 
-        // The cache is keyed by the candidate classes and their files' mtimes, so
-        // adding, removing or editing a block rebuilds it (no manual clearing).
-        $signature = $useCache && $cacheFile !== null ? self::signature($all) : null;
+        // The cache is keyed by the candidate classes, their origin (site or package) and their
+        // files' mtimes, so adding, removing, editing or switching off a block rebuilds it (no manual clearing).
+        $signature = $useCache && $cacheFile !== null ? self::signature($all, $packageClasses) : null;
         if ($signature !== null && is_file($cacheFile)) {
             $cached = @unserialize((string) file_get_contents($cacheFile), ['allowed_classes' => [BlockDefinition::class, TypeFieldDefinition::class, TypeFamily::class]]);
             if (is_array($cached) && ($cached['signature'] ?? null) === $signature && is_array($cached['blocks'] ?? null)) {
@@ -64,15 +110,18 @@ final class BlockRegistry
                         $registry->add($definition);
                     }
                 }
+                $registry->replaced = is_array($cached['replaced'] ?? null) ? $cached['replaced'] : [];
+                $registry->fromPackage = is_array($cached['packages'] ?? null) ? array_fill_keys(array_filter($cached['packages'], 'is_string'), true) : [];
+
                 return $registry;
             }
         }
 
-        $registry = new self($all, $checks);
+        $registry = new self($all, $checks, $packageClasses);
 
         if ($signature !== null) {
             @mkdir(dirname($cacheFile), 0755, true);
-            @file_put_contents($cacheFile, serialize(['signature' => $signature, 'blocks' => array_values($registry->blocks)]), LOCK_EX);
+            @file_put_contents($cacheFile, serialize(['signature' => $signature, 'blocks' => array_values($registry->blocks), 'replaced' => $registry->replaced, 'packages' => array_keys($registry->fromPackage)]), LOCK_EX);
         }
 
         return $registry;
@@ -80,17 +129,25 @@ final class BlockRegistry
 
     /**
      * The blocks as plain data (the boot manifest stores it), for fromArray(). A family is its
-     * value ("asset"), null when the block has none.
+     * value ("asset"), null when the block has none. A site block that replaces a package's block
+     * (since 0.95) has "replaces": the package's class; a block an installed package declares (since 0.95)
+     * has "package": true.
      *
      * @return list<array<string, mixed>>
      */
     public function toArray(): array
     {
         $out = [];
-        foreach ($this->blocks as $definition) {
+        foreach ($this->blocks as $key => $definition) {
             $block = get_object_vars($definition);
             $block['fields'] = array_map(static fn (TypeFieldDefinition $field): array => get_object_vars($field), $definition->fields);
             $block['family'] = $definition->family?->value;
+            if (isset($this->replaced[$key])) {
+                $block['replaces'] = $this->replaced[$key]['package'];
+            }
+            if (isset($this->fromPackage[$key])) {
+                $block['package'] = true;
+            }
             $out[] = $block;
         }
 
@@ -102,13 +159,37 @@ final class BlockRegistry
     {
         $registry = new self();
         foreach ($blocks as $block) {
+            $replaces = $block['replaces'] ?? null;
+            $fromPackage = ($block['package'] ?? false) === true;
+            unset($block['replaces'], $block['package']);
             $block['fields'] = array_map(static fn (array $field): TypeFieldDefinition => new TypeFieldDefinition(...$field), (array) $block['fields']);
-            // A manifest written before 0.75 has no family.
+            // A manifest written before 0.75 has no family (before 0.95 no "nested": the default, false).
             $block['family'] = is_string($block['family'] ?? null) ? TypeFamily::tryFrom($block['family']) : null;
-            $registry->add(new BlockDefinition(...$block));
+            $definition = new BlockDefinition(...$block);
+            $registry->add($definition);
+            if ($fromPackage) {
+                $registry->fromPackage[$definition->key] = true;
+            }
+            if (is_string($replaces) && $replaces !== '') {
+                /** @var class-string $replaces */
+                $registry->replaced[$definition->key] = ['site' => $definition->class, 'package' => $replaces];
+            }
         }
 
         return $registry;
+    }
+
+    /**
+     * The package blocks a site block replaces (a class of app/Components, app/Blocks or
+     * config/blocks.php 'classes' with the key of a block an installed package declares), by key:
+     * the site's class, which is registered, and the package's, which is not.
+     *
+     * @return array<string, array{site: class-string, package: class-string}>
+     * @since 0.95.0
+     */
+    public function replaced(): array
+    {
+        return $this->replaced;
     }
 
     public function get(string $key): ?BlockDefinition
@@ -147,6 +228,62 @@ final class BlockRegistry
         }
 
         return FieldVisibility::hiddenFields($definition->fields, $values);
+    }
+
+    /**
+     * Blocks with their values in one locale, read as a record's top-level values are (since 0.95):
+     * a translatable field through LocaleValue::resolve() (its locale map with the fallback chain; a
+     * locale the site does not configure, from content of a site with one more language or one it
+     * dropped, does not hide the text), the blocks of a blocks or areas field the same way by their
+     * own fields, and every other value through LocaleValue::resolveTree() (only an object whose keys
+     * are all configured locales counts as a map: an asset's or a link's object stays as stored). A
+     * block whose key is unknown has no field to go by and is read by resolveTree() whole. Values that
+     * are no arrays (a list's stray entries) come back as given.
+     *
+     * @param array<mixed> $blocks a blocks field's list
+     * @return array<mixed>
+     * @since 0.95.0
+     */
+    public function localized(array $blocks, Locales $locales, string $locale): array
+    {
+        return array_map(
+            fn (mixed $block): mixed => is_array($block) ? $this->localizedBlock($block, $locales, $locale) : $block,
+            $blocks,
+        );
+    }
+
+    /**
+     * One block in one locale, as localized() reads each.
+     *
+     * @param array<string, mixed> $block a block ("_block", "_uid", its fields)
+     * @return array<string, mixed>
+     * @since 0.95.0
+     */
+    public function localizedBlock(array $block, Locales $locales, string $locale): array
+    {
+        $definition = $this->blocks[is_string($block['_block'] ?? null) ? $block['_block'] : ''] ?? null;
+        if ($definition === null) {
+            return LocaleValue::resolveTree($block, $locales, $locale);
+        }
+        foreach ($block as $name => $value) {
+            $field = $definition->fields[$name] ?? null;
+            if ($field === null) {
+                $block[$name] = LocaleValue::resolveTree($value, $locales, $locale);
+            } elseif ($field->translatable) {
+                $block[$name] = LocaleValue::resolveTree(LocaleValue::resolve($value, $locales, $locale)[0], $locales, $locale);
+            } elseif ($field->type === BlockLists::BLOCKS && is_array($value)) {
+                $block[$name] = $this->localized($value, $locales, $locale);
+            } elseif ($field->type === BlockLists::AREAS && is_array($value) && is_array($value['areas'] ?? null)) {
+                foreach ($value['areas'] as $area => $list) {
+                    $value['areas'][$area] = is_array($list) ? $this->localized($list, $locales, $locale) : $list;
+                }
+                $block[$name] = $value;
+            } else {
+                $block[$name] = LocaleValue::resolveTree($value, $locales, $locale);
+            }
+        }
+
+        return $block;
     }
 
     /**
@@ -240,31 +377,57 @@ final class BlockRegistry
     }
 
     /**
-     * Allowed blocks by group, in declaration order.
+     * The blocks a field offers, by group, in declaration order: those its "allowed" lists, or,
+     * without one (null, since 0.95), every block but the nested-only ones (#[Block(nested: true)]),
+     * which only a field listing them offers.
      *
-     * @param list<string> $allowed
+     * The groups come in the order their first block is registered, the site's first (since 0.95): the
+     * groups of the site's blocks (app/Components, app/Blocks, config/blocks.php 'classes'), then those
+     * of the installed packages' blocks, each package's in the order it states them (the order its
+     * extra.preflow.blocks-on-request and then extra.preflow.blocks first name a block of the group,
+     * whichever of its blocks a site switched off or replaced). Within a group, blocks keep their
+     * registration order.
+     *
+     * @param list<string>|null $allowed the field's "allowed"; null: it has none
      * @return array<string, list<BlockDefinition>>
      */
-    public function grouped(array $allowed): array
+    public function grouped(?array $allowed = null): array
     {
+        $offered = array_filter(
+            $this->blocks,
+            static fn (BlockDefinition $definition, string $key): bool => $allowed === null ? !$definition->nested : in_array($key, $allowed, true),
+            ARRAY_FILTER_USE_BOTH,
+        );
         $groups = [];
-        foreach ($this->blocks as $key => $definition) {
-            if (in_array($key, $allowed, true)) {
-                $groups[$definition->group][] = $definition;
+        foreach ([false, true] as $packages) {
+            foreach ($offered as $key => $definition) {
+                if (isset($this->fromPackage[$key]) === $packages) {
+                    $groups[$definition->group] ??= [];
+                }
             }
+        }
+        foreach ($offered as $definition) {
+            $groups[$definition->group][] = $definition;
         }
 
         return $groups;
     }
 
-    /** @param list<class-string> $classes */
-    private static function signature(array $classes): string
+    /**
+     * @param list<class-string> $classes
+     * @param list<class-string> $fromPackages
+     */
+    private static function signature(array $classes, array $fromPackages = []): string
     {
         // The shape of a cached BlockDefinition: a cache written before it gained $family (0.75) is rebuilt.
-        $parts = ['definition:3']; // 3 (0.91): a registry built before the packages' field checks (BlockFieldChecks) is built again
+        // 3 (0.91): a registry built before the packages' field checks (BlockFieldChecks) is built again;
+        // 4 (0.95): $nested, the replaced package blocks and each class's origin (the cache keeps the
+        // package blocks' keys, for grouped()'s order).
+        $parts = ['definition:4'];
+        $fromPackages = array_flip($fromPackages);
         foreach ($classes as $class) {
             $file = class_exists($class) ? (new \ReflectionClass($class))->getFileName() : false;
-            $parts[] = $class . '@' . ($file !== false && is_file($file) ? filemtime($file) : 0);
+            $parts[] = (isset($fromPackages[$class]) ? 'package:' : '') . $class . '@' . ($file !== false && is_file($file) ? filemtime($file) : 0);
         }
 
         return hash('xxh3', implode('|', $parts));
@@ -273,15 +436,15 @@ final class BlockRegistry
     private function add(BlockDefinition $definition): void
     {
         if (isset($this->blocks[$definition->key])) {
-            throw new BlockConfigException(sprintf(
-                'Block key "%s" is declared by both %s and %s.',
-                $definition->key,
-                $this->blocks[$definition->key]->class,
-                $definition->class,
-            ));
+            throw self::doubled($definition->key, $this->blocks[$definition->key]->class, $definition->class);
         }
         $this->blocks[$definition->key] = $definition;
         $this->ruled = null;
+    }
+
+    private static function doubled(string $key, string $first, string $second): BlockConfigException
+    {
+        return new BlockConfigException(sprintf('Block key "%s" is declared by both %s and %s.', $key, $first, $second));
     }
 
     /**
@@ -329,6 +492,7 @@ final class BlockRegistry
 
         self::checkOptionsFrom($block->key, $fields);
         self::checkShowWhen($block->key, $fields);
+        self::checkSearchable($block->key, $fields);
         foreach ($checks as $check) {
             try {
                 $check($fields);
@@ -347,6 +511,7 @@ final class BlockRegistry
             isComponent: $reflection->isSubclassOf(Component::class),
             fields: $fields,
             family: $block->family,
+            nested: $block->nested,
         );
     }
 
@@ -402,6 +567,26 @@ final class BlockRegistry
             );
         } catch (ShowWhenException $e) {
             throw new BlockConfigException($e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * A block field's "searchable" (0.95: whether its words count in a record's search text) is
+     * true or false; anything else ("false" as text) is refused, naming the block and the field.
+     *
+     * @param array<string, TypeFieldDefinition> $fields
+     */
+    private static function checkSearchable(string $key, array $fields): void
+    {
+        foreach ($fields as $name => $field) {
+            if (array_key_exists('searchable', $field->config) && !is_bool($field->config['searchable'])) {
+                throw new BlockConfigException(sprintf(
+                    'Block "%s": field "%s": "searchable" is true or false, got %s; write \'searchable\' => false (or true) in its config.',
+                    $key,
+                    $name,
+                    json_encode($field->config['searchable']),
+                ));
+            }
         }
     }
 

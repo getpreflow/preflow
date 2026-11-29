@@ -65,4 +65,27 @@ final class JobPreviewTest extends TestCase
 
         $this->assertStringContainsString('data-view="list"', $send('row'));
     }
+
+    public function test_empty_job_draft_shows_no_raw_keys(): void
+    {
+        $cookies = $this->signInStaff('editor@example.com', 'demo-editor');
+        $header = $this->cookieHeader($cookies);
+        $form = $this->get('/folio/job/new', ['Cookie' => $header])->assertOk()->body();
+        preg_match('/name="_csrf_token" value="([^"]+)"/', $form, $token);
+
+        // A new job before its type and remote choice are made: the card shows no tag for them.
+        $request = (new Psr17Factory())->createServerRequest('POST', '/folio/job/preview')
+            ->withHeader('Cookie', $header)->withHeader('Sec-Fetch-Site', 'same-origin')
+            ->withCookieParams($cookies)
+            ->withParsedBody([
+                '_locale' => 'en', 'title' => 'A job not filled in yet', 'employmentType' => '', 'remote' => '',
+                '_preview_view' => 'card', '_csrf_token' => html_entity_decode($token[1] ?? ''),
+            ]);
+        $card = (string) $this->app()->handle($request)->getBody();
+
+        $this->assertStringContainsString('A job not filled in yet', $card);
+        $this->assertStringNotContainsString('app.type', $card);
+        $this->assertStringNotContainsString('app.remote', $card);
+        $this->assertStringNotContainsString('class="job-card__tag"', $card, 'no empty tag either');
+    }
 }

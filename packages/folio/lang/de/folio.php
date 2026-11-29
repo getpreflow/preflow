@@ -529,8 +529,6 @@ return [
         'unknown' => 'Unbekannter Block „:key“',
         'unknown_help' => 'Seine Block-Klasse gibt es nicht mehr; der Inhalt bleibt erhalten, bis du ihn entfernst.',
         'count' => ':count Block|:count Blöcke',
-        'min' => 'Füge mindestens :count Block hinzu.|Füge mindestens :count Blöcke hinzu.',
-        'max' => 'Höchstens :count Block erlaubt.|Höchstens :count Blöcke erlaubt.',
         'actions' => 'Aktionen für :label',
         'collapse_all' => 'Alle zuklappen',
         'expand_all' => 'Alle aufklappen',

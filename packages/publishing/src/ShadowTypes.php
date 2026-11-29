@@ -76,6 +76,8 @@ final class ShadowTypes
             // its working record's id, so the class's kind would contradict that key (DataManager::idKind()).
             idKind: null,
             changeDates: $def->changeDates,
+            // Searched like the working copies (0.95): the snapshots keep their own search text.
+            searchValues: $def->searchValues,
         );
     }
 

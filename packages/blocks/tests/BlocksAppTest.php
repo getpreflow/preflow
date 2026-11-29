@@ -13,6 +13,10 @@ use Preflow\Blocks\DefaultBlockLocale;
 use Preflow\Blocks\CoreBlockTextCleaner;
 use Preflow\Core\Cache\CacheRegistry;
 use Preflow\Core\Cache\FileCache;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\Purpose;
+use Preflow\Core\Context\RenderContext;
+use Preflow\View\TemplateEngineInterface;
 
 /** preflow/blocks on its own: discovery, rendering with blocks(), preview, depth, the defaults. */
 final class BlocksAppTest extends BlocksAppTestCase
@@ -107,6 +111,42 @@ final class BlocksAppTest extends BlocksAppTestCase
         $this->assertMatchesRegularExpression('#<div id="Banner-[0-9a-f]+-b1" data-block="b1" data-block-label="Banner">#', $html);
         $this->assertMatchesRegularExpression('#<div id="Banner-[0-9a-f]+-b2" data-block="b2" data-block-label="Banner">#', $html, 'the child is rendered without the flag, and previewed');
         $this->assertFalse($this->app()->container()->get(BlockRenderer::class)->inPreview(), 'preview ends with the render');
+    }
+
+    public function test_blocks_are_marked_in_a_preview_context_without_the_flag(): void
+    {
+        // A page template that calls blocks(items) as on the public site, rendered in a preview (0.95: F3).
+        $html = Contexts::run($this->previewContext(), fn (): string => $this->render('{{ blocks(page) }}', ['page' => self::PAGE]));
+
+        $this->assertMatchesRegularExpression('#<div id="Banner-[0-9a-f]+-b1" data-block="b1" data-block-label="Banner">#', $html);
+        $this->assertMatchesRegularExpression('#<div id="Banner-[0-9a-f]+-b2" data-block="b2" data-block-label="Banner">#', $html, 'nested blocks too');
+        $this->assertFalse($this->app()->container()->get(BlockRenderer::class)->inPreview(), 'preview ends with the render');
+    }
+
+    public function test_blocks_are_marked_in_a_blade_preview_context_without_the_flag(): void
+    {
+        $this->write('config/app.php', "<?php\nreturn ['name' => 'Blocks', 'debug' => 1, 'engine' => 'blade', 'key' => 'blocks-app-test-key-0123456789abcdef'];\n");
+        $this->write('page.blade.php', '<main>@blocks($page)</main>');
+        $render = fn (RenderContext $ctx): string => Contexts::run($ctx, fn (): string => $this->app()->container()->get(TemplateEngineInterface::class)->render('page.blade.php', ['page' => self::PAGE]));
+
+        $this->assertMatchesRegularExpression('#<main><div id="Banner-[0-9a-f]+-b1" data-block="b1" data-block-label="Banner">#', $render($this->previewContext()));
+        $this->assertStringNotContainsString('data-block', $render($this->visit()), 'nothing on a visit');
+    }
+
+    public function test_explicit_false_turns_marks_off_in_a_preview(): void
+    {
+        $html = Contexts::run($this->previewContext(), fn (): string => $this->render('{{ blocks(page, false) }}', ['page' => self::PAGE]));
+
+        $this->assertMatchesRegularExpression('#<div id="Banner-[0-9a-f]+-b1"><div class="banner">#', $html);
+        $this->assertStringNotContainsString('data-block', $html);
+    }
+
+    public function test_no_marks_outside_a_preview(): void
+    {
+        $this->assertStringNotContainsString('data-block', $this->render('{{ blocks(page) }}', ['page' => self::PAGE]), 'a visit');
+        // A share-link preview reads working copies but is a visit, not an editor's preview; a fragment neither.
+        $this->assertStringNotContainsString('data-block', Contexts::run($this->visit()->workingCopies()->skippingWrites(), fn (): string => $this->render('{{ blocks(page) }}', ['page' => self::PAGE])), 'a share-link preview');
+        $this->assertStringNotContainsString('data-block', Contexts::run($this->visit()->because(Purpose::Fragment), fn (): string => $this->render('{{ blocks(page) }}', ['page' => self::PAGE])), 'a fragment');
     }
 
     public function test_blocks_nested_deeper_than_max_depth_render_with_one_note(): void
@@ -223,5 +263,10 @@ final class BlocksAppTest extends BlocksAppTestCase
         $this->assertInstanceOf(FileCache::class, $sources['blocks'] ?? null);
         $this->assertSame('Blocks', $sources['blocks']->label());
         $this->assertSame(1, $sources['blocks']->stats()->entries);
+    }
+
+    private function previewContext(): RenderContext
+    {
+        return $this->visit()->asVisitor()->public()->workingCopies()->capturing()->skippingWrites()->because(Purpose::Preview);
     }
 }

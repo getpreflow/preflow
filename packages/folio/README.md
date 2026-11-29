@@ -1408,9 +1408,10 @@ The editor saves at most `config/blocks.php` `'max_depth'` levels of blocks in a
 - Uploads work inside blocks.
 
 **Rendering in Folio's templates:**
-- `{{ blocks(record.sections, preview) }}` renders each block through its component, in
-  order and in the page's language. Templates must pass `preview` for the click-to-edit
-  markers to appear in the live preview.
+- `{{ blocks(record.sections) }}` renders each block through its component, in order and in
+  the page's language. In the live preview and the whole-page preview the blocks carry the
+  click-to-edit markers without a flag (since 0.95: the render is a preview);
+  `blocks(record.sections, false)` leaves them off.
 - `{{ folio_block(block) }}` renders one.
 - `{{ folio_editable('headline') }}` in a block template marks an element for click-to-edit
   (only while a preview renders).

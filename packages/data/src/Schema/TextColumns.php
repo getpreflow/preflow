@@ -8,6 +8,7 @@ use Preflow\Data\FieldKinds;
 use Preflow\Data\ModelMetadata;
 use Preflow\Data\ModelSchema;
 use Preflow\Data\Search\LooseFields;
+use Preflow\Data\Search\SearchTexts;
 use Preflow\Data\TypeDefinition;
 
 /**
@@ -55,7 +56,8 @@ final class TextColumns
             return [];
         }
 
-        return array_values(array_diff(LooseFields::text($def, $kinds), self::of($def, $kinds)));
+        // The search text (0.95) is a text column of the rule's collation itself (RecordTableSync).
+        return array_values(array_diff(LooseFields::text($def, $kinds), self::of($def, $kinds), [SearchTexts::FIELD]));
     }
 
     /**

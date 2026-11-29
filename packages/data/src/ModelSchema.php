@@ -88,6 +88,9 @@ final class ModelSchema
         if ($entity->fullText) {
             $schema['fullText'] = true;
         }
+        if ($entity->searchValues) {
+            $schema['searchValues'] = true;
+        }
         if ($entity->readonly) {
             $schema['readonly'] = true;
         }
@@ -132,8 +135,8 @@ final class ModelSchema
     }
 
     /**
-     * A class's #[Entity(readonly:, creatable:, fullText:)] and its admin file's "readonly" /
-     * "creatable" / "fullText" agree: the file may add an option the class leaves at its default,
+     * A class's #[Entity(readonly:, creatable:, fullText:, searchValues:)] and its admin file's "readonly" /
+     * "creatable" / "fullText" / "searchValues" (0.95) agree: the file may add an option the class leaves at its default,
      * never contradict one the class sets. Its #[Entity(layouts:)] and the file's "layouts" may not
      * both be set (0.93), nor its #[Entity(preview:)] and the file's "preview" (0.94). Run for every class-backed key when TypeRegistry is built (at boot).
      *
@@ -153,6 +156,7 @@ final class ModelSchema
             'readonly' => $entity->readonly ? true : null,
             'creatable' => $entity->creatable ? null : false,
             'fullText' => $entity->fullText ? true : null,
+            'searchValues' => $entity->searchValues ? true : null,
         ], static fn (?bool $v): bool => $v !== null);
         foreach ($class as $option => $value) {
             if (array_key_exists($option, $adminFile) && $adminFile[$option] !== $value) {

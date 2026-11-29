@@ -1,0 +1,78 @@
+/*
+ * The FAQ block (preflow/block-library): each question a line to click, its answer below it when
+ * open; a plus sign at the line's end turns into a minus while open. No script: <details> opens
+ * and closes by itself. Its own custom properties:
+ *
+ *   --pf-faq-padding   the space inside a question and an answer, 0.75rem 1rem
+ *   --pf-faq-spacing   the space between two questions, 0.5rem
+ *   --pf-faq-weight    the question's font weight, 600
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-radius (a question's corners),
+ * --pf-block-surface (its background), --pf-block-border (its outline) and --pf-block-accent
+ * (the sign, and the focus ring).
+ *
+ *   .pf-faq { --pf-faq-spacing: 0; --pf-block-radius: 0; }
+ */
+.pf-faq {
+    margin-block: var(--pf-block-gap, 1.5rem);
+}
+
+.pf-faq__heading {
+    margin-block: 0 1rem;
+}
+
+.pf-faq__items {
+    display: grid;
+    gap: var(--pf-faq-spacing, 0.5rem);
+}
+
+.pf-faq__item {
+    border: 1px solid var(--pf-block-border, color-mix(in srgb, currentColor 20%, transparent));
+    border-radius: var(--pf-block-radius, 0.5rem);
+    background: var(--pf-block-surface, transparent);
+}
+
+.pf-faq__question {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: var(--pf-faq-padding, 0.75rem 1rem);
+    font-weight: var(--pf-faq-weight, 600);
+    cursor: pointer;
+    list-style: none;
+}
+
+.pf-faq__question::-webkit-details-marker {
+    display: none;
+}
+
+/* The sign is decoration: <details> tells a screen reader itself whether it is open. */
+.pf-faq__question::after {
+    content: "+" / "";
+    flex: none;
+    color: var(--pf-block-accent, currentColor);
+}
+
+.pf-faq__item[open] > .pf-faq__question::after {
+    content: "\2212" / "";
+}
+
+.pf-faq__question:focus-visible {
+    outline: 2px solid var(--pf-block-accent, currentColor);
+    outline-offset: 2px;
+    border-radius: var(--pf-block-radius, 0.5rem);
+}
+
+.pf-faq__answer {
+    padding: var(--pf-faq-padding, 0.75rem 1rem);
+    padding-block-start: 0;
+}
+
+.pf-faq__answer > :first-child {
+    margin-block-start: 0;
+}
+
+.pf-faq__answer > :last-child {
+    margin-block-end: 0;
+}

@@ -119,7 +119,8 @@ final class RecordSearch
      * $records without those the term finds only through text a show_when hides: a record with
      * hidden fields stays when the loose search, asked again on its shown fields alone, still
      * finds it (one query per set of hidden fields, on the storage's own matching rule). Records
-     * without hidden fields, and every record of a type without show_when, stay as they are.
+     * without hidden fields, and every record of a type without show_when, stay as they are. The
+     * search text (SearchTexts::FIELD, 0.95) is asked again too: it never holds hidden words.
      *
      * @param list<DynamicRecord> $records
      * @return list<DynamicRecord>
@@ -144,6 +145,9 @@ final class RecordSearch
         $dropped = [];
         foreach ($groups as [$hidden, $ids]) {
             $shown = array_values(array_diff(array_map(strval(...), array_keys($def->fields)), $hidden));
+            // The search text (0.95) holds no hidden words (SearchTexts leaves out what show_when
+            // hides), and some of its words come from no field (a page's "_areas"): always asked.
+            $shown[] = SearchTexts::FIELD;
             $found = [];
             foreach ($this->dataManager->queryType($def->key)->byIds($ids)->searchLoose($term, $shown)->get()->items() as $record) {
                 if ($record instanceof DynamicRecord) {

@@ -10,9 +10,9 @@ The types are `link`, `email`, `phone`, `color`, `code`, `json`, `datetime`, `ti
 
 At a glance (each type's section below has the options, the checks and the template functions):
 
-| type | stored | read out as (0.93, the shape) | searched by loose search |
+| type | stored | read out as (0.93, the shape) | searched by loose search (0.95: with `searchValues`) |
 |---|---|---|---|
-| `link` | an object: kind, target, label, new tab | `link`: `{kind, target, label, new_tab}` | no |
+| `link` | an object: kind, target, label, new tab | `link`: `{kind, target, label, new_tab}` | its label, when the type asks |
 | `email` | text | `string` | yes |
 | `phone` | an object: as typed and the E.164 form | `phone`: `{as_typed, e164}` | no |
 | `color` | `#rrggbb` or `#rrggbbaa` text | `color` | no |
@@ -22,8 +22,25 @@ At a glance (each type's section below has the options, the checks and the templ
 | `time` | `HH:MM` text | `time` | no |
 | `daterange` | an object: start and end | `daterange`: `{start, end}` | no |
 | `embed` | an object: provider, id, url, poster | `embed`: `{provider, id, url, poster}` | no |
-| `table` | an object: head and rows | `table`: `{head, rows}` | no |
-| `location` | an object: lat, lng, address | `location`: `{lat, lng, address}` | no |
+| `table` | an object: head and rows | `table`: `{head, rows}` | its header and cells, when the type asks |
+| `location` | an object: lat, lng, address | `location`: `{lat, lng, address}` | its address, when the type asks |
+
+**What a value gives to search (0.95).** Loose search reads text fields. A structured value is no
+text, so by default it is not searched. A type that asks (`"searchValues": true`, or
+`"searchable": true` on one field; the data README, "Searching structured values") keeps a search
+text with the words of the values that give some, and finds its records by them on every storage:
+
+| type | words it gives | never |
+|---|---|---|
+| `link` | its label, every language | the address |
+| `table` | the header and every cell, every language of a per-language cell | empty cells |
+| `location` | the address | the coordinates |
+| `embed`, `phone`, `color`, `json`, `datetime`, `time`, `daterange` | none | |
+| `email`, `code` | none here: they are text, searched in their own columns as before | |
+
+In a block the same values give the same words (preflow/blocks walks the block's fields). Each of
+the three implements `Preflow\Data\Values\HoldsSearchText` on its value class (`LinkValue`,
+`TableValue`, `LocationValue`).
 
 A field in a model file, a block or a model class (`#[Field(type: 'link')]`) uses these keys the
 same way. Every value is checked in the core, so a seed, an import and the REST write path refuse the
@@ -203,10 +220,19 @@ such a link: "Linked page no longer available."
 For `asset` links the same object may also implement `Preflow\Fields\AssetAddresses`
 (`assetAddressOf(string $id): ?string`). Folio's does, with the media library's address of the file.
 
+It may also implement `Preflow\Fields\RecordTitles` (`titleOf(string $type, string $id, string $locale): ?string`,
+since 0.95): the linked record's title as the page reads the record, null when it is not there for
+the page (deleted, or unpublished on the site). A block that shows a linked record's title when the
+editor gave none asks it, such as the block library's cards. Folio's does, through publishing's
+`LiveContent`: the published title on the site, the working copy's in a preview. Without it a card
+that links to a record needs a title of its own.
+
 ### Search, transfer and export
 
-A link field is not searchable (0.91): its label is short text on a button, and a structured value
-is not indexed, like a blocks field. Transfer and export carry the stored object as it is.
+Loose search does not look into a link field by default: it is a structured value, like a blocks
+field. A type that searches its values (`"searchValues": true`, 0.95; see the data README,
+"Searching structured values") finds a record by its links' labels, in every language; the address
+is no words. Transfer and export carry the stored object as it is.
 
 ### Blocks and conditional fields
 
@@ -288,9 +314,9 @@ escaped.
 
 ### Search and transfer
 
-`email` and `code` are text: loose search finds them. `phone` and a link are stored as objects and,
-like a blocks field, are not searched in 0.91; `color` and `json` are not searched either. Transfer and export carry every stored value as
-it is.
+`email` and `code` are text: loose search finds them. `phone` is stored as an object and is not
+searched; `color` and `json` are not searched either. A link gives its label to a type that searches
+its values (0.95, see the link field). Transfer and export carry every stored value as it is.
 
 ## Date with time, time and date range
 
@@ -550,10 +576,11 @@ Content-Security-Policy must allow them (`img-src`, `connect-src`). No inline sc
 
 ### Search, transfer, blocks
 
-`embed`, `table` and `location` are not searched in 0.91: they are structured values, like a link
-or a blocks field, and loose search does not reach them (no core change: a table's cells would need
-a search over the texts inside an object, which no storage offers yet). Transfer and export carry the
-stored objects as they are. In a block the options go in the field's `config`
+`embed`, `table` and `location` are structured values, like a link or a blocks field: loose search
+does not reach them by default. A type that searches its values (`"searchValues": true`, 0.95; see
+the data README, "Searching structured values") finds a record by a table's header and cells (each
+language of a cell) and a location's address; an embed gives no words, and neither do coordinates.
+Transfer and export carry the stored objects as they are. In a block the options go in the field's `config`
 (`#[BlockField(type: 'table', config: ['max_columns' => 2])]`); the checks apply there too.
 
 ## Adding a field type
@@ -584,6 +611,10 @@ Each type of this package is built from the same parts. The link field shows eac
    `rules()` does not repeat the core checks: Folio's record and block validation add
    `FieldKinds::rulesOf()` for every field. It sets no column kind (`HasColumnKind`): the core
    registration owns storage. Its texts go in Folio's `lang/{en,de,fr}`.
-7. **A stored-shape case** in preflow/testing's `StorageDriverContract::fieldValueShapes()` (an
+7. **Its words for search** (0.95, optional): a value whose stored object holds words a visitor
+   searches for implements `Preflow\Data\Values\HoldsSearchText` on its field value
+   (`searchText($stored, $field)`: one language's value in, a list of plain texts out), as
+   `LinkValue` gives its label. A type with `"searchValues": true` then finds records by them.
+8. **A stored-shape case** in preflow/testing's `StorageDriverContract::fieldValueShapes()` (an
    object) or `textValueShapes()` (text), so every storage driver proves it gives the value back, plus a round trip through the type's own
    `fromStored()` on JSON, SQLite and MySQL in this package's tests.

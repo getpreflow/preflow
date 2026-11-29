@@ -1,0 +1,1 @@
+@if ($video !== null && $caption !== '')<figure class="pf-video">@embed_player($video, $title)<figcaption class="pf-video__caption">{{ $caption }}</figcaption></figure>@elseif ($video !== null)<figure class="pf-video">@embed_player($video, $title)</figure>@endif

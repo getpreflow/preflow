@@ -1,0 +1,66 @@
+/*
+ * The hero block (preflow/block-library): a section's opening, the title, text and button beside
+ * the image from the breakpoint up, the image above them below it. No media query: the breakpoint
+ * is the block's own width. Its own custom properties:
+ *
+ *   --pf-hero-breakpoint    below this width of the block the image goes above the text, 40rem
+ *   --pf-hero-gap           the space between the text and the image, 2rem
+ *   --pf-hero-title-size    the title's font size, 2.5em
+ *   --pf-hero-button-color  the button's text, Canvas (the page's background colour)
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-radius (the image's and the
+ * button's corners), --pf-block-accent (the button) and --pf-block-muted (the text).
+ *
+ *   .pf-hero { --pf-hero-breakpoint: 48rem; --pf-hero-title-size: 3rem; }
+ *
+ * How it stacks: flex-basis is (breakpoint - block width) × 999, as in Columns.css; the rows wrap
+ * in reverse, so the image (second in the markup) is the upper row when they stack.
+ */
+.pf-hero {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-items: center;
+    gap: var(--pf-hero-gap, 2rem);
+    margin-block: var(--pf-block-gap, 1.5rem);
+}
+
+.pf-hero__body,
+.pf-hero__media {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: calc((var(--pf-hero-breakpoint, 40rem) - 100%) * 999);
+    min-width: 0;
+}
+
+.pf-hero__title {
+    margin: 0;
+    font-size: var(--pf-hero-title-size, 2.5em);
+    line-height: 1.15;
+}
+
+.pf-hero__text {
+    margin-block: 0.75em 0;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+    white-space: pre-line;
+}
+
+.pf-hero__action {
+    margin-block: 1.5em 0;
+}
+
+.pf-hero__button {
+    display: inline-block;
+    padding: 0.6em 1.2em;
+    border-radius: var(--pf-block-radius, 0.5rem);
+    background: var(--pf-block-accent, currentColor);
+    color: var(--pf-hero-button-color, Canvas);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pf-hero__media img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--pf-block-radius, 0.5rem);
+}

@@ -17,6 +17,7 @@ use Preflow\Data\Migration\Grammar\TextCollations;
 use Preflow\Data\Migration\MigrationColumns;
 use Preflow\Data\Migration\Schema;
 use Preflow\Data\Search\LooseFields;
+use Preflow\Data\Search\SearchTexts;
 use Preflow\Data\TypeDefinition;
 
 /**
@@ -341,8 +342,9 @@ final class RecordTableSync
     /**
      * The columns besides the id, each with its kind: the field's (a scope field of a unique
      * field and a field of a composite index count as indexed), free text for extra columns and
-     * in untyped tables, and the change date (ChangeDates::FIELD, a date; since 0.84.0) of a type
-     * that keeps them. A text field's column (TextColumns) is marked text, in untyped tables
+     * in untyped tables, the change date (ChangeDates::FIELD, a date; since 0.84.0) of a type
+     * that keeps them, and the search text (SearchTexts::FIELD, long text by the text rule; since
+     * 0.95.0) of a type that keeps one (SearchTexts::applies()). A text field's column (TextColumns) is marked text, in untyped tables
      * too (they hold copies of the records, queried by the same type), so it compares by the
      * text rule; every other column exactly. On a grammar with full-text indexes the exact fields
      * and lists a full-text type's index covers (TextColumns::exactInFullText()) take the rule's
@@ -381,6 +383,11 @@ final class RecordTableSync
         // compared exactly (free text in an untyped table, as every column there).
         if ($def->changeDates) {
             $specs[ChangeDates::FIELD] ??= new ColumnSpec(ChangeDates::FIELD, $typed ? ColumnKind::Date : ColumnKind::Text);
+        }
+        // The search text (SearchTexts, since 0.95.0) of a type that keeps one: long text, matched by
+        // the text rule like the text fields (and in the full-text index with them).
+        if ($this->dm->searchTexts()->applies($def)) {
+            $specs[SearchTexts::FIELD] ??= new ColumnSpec(SearchTexts::FIELD, ColumnKind::Text, text: true);
         }
         unset($specs[$def->idField]);
 

@@ -55,7 +55,10 @@ final class Banner extends BlockComponent
 - **`key`** is what the stored data names (`"_block": "banner"`). Keep it when you rename the
   class, and the stored blocks stay yours. Two classes with the same key fail when the registry is first built (the first page with blocks, the editor, or `preflow optimize`), naming both.
 - **`label`**, **`group`**, **`icon`** and **`description`** are for an editor (Folio's lists the
-  blocks by group). A block without a group is in `Block::DEFAULT_GROUP` ("Blocks").
+  blocks by group). A block without a group is in `Block::DEFAULT_GROUP` ("Blocks"). The picker
+  shows the site's groups first, then each package's in the order the package states them: the
+  order its `extra.preflow.blocks-on-request`, then `extra.preflow.blocks`, first name a block of
+  the group (since 0.95; switching a block off or replacing it keeps that order).
 - **`family`** (since 0.75) says what kind of content the block holds, a `Preflow\Data\TypeFamily`
   (`Page`, `Reference`, `Asset`, `Member`, `Shop`, `Live`): an editor tints the block's tile with it
   (Folio's block cards and picker). Without one the tile is neutral.
@@ -108,6 +111,32 @@ final class Quote
 The banner above prints its quotes in its own template. `blocks()` skips a data-only block it
 meets on its own.
 
+### Blocks offered only inside another (0.95)
+
+Some blocks mean nothing on their own: a card outside a row of cards, a question outside an FAQ.
+Declare them `nested`:
+
+```php
+#[Block(key: 'faq_item', label: 'Question', nested: true)]
+final class FaqItem { /* … */ }
+```
+
+A nested block is offered only by a field that lists it in `allowed` (`#[BlockField(type: 'blocks',
+allowed: ['faq_item'])]`). A blocks field without `allowed`, or an area whose `allowed` leaves it out,
+does not offer it: `BlockRegistry::grouped()` (what an editor's picker shows) leaves it out, and a
+save that places it there anyway is refused by the core, through Folio's form and the API alike, with
+`validation.blocks.nested_only` at `<field>.<uid>._block`, naming the block's label (translated in
+the request's language when it is a lang key):
+
+```
+"Question" can only be placed inside a block that offers it.
+```
+
+An area whose `allowed` leaves it out refuses it once, as any block the area does not take.
+`BlockDefinition::$nested` holds the flag, and `ContentDescription::sections()` tells an API client
+(`"nested": true`), so a client-built editor offers it in the same places. Nested blocks are usually
+data-only, as here: the parent's template prints them.
+
 ### From a package
 
 A package brings its block types by being installed: list them in its `composer.json`.
@@ -122,17 +151,79 @@ A package brings its block types by being installed: list them in its `composer.
 
 A listed class without `#[Block]` fails when the registry is first built (the first page with blocks, the editor, or `preflow optimize`), naming the package.
 
+#### Blocks a site asks for (0.95)
+
+Installing a package should not change what a site's editors are offered. A package with many
+blocks (preflow/block-library) lists them under `blocks-on-request` instead, and they stay off
+until the site asks:
+
+```json
+"extra": {
+    "preflow": {
+        "blocks": ["Acme\\Cta\\CtaBlock"],
+        "blocks-on-request": ["Acme\\Cta\\Hero", "Acme\\Cta\\Gallery"]
+    }
+}
+```
+
+The site names the package in `config/blocks.php`:
+
+```php
+'packages' => [
+    'acme/cta' => true,                           // its blocks-on-request too
+    // 'acme/cta' => ['except' => ['gallery']],   // all but these keys; may name an always-on block too
+],
+```
+
+| What the site writes | What is registered |
+|---|---|
+| nothing | the package's `blocks`, as before 0.95 |
+| `'acme/cta' => true` | its `blocks` and its `blocks-on-request` |
+| `'acme/cta' => ['except' => ['gallery']]` | both, without the keys listed (an always-on key too) |
+
+The classes under `blocks-on-request` are checked like `blocks` whether or not a site switches them
+on. A mistake in `packages` stops the registry build and says what to write:
+
+```
+config/blocks.php packages names "acme/blocks", which is not installed; composer require it, or remove the entry.
+config/blocks.php packages "acme/cta" except names "galery"; the package's blocks are: hero, gallery, cta.
+config/blocks.php packages "acme/cta" is "yes"; write true to switch its blocks on, or ['except' => ['<block key>']] to leave some out.
+```
+
+`BlocksConfig::$packages` holds the normalised map. Switching a package on or off rebuilds
+`blocks.cache` and is part of the boot manifest's drift check.
+
+#### A site block replaces a package block (0.95)
+
+A site that wants another `hero` than the package's writes its own block with the key `hero`. A
+block of the site (`app/Components`, `app/Blocks` or `config/blocks.php` `classes`) replaces a
+package block with the same key: the editor offers one `hero`, and stored heroes render with the
+site's template. Two site blocks with one key, or two package blocks with one key, still stop the
+registry build, naming both classes.
+
+A replacement is never silent. The registry lists each one:
+
+```php
+$blocks->replaced();
+// ['hero' => ['site' => App\Components\Blocks\Hero\Hero::class, 'package' => Acme\Cta\Hero::class]]
+```
+
+It is kept in the boot manifest and in `blocks.cache` like the rest of the registry.
+
 ## Render
 
 ```twig
 {{ blocks(page.sections) }}
 ```
 
-`blocks(items, preview = false)` takes the stored list (or its JSON) and renders each block
+`blocks(items, preview = null)` takes the stored list (or its JSON) and renders each block
 through its component, in order:
 
 - **Language:** translatable fields hold one value per language (`{"en": "…", "de": "…"}`); a block
-  gets the value of the current locale (`BlockLocale`, below).
+  gets the value of the current locale (`BlockLocale`, below), with the fallback chain, as a record's
+  translatable field does: a language the site does not configure (dropped, or from an import) does
+  not hide the text. Only fields declared `translatable` are read as such a map; an asset's or a
+  link's object stays as stored (`BlockRegistry::localized()`, since 0.95).
 - **Nesting:** a block template renders its own `blocks` fields with `blocks(children)`. Every
   level renders; stored blocks with more levels than `max_depth` (older data, an import) log one
   warning per request (the site's PSR logger, else `error_log()`).
@@ -141,7 +232,11 @@ through its component, in order:
   while rendering is contained by the component error boundary.
 - **Preview:** `blocks(items, true)` marks each block's own root element (no wrapper) with
   `data-block="<uid>"` and `data-block-label`, nested blocks included, so an editor can find
-  them on the page.
+  them on the page. Without the second argument (since 0.95), `blocks(items)` marks them when
+  the render is an editor's preview (the render context's purpose is `Purpose::Preview`), so a
+  page template written for the public site shows the marks in a whole-page preview too.
+  `blocks(items, false)` turns the marks off there; a visit, a share-link preview and a fragment
+  are never marked.
 
 Values reach the template as stored. Escape them as usual (`{{ title }}`). One exception (since
 0.91): a field its `show_when` hides reaches the template as `null`, in the block and in every
@@ -152,9 +247,17 @@ The stored block keeps the value. For values you read yourself, ask the registry
 `folio_list`, `folio_find` and a page's `record` use it) and `$blocks->hiddenFieldsOf($key, $values)`.
 Without any `show_when`, they return what they are given.
 
+A write keeps the value as well (0.95): a field its `show_when` hides takes the stored block's value
+whatever the write gives (`null`, as the API reads it, another value, or nothing), in a `blocks`
+field and nested blocks as in `_areas` and `areas` fields. The stored block is found by its `_uid`
+anywhere in the stored value. A new block keeps nothing for a hidden field. So an API client that
+reads a record and writes it back unchanged never loses a hidden value: every write through
+`RecordInput` or `LayoutInput` (Folio's form, a REST API) keeps it alike.
+
 In PHP, the same renderer: `$container->get(Preflow\Blocks\BlockRenderer::class)->render($items)`.
 The registry of all block types is `Preflow\Blocks\BlockRegistry` (`all()`, `get($key)`,
-`grouped($allowed)`).
+`grouped(?array $allowed = null)`: `null` for a field without `allowed`, which leaves nested-only
+blocks out, and `replaced()`).
 
 ## Storage
 
@@ -211,7 +314,20 @@ DataManager's `FieldKinds` (`FieldKinds::valueOf()`), for readers and writers of
 | Value | Shape | Does |
 |---|---|---|
 | `Values\BlocksFieldValue` | `blocks` | each block field read and written through its own value (a number stored as `"3"` reads `3`, rich text cleaned, locale maps kept), a field its `show_when` hides read as `null`; `references()` lists the records and assets every block points at |
-| `Values\AreasFieldValue` | `areas_value` | read as `LayoutResource::areasField()`, each block as above; `merge()` is `LayoutInput::mergeField()` |
+| `Values\AreasFieldValue` | `areas_value` | read as `{"layout", "resolved", "areas", "unplaced"}` (the layout of the field's set it shows with, its areas in order, the stored areas it lacks), each block as above; `merge()` is `LayoutInput::mergeField()` |
+
+Both give their blocks' words to the search text of a type that searches its values
+(`"searchValues": true`, 0.95; the data README, "Searching structured values"), and so do a page's
+`_areas`: the text fields inside every block (`string`, `text`, `richtext` without its tags), at
+any depth, and the words of a block field whose own value gives words (a link's label, a table's
+cells). Code and the other kinds give none. A block field leaves itself out with
+`config: ['searchable' => false]`; one declared hidden gives none (unless it says
+`'searchable' => true`), and one its `show_when` hides gives none until it shows again.
+Only the areas a layout shows count (an areas field's stored layout, a page's `_layout` or the pin
+of its slug): an area the layout lacks is never rendered and gives no words, and a write of the
+layout (or of a pinned type's slug) recomputes the text. After changing a type's `pinned` layouts
+or the areas of a layout or an area layout set in code, run `preflow search:rebuild`: stored texts
+follow the old areas until then.
 
 ## Page layouts (0.92)
 
@@ -359,13 +475,14 @@ core's read, write and describe classes (preflow/data's `RecordOutput`, `RecordI
 
 So a controller reads a page with `$output->toArray($record)` and gets the layout keys beside the
 fields, and `$input->update($record, $body)` takes them from the body. The direct calls below stay
-for 0.92 code: `LayoutResource::toArray()`, `areasField()` and `LayoutInput::mergeField()` are
-deprecated since 0.93.0 (removed no earlier than 0.95), their output unchanged; `ContentDescription::toArray()`
+for 0.92 code: `LayoutResource::toArray()` and `LayoutInput::mergeField()` are
+deprecated since 0.93.0 (removed no earlier than 0.95), their output unchanged; `areasField()` was
+removed in 0.95 (read an `areas` field through `RecordOutput`, which reads it through its value); `ContentDescription::toArray()`
 keeps its version 1 output byte for byte.
 
 | Class | Does |
 |---|---|
-| `LayoutResource::toArray($record)` | the page's `_layout`, its `_areas` and its `_unplaced` areas as JSON-safe data; `areasField($field, $value)` does the same for an `areas` field |
+| `LayoutResource::toArray($record)` | the page's `_layout`, its `_areas` and its `_unplaced` areas as JSON-safe data |
 | `LayoutInput::merge($def, $stored, $input)` | the values after a body `{"_layout": "…", "_areas": {…}}`: only the areas the body names change, every other keeps its blocks, a block without `_uid` gets a fresh one |
 | `ContentDescription::toArray()` | blocks, layouts, area layout sets and the types' layouts as one array with `"version": 1`, declared data only, for an OpenAPI or GraphQL schema builder |
 
@@ -376,8 +493,13 @@ not 16 hex digits, a value of the wrong shape), naming the key. You then save th
 **Hidden block fields (0.94).** A block field declared `"hidden": true` stays out of the API, as a
 type's own hidden field does since 0.93: it is not in the read output (blocks, `areas` fields,
 `_areas`, `_unplaced`), not in the description, and a write that sends it is refused as
-`unknown_field` at `<field>.<uid>.<leaf>`. A write that leaves it out keeps its stored value. Folio's
-form still edits it (it merges with `LayoutInput::merge(…, hiddenFields: true)`).
+`unknown_field` at `<field>.<uid>.<leaf>`, naming the block's label in the request's language (0.95:
+a key-shaped label is translated). A write that leaves it out keeps its stored value: the stored
+block with the same `_uid` is found anywhere in the stored value (0.95), so a block moved into
+another block or to another area keeps it. Folio's form still edits it (it merges with
+`LayoutInput::merge(…, hiddenFields: true)`). Since a uid finds the stored block, a write to a
+`blocks` field that gives one `_uid` to two blocks anywhere in its list is refused (0.95,
+`uid_twice` at `<field>.<i>._uid`, as `_areas` and `areas` fields refuse it).
 
 The keys start with an underscore, as they are stored: an underscore key is a system value, never
 a field of your type. So a type with layouts can still have its own field called `layout` (a
@@ -515,6 +637,8 @@ return [
     'layouts' => [App\Layouts\Landing::class],
     // Where blocks.cache is kept: storage/cache by default, or a path (absolute, or from the project root).
     'cache_path' => null,
+    // Installed packages whose blocks-on-request the site switches on (since 0.95; "From a package").
+    'packages' => ['preflow/block-library' => true],
 ];
 ```
 

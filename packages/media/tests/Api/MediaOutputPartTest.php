@@ -11,9 +11,6 @@ use Preflow\Blocks\Layouts\AreaDefinition;
 use Preflow\Blocks\Layouts\AreaLayout;
 use Preflow\Blocks\Layouts\AreaLayoutSet;
 use Preflow\Blocks\Layouts\AreaLayoutSets;
-use Preflow\Blocks\Layouts\LayoutRegistry;
-use Preflow\Blocks\Layouts\LayoutResource;
-use Preflow\Blocks\Layouts\PageLayouts;
 use Preflow\Blocks\Values\AreasFieldValue;
 use Preflow\Blocks\Values\BlocksFieldValue;
 use Preflow\Data\DataManager;
@@ -216,10 +213,9 @@ final class MediaOutputPartTest extends TestCase
         ], fallback: '1-1'));
         $blocks = new BlocksFieldValue(static fn (): BlockRegistry => $registry, $kinds);
         $kinds->value('blocks', $blocks);
-        $resource = new LayoutResource(new PageLayouts(new LayoutRegistry(), $dm->getTypeRegistry() ?? self::fail('no types'), $registry), $registry, $sets);
         $kinds->value('areas', new AreasFieldValue(
             $blocks,
-            static fn (): LayoutResource => $resource,
+            static fn (): AreaLayoutSets => $sets,
             static fn (): never => throw new \LogicException('no writes here'),
         ));
     }

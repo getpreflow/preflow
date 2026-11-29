@@ -7,6 +7,8 @@ namespace Preflow\Testing\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.95.0: data 0.95.0 (Search\SearchTexts and Values\HoldsSearchText, with which StorageDriverContract checks
+ * that a driver finds the words of structured values).
  * Since 0.90: data 0.90 (the number rule and the overflow refusal of Add and of counters, Driver\FailsOverflow, that DialectContract and StorageDriverContract check).
  * Since 0.88: core 0.88 (ActionCall's token:/endpointUrl:, which HypermediaDriverContract passes); htmx 0.88
  * (ComponentEndpoint::TOKEN_FIELD, which WebApplication::componentAction() sends, and the endpoint that reads it).
@@ -43,10 +45,10 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame(['preflow/auth' => '<0.81.0', 'preflow/core' => '<0.88.0', 'preflow/data' => '<0.93.0', 'preflow/htmx' => '<0.88.0', 'preflow/view' => '<0.86.0', 'preflow/components' => '<0.86.0'], $composer['conflict'] ?? null);
+        $this->assertSame(['preflow/auth' => '<0.81.0', 'preflow/core' => '<0.88.0', 'preflow/data' => '<0.95.0', 'preflow/htmx' => '<0.88.0', 'preflow/view' => '<0.86.0', 'preflow/components' => '<0.86.0'], $composer['conflict'] ?? null);
         $this->assertSame('^0.88.0 || @dev', $composer['require']['preflow/core'] ?? null);
         $this->assertSame('^0.88.0 || @dev', $composer['require']['preflow/htmx'] ?? null);
-        $this->assertSame('^0.93.0 || @dev', $composer['require']['preflow/data'] ?? null);
+        $this->assertSame('^0.95.0 || @dev', $composer['require']['preflow/data'] ?? null);
         foreach (['view', 'components'] as $package) {
             $this->assertSame('^0.86.0 || @dev', $composer['require']['preflow/' . $package] ?? null, $package);
         }

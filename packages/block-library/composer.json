@@ -1,26 +1,31 @@
 {
     "name": "preflow/block-library",
-    "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list)",
+    "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list), hero, text, image, gallery (with an optional lightbox), quote, divider, call to action, cards, video (a privacy player), table, FAQ",
     "type": "library",
     "license": "MIT",
     "require": {
         "php": ">=8.4",
-        "preflow/blocks": "^0.92.0 || @dev",
+        "preflow/blocks": "^0.95.0 || @dev",
         "preflow/components": "^0.91.0 || @dev",
         "preflow/core": "^0.91.0 || @dev",
+        "preflow/fields": "^0.95.0 || @dev",
         "preflow/i18n": "^0.91.0 || @dev",
+        "preflow/media": "^0.94.0 || @dev",
         "preflow/view": "^0.91.0 || @dev"
     },
     "require-dev": {
         "phpunit/phpunit": "^11.0",
         "preflow/blade": "^0.91.0 || @dev",
+        "preflow/publishing": "^0.93.0 || @dev",
         "preflow/twig": "^0.91.0 || @dev"
     },
     "conflict": {
-        "preflow/blocks": "<0.92.0",
+        "preflow/blocks": "<0.95.0",
         "preflow/components": "<0.91.0",
         "preflow/core": "<0.91.0",
+        "preflow/fields": "<0.95.0",
         "preflow/i18n": "<0.91.0",
+        "preflow/media": "<0.94.0",
         "preflow/view": "<0.91.0"
     },
     "autoload": {
@@ -37,6 +42,21 @@
         "preflow": {
             "blocks": [
                 "Preflow\\BlockLibrary\\Columns\\Columns"
+            ],
+            "blocks-on-request": [
+                "Preflow\\BlockLibrary\\Hero\\Hero",
+                "Preflow\\BlockLibrary\\Text\\Text",
+                "Preflow\\BlockLibrary\\Image\\Image",
+                "Preflow\\BlockLibrary\\Gallery\\Gallery",
+                "Preflow\\BlockLibrary\\Quote\\Quote",
+                "Preflow\\BlockLibrary\\Divider\\Divider",
+                "Preflow\\BlockLibrary\\CallToAction\\CallToAction",
+                "Preflow\\BlockLibrary\\Cards\\Cards",
+                "Preflow\\BlockLibrary\\Card\\Card",
+                "Preflow\\BlockLibrary\\Video\\Video",
+                "Preflow\\BlockLibrary\\Table\\Table",
+                "Preflow\\BlockLibrary\\Faq\\Faq",
+                "Preflow\\BlockLibrary\\FaqItem\\FaqItem"
             ],
             "translations": {
                 "block-library": { "path": "lang", "scope": "public" }

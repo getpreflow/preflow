@@ -103,6 +103,16 @@ final class ContentDescriptionTest extends BlocksAppTestCase
         $this->assertArrayNotHasKey('secret', $this->app()->container()->get(ContentDescription::class)->sections()['blocks']['section']['fields'], 'nor in the one description');
     }
 
+    public function test_a_nested_only_block_is_told_in_the_one_description(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaq::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaqItem::class], 'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Home::class]];\n");
+        $blocks = $this->app()->container()->get(ContentDescription::class)->sections()['blocks'];
+
+        $this->assertTrue($blocks['faq_item']['nested']);
+        $this->assertFalse($blocks['faq']['nested']);
+        $this->assertArrayNotHasKey('nested', $this->description()['blocks']['faq_item'], 'toArray() keeps 0.92\'s keys');
+    }
+
     /** @return array<string, mixed> */
     private function description(): array
     {

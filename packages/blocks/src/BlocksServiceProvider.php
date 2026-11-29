@@ -50,6 +50,7 @@ use Preflow\Data\TypeRegistry;
 use Preflow\Data\Schema\ColumnKind;
 use Preflow\Data\Values\CoreValues;
 use Preflow\Data\Values\StoredCleaning;
+use Preflow\I18n\Translator;
 use Preflow\Validation\RuleFactory;
 use Preflow\Validation\ValidationContext;
 use Preflow\Validation\ValidatorFactory;
@@ -60,8 +61,12 @@ use Preflow\View\TemplateFunctionDefinition;
 /**
  * Blocks: the registry of every class carrying #[Block] — component blocks found under
  * app/Components, data-only blocks under app/Blocks (App\Blocks\…), the classes installed
- * packages list in composer.json extra.preflow.blocks and config/blocks.php 'classes' —
- * and the renderer behind the template function blocks(items, preview = false).
+ * packages list in composer.json extra.preflow.blocks, those they list in
+ * extra.preflow.blocks-on-request when config/blocks.php 'packages' switches them on (since 0.95;
+ * 'except' leaves single blocks out), and config/blocks.php 'classes'; a site's block with a
+ * package block's key replaces it (BlockRegistry::replaced()) —
+ * and the renderer behind the template function blocks(items, preview = null): without the flag,
+ * blocks are marked in a Purpose::Preview render (since 0.95); an explicit false turns that off.
  *
  * The registry is a boot-manifest catalog ("blocks"); without a manifest it is cached in
  * blocks.cache when debug is off (Settings → Cache and cache:clear list it). The renderer
@@ -97,6 +102,8 @@ use Preflow\View\TemplateFunctionDefinition;
  * Field values (since 0.93): with a DataManager, BlocksFieldValue and AreasFieldValue on its
  * FieldKinds (read, written and cleaned through each block field's own value), and a page's
  * "_areas" cleaned on every typed write for the types with layouts (StoredCleaning::systemKey()).
+ * Since 0.95 both give their blocks' words to the search text (HoldsSearchText), and so does a
+ * page's "_areas" for a type with "searchValues" (Search\SearchTexts::systemKey()).
  * The default BlockTextCleaner is CoreBlockTextCleaner: rich text is cleaned on render without
  * Folio too.
  *
@@ -126,11 +133,12 @@ final class BlocksServiceProvider extends ServiceProvider
             return BlockRegistry::fromArray($app->bootManifest()->remember('blocks', static fn (): array => BlockRegistry::discover(
                 $components,
                 $app->basePath('app/Blocks'),
-                // Installed packages' blocks (composer.json extra.preflow.blocks), then config/blocks.php's.
-                [...self::packageClasses($app), ...$config->classes],
+                $config->classes,
                 $config->cacheFile,
                 useCache: !$app->config()->get('app.debug', false),
                 checks: $c->get(BlockFieldChecks::class)->all(),
+                // Installed packages' blocks the site switched on (registered before config/blocks.php's 'classes').
+                packageClasses: self::switchedOnClasses($app, $config),
             )->toArray(), [$app->basePath('app/Blocks'), $app->basePath('app/Components')]));
         });
         $app->bootManifest()->whenBuilding(static function (Application $app): void {
@@ -213,10 +221,11 @@ final class BlocksServiceProvider extends ServiceProvider
         $container->get(CacheRegistry::class)->register(new FileCache('layouts', 'Page layouts', $container->get(BlocksConfig::class)->layoutsCacheFile));
 
         if ($container->has(TemplateEngineInterface::class)) {
-            // blocks(items, preview = false): a blocks field rendered through its blocks' components.
+            // blocks(items, preview = null): a blocks field rendered through its blocks' components;
+            // without the flag, marked in a Purpose::Preview render (since 0.95), false: never marked.
             $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
                 name: 'blocks',
-                callable: static fn (mixed $blocks, bool $preview = false): string => $container->get(BlockRenderer::class)->render($blocks, $preview),
+                callable: static fn (mixed $blocks, ?bool $preview = null): string => $container->get(BlockRenderer::class)->render($blocks, $preview),
                 isSafe: true,
             ));
             // preview_mark(type, record) (since 0.92): a linked record's element marked for the editor.
@@ -299,38 +308,149 @@ final class BlocksServiceProvider extends ServiceProvider
 
     /**
      * Classes installed packages list in composer.json extra.preflow.blocks (or, with $kind
-     * "layouts", extra.preflow.layouts; read from vendor/composer/installed.json through the boot
-     * manifest). Installing the package is enough.
+     * "layouts", extra.preflow.layouts; with "blocks-on-request", since 0.95, the blocks a site
+     * switches on in config/blocks.php 'packages'; read from vendor/composer/installed.json through
+     * the boot manifest), of every installed package. The registry registers the "blocks" of every
+     * installed package and the "blocks-on-request" of those the site lists, as
+     * config/blocks.php 'packages' says (switchedOnClasses()).
      *
-     * @param 'blocks'|'layouts' $kind
+     * @param 'blocks'|'blocks-on-request'|'layouts' $kind
      * @return list<class-string>
      */
     public static function packageClasses(Application $app, string $kind = 'blocks'): array
     {
-        $layouts = $kind === 'layouts';
-        $attribute = $layouts ? Layout::class : Block::class;
         $classes = [];
         foreach ($app->installedPackages() as $package) {
-            $declared = InstalledPackages::extra($package, 'preflow.' . $kind);
-            if ($declared === null) {
+            $classes = [...$classes, ...self::declaredBy($package, $kind)];
+        }
+
+        return $classes;
+    }
+
+    /**
+     * The block classes of installed packages the site switched on: each package's
+     * extra.preflow.blocks, and its extra.preflow.blocks-on-request when config/blocks.php
+     * 'packages' lists it (true, or ['except' => [keys]] to leave those blocks out, always-on ones
+     * too; BlocksConfig::fromApp() refused any other value). Refused here: a listed package that is
+     * not installed, an "except" key the package has no block for.
+     *
+     * @return list<class-string>
+     * @throws BlockConfigException
+     */
+    private static function switchedOnClasses(Application $app, BlocksConfig $config): array
+    {
+        $installed = [];
+        foreach ($app->installedPackages() as $package) {
+            $installed[(string) ($package['name'] ?? '')] = $package;
+        }
+        $except = [];
+        foreach ($config->packages as $name => $value) {
+            if (!isset($installed[$name])) {
+                throw new BlockConfigException("config/blocks.php packages names \"{$name}\", which is not installed; composer require it, or remove the entry.");
+            }
+            $except[$name] = $value === true ? [] : $value['except'];
+        }
+
+        $classes = [];
+        foreach ($installed as $name => $package) {
+            $always = self::declaredBy($package, 'blocks');
+            // Checked whether or not the site asks for them, so a package's mistake shows where it is installed.
+            $onRequest = self::declaredBy($package, 'blocks-on-request');
+            if (!isset($except[$name])) {
+                $classes = [...$classes, ...self::inGroupOrder($always, [...$onRequest, ...$always])];
                 continue;
             }
-            $what = 'extra.preflow.' . $kind;
-            $name = (string) ($package['name'] ?? '?');
-            $refuse = static fn (string $message): \RuntimeException => $layouts ? new LayoutConfigException($message) : new BlockConfigException($message);
-            if (!is_array($declared)) {
-                throw $refuse("Package {$name}: {$what} must be a list of class names.");
+            $keys = [];
+            foreach ([...$onRequest, ...$always] as $class) {
+                $keys[$class] = self::keyOf($class);
             }
-            foreach ($declared as $class) {
-                $class = is_string($class) ? ltrim($class, '\\') : '';
-                if ($class === '' || !class_exists($class)) {
-                    throw $refuse("Package {$name}: {$what} lists " . ($class !== '' ? "{$class}, which is not a class" : 'a value that is not a class name') . '.');
+            foreach ($except[$name] as $key) {
+                if (!in_array($key, $keys, true)) {
+                    throw new BlockConfigException("config/blocks.php packages \"{$name}\" except names \"{$key}\"; the package's blocks are: " . implode(', ', array_unique($keys)) . '.');
                 }
-                if ((new \ReflectionClass($class))->getAttributes($attribute, \ReflectionAttribute::IS_INSTANCEOF) === []) {
-                    throw $refuse("Package {$name}: {$what} lists {$class}, which has no #[" . $attribute . '].');
-                }
-                $classes[] = $class;
             }
+            // Registered in the package's order: its always-on blocks, then those on request, by the
+            // package's group order (inGroupOrder()).
+            $switchedOn = [];
+            foreach ([...$always, ...array_keys($keys)] as $class) {
+                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $switchedOn, true)) {
+                    $switchedOn[] = $class;
+                }
+            }
+            $classes = [...$classes, ...self::inGroupOrder($switchedOn, [...$onRequest, ...$always])];
+        }
+
+        return $classes;
+    }
+
+    /** @param class-string $class a class with #[Block] (declaredBy() checked it) */
+    private static function keyOf(string $class): string
+    {
+        return self::blockOf($class)->key;
+    }
+
+    /** @param class-string $class a class with #[Block] (declaredBy() checked it) */
+    private static function blockOf(string $class): Block
+    {
+        return (new \ReflectionClass($class))->getAttributes(Block::class, \ReflectionAttribute::IS_INSTANCEOF)[0]->newInstance();
+    }
+
+    /**
+     * A package's classes by the package's group order (since 0.95): the order its lists, $declared
+     * (blocks-on-request, then blocks), first name a block of each group, so the picker offers its
+     * groups as the package states them (BlockRegistry::grouped()) whichever blocks a site switched
+     * off or replaced. Classes of one group keep their order.
+     *
+     * @param list<class-string> $classes
+     * @param list<class-string> $declared
+     * @return list<class-string>
+     */
+    private static function inGroupOrder(array $classes, array $declared): array
+    {
+        $order = [];
+        foreach ($declared as $class) {
+            $order[self::blockOf($class)->group] ??= count($order);
+        }
+        $rank = [];
+        foreach ($classes as $i => $class) {
+            $rank[$class] = [$order[self::blockOf($class)->group] ?? count($order), $i];
+        }
+        usort($classes, static fn (string $a, string $b): int => $rank[$a] <=> $rank[$b]);
+
+        return $classes;
+    }
+
+    /**
+     * The classes one installed package lists in extra.preflow.<kind>, each checked: a class with
+     * #[Block] (#[Layout] for "layouts").
+     *
+     * @param array<string, mixed> $package an installed.json entry
+     * @return list<class-string>
+     */
+    private static function declaredBy(array $package, string $kind): array
+    {
+        $declared = InstalledPackages::extra($package, 'preflow.' . $kind);
+        if ($declared === null) {
+            return [];
+        }
+        $layouts = $kind === 'layouts';
+        $attribute = $layouts ? Layout::class : Block::class;
+        $what = 'extra.preflow.' . $kind;
+        $name = (string) ($package['name'] ?? '?');
+        $refuse = static fn (string $message): \RuntimeException => $layouts ? new LayoutConfigException($message) : new BlockConfigException($message);
+        if (!is_array($declared)) {
+            throw $refuse("Package {$name}: {$what} must be a list of class names.");
+        }
+        $classes = [];
+        foreach ($declared as $class) {
+            $class = is_string($class) ? ltrim($class, '\\') : '';
+            if ($class === '' || !class_exists($class)) {
+                throw $refuse("Package {$name}: {$what} lists " . ($class !== '' ? "{$class}, which is not a class" : 'a value that is not a class name') . '.');
+            }
+            if ((new \ReflectionClass($class))->getAttributes($attribute, \ReflectionAttribute::IS_INSTANCEOF) === []) {
+                throw $refuse("Package {$name}: {$what} lists {$class}, which has no #[" . $attribute . '].');
+            }
+            $classes[] = $class;
         }
 
         return $classes;
@@ -391,6 +511,20 @@ final class BlocksServiceProvider extends ServiceProvider
             return $container->get(PageLayouts::class)->forType($def->key) === null
                 ? $value
                 : self::blocksValue($container, $data->fieldKinds())->cleanAreaMap($value);
+        });
+        // A page's areas give their blocks' words to the search text of a type that searches its
+        // values (0.95, "searchValues": true; SearchTexts counts the key only for such types): the
+        // areas its layout shows (the stored "_layout", or the pin of its slug), as the page renders
+        // them, so a write of "_layout" or of the slug of a pinned type recomputes the text.
+        $data->searchTexts()->systemKey(PageLayouts::AREAS, static function (mixed $value, TypeDefinition $def, array $values = []) use ($container, $data): array {
+            $resolved = $container->get(PageLayouts::class)->resolveValues($def, [PageLayouts::AREAS => $value] + $values);
+
+            return $resolved === null ? [] : self::blocksValue($container, $data->fieldKinds())->listsText($resolved->placement->placed());
+        }, static function (TypeDefinition $def) use ($container): array {
+            // A type without page layouts holds no areas to search: its writes read nothing for them.
+            $type = $container->get(PageLayouts::class)->forType($def->key);
+
+            return $type === null ? [] : [PageLayouts::AREAS, PageLayouts::LAYOUT, ...($type->pinned === [] ? [] : [$type->slugField])];
         });
         // `preflow migrate` and `db:check` print what needs a person: layouts without a class, pins without a page, pages on an unavailable layout.
         $container->get(MigrationRegistry::class)->warning('blocks.layouts', static fn (): array => (new LayoutReport(
@@ -463,7 +597,18 @@ final class BlocksServiceProvider extends ServiceProvider
             (new TypePreviews(self::typesOf($container), self::componentsOf($container)))->assertTypes();
 
             return true;
-        }, $manifest->isRecording() ? self::typesOf($container)->sources() : []);
+        }, $manifest->isRecording() ? self::typePreviewSources($container) : []);
+    }
+
+    /**
+     * What the `blocks.type_previews` check reads (0.95): the types' sources and app/Components,
+     * where a preview's component lives (one added, renamed or removed there changes the check).
+     *
+     * @return list<string>
+     */
+    private static function typePreviewSources(Container $container): array
+    {
+        return [...self::typesOf($container)->sources(), $container->get(Application::class)->basePath('app/Components')];
     }
 
     /**
@@ -554,7 +699,6 @@ final class BlocksServiceProvider extends ServiceProvider
         $container->singleton(LayoutResource::class, static fn (Container $c): LayoutResource => new LayoutResource(
             $c->get(PageLayouts::class),
             $c->get(BlockRegistry::class),
-            $c->get(AreaLayoutSets::class),
             $c->bound(DataManager::class) ? self::blocksValue($c, $c->get(DataManager::class)->fieldKinds()) : null,
         ));
         // Its part of the one read output (0.93): a page's layout and areas beside its fields.
@@ -566,6 +710,7 @@ final class BlocksServiceProvider extends ServiceProvider
             $c->get(BlockRegistry::class),
             $c->bound(ValidatorFactory::class) ? $c->get(ValidatorFactory::class) : new ValidatorFactory(new RuleFactory()),
             $c->get(AreaLayoutSets::class),
+            self::blockLabels($c),
         ));
         // Its part of the one write class (0.93): a page's layout and areas beside its fields.
         if ($container->bound(RecordParts::class)) {
@@ -592,6 +737,7 @@ final class BlocksServiceProvider extends ServiceProvider
             $c->bound(PageLayouts::class) ? $c->get(PageLayouts::class) : null,
             $data->fieldLabels(...),
             $c->get(AreaLayoutSets::class),
+            self::blockLabels($c),
         ));
         // Built on the first validated write, not at boot (the registry reflects over every block).
         $data->recordRules()->check(static fn (DynamicRecord $record, array $given): array => $container->get(BlockValueChecks::class)->errors($record->getType(), $record->toArray(), $given));
@@ -625,7 +771,7 @@ final class BlocksServiceProvider extends ServiceProvider
     /**
      * The values of the blocks and areas field types (0.93) on $kinds: BlocksFieldValue (shape
      * "blocks") and AreasFieldValue (shape "areas_value"), each block field through its own value
-     * of $kinds. The registry, LayoutResource and LayoutInput are asked on use.
+     * of $kinds. The registry, the area layout sets and LayoutInput are asked on use.
      */
     private static function registerValues(Container $container, FieldKinds $kinds): void
     {
@@ -633,7 +779,7 @@ final class BlocksServiceProvider extends ServiceProvider
         $kinds->value(BlockLists::BLOCKS, $blocks);
         $kinds->value(BlockLists::AREAS, new AreasFieldValue(
             $blocks,
-            static fn (): LayoutResource => $container->get(LayoutResource::class),
+            static fn (): AreaLayoutSets => $container->get(AreaLayoutSets::class),
             static fn (): LayoutInput => $container->get(LayoutInput::class),
         ));
     }
@@ -647,7 +793,28 @@ final class BlocksServiceProvider extends ServiceProvider
             static fn (): BlockRegistry => $container->get(BlockRegistry::class),
             $kinds,
             static fn (): ValidatorFactory => $container->bound(ValidatorFactory::class) ? $container->get(ValidatorFactory::class) : new ValidatorFactory(new RuleFactory()),
+            self::blockLabels($container),
         );
+    }
+
+    /**
+     * A block's label as a refusal names it (0.95): a key-shaped label ("block-library.columns.label")
+     * translated by the app's translator in the request's language (the render's, the admin's
+     * interface language on the admin surface), falling back as every text does; a plain label,
+     * an unknown key or a site without preflow/i18n: the label as declared.
+     *
+     * @return \Closure(string): string
+     */
+    private static function blockLabels(Container $container): \Closure
+    {
+        return static function (string $label) use ($container): string {
+            if (preg_match('/^[a-z][a-z0-9_-]*(\.[a-z0-9_]+)+$/', $label) !== 1 || !class_exists(Translator::class) || !$container->bound(Translator::class)) {
+                return $label;
+            }
+            $text = $container->get(Translator::class)->get($label);
+
+            return $text !== '' ? $text : $label;
+        };
     }
 
     /**

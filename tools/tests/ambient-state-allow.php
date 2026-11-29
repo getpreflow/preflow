@@ -35,6 +35,16 @@ return [
             'contextTranslator: static fn (): ?\\Preflow\\I18n\\Translator => Contexts::peek() !== null && $container->bound(\\Preflow\\I18n\\Translator::class)' => 'outside every render there is no locale to follow: validators answer in English (the documented default)',
         ],
     ],
+    'blocks/src/BlockRenderer.php' => [
+        'peek' => [
+            'return Contexts::peek()?->purpose === Purpose::Preview;' => 'outside every render blocks are not marked: only an editor\'s preview marks them without the flag (0.95)',
+        ],
+    ],
+    'block-library/src/Gallery/Gallery.php' => [
+        'peek' => [
+            '$ctx = Contexts::peek();' => 'outside every render the alt texts are read in the media library\'s default language, as media_image() reads them',
+        ],
+    ],
     'data/src/Validation/SelectRules.php' => [
         'peek' => [
             '$context = Contexts::peek();' => 'outside every render a select\'s labels are read in English, as Folio\'s texts are outside the admin (the documented default)',

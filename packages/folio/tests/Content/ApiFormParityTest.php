@@ -185,6 +185,38 @@ final class ApiFormParityTest extends TestCase
         }
     }
 
+    public function test_a_block_moved_to_another_parent_stores_the_same_row_through_the_form_and_the_api(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Folio\\Tests\\Fixtures\\Blocks\\KeeperBlock::class]];\n");
+        $outer = 'aaaaaaaaaaaaaaaa';
+        $inner = 'bbbbbbbbbbbbbbbb';
+        $this->writeModel('parity', ['label' => 'Parity', 'fields' => ['f' => ['type' => 'blocks']]]);
+        $seed = ['f' => [['_uid' => $outer, '_block' => 'keeper', 'title' => 'Outer', 'code' => 'o-1', 'children' => [
+            ['_uid' => $inner, '_block' => 'keeper', 'title' => 'Inner', 'code' => 'i-2', 'children' => []],
+        ]]]];
+        $this->working('parity', 'form', $seed);
+        $this->working('parity', 'api', $seed);
+
+        // The inner block moves to the top and the outer one into it. The form edits the hidden
+        // field and posts it; the API cannot write it, and keeps what the block of that uid stored.
+        $post = ['f' => ['_order' => [$inner], $inner => ['_block' => 'keeper', 'title' => 'Inner', 'code' => 'i-2', 'children' => [
+            '_order' => [$outer], $outer => ['_block' => 'keeper', 'title' => 'Outer', 'code' => 'o-1', 'children' => ['_order' => []]],
+        ]]]];
+        $body = [['_uid' => $inner, '_block' => 'keeper', 'title' => 'Inner', 'children' => [
+            ['_uid' => $outer, '_block' => 'keeper', 'title' => 'Outer', 'children' => []],
+        ]]];
+
+        $response = $this->post('/folio/parity/form', $post + ['_locale' => 'en']);
+        $this->assertSame(302, $response->getStatusCode(), (string) $response->getBody());
+        $dm = $this->app()->container()->get(DataManager::class);
+        $dm->saveType($this->app()->container()->get(RecordInput::class)->update($dm->findType('parity', 'api') ?? self::fail('no record'), ['f' => $body]));
+
+        $this->assertSame($this->row('form'), $this->row('api'), 'the same stored row');
+        $stored = $this->row('api')['f'];
+        $stored = is_string($stored) ? json_decode($stored, true) : $stored;
+        $this->assertSame(['i-2', 'o-1'], [$stored[0]['code'], $stored[0]['children'][0]['code']], 'each hidden value kept with its block');
+    }
+
     public function test_number_field_refuses_text_through_the_form_and_the_api(): void
     {
         $this->writeModel('priced', ['label' => 'Priced', 'fields' => ['price' => ['type' => 'number']]]);

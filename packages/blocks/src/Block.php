@@ -25,5 +25,14 @@ final class Block
          * @since 0.75
          */
         public readonly ?TypeFamily $family = null,
+        /**
+         * Offered only inside a block whose blocks field lists it in "allowed" (a FAQ's items, a
+         * card of a cards block): left out of the picker of every other field
+         * (BlockRegistry::grouped()), and a write placing it in a field or area that does not list
+         * it is refused (BlockValueChecks, validation.blocks.nested_only).
+         *
+         * @since 0.95
+         */
+        public readonly bool $nested = false,
     ) {}
 }

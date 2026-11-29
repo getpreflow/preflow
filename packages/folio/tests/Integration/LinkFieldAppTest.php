@@ -259,6 +259,26 @@ final class LinkFieldAppTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_record_titles_follow_the_render_context(): void
+    {
+        // p1 published, then changed in its working copy; p2 never published; p3 published, then deleted.
+        $this->publishPost('p1', 'Hello world', 'hello');
+        $this->working('post', 'p1', ['title' => ['en' => 'Hello draft'], 'slug' => ['en' => 'hello'], '_locales' => ['en']]);
+        $this->working('post', 'p2', ['title' => ['en' => 'Only a draft'], 'slug' => ['en' => 'draft'], '_locales' => ['en']]);
+        $this->publishPost('p3', 'Gone', 'gone');
+        // p4: a title only in German, so none in English (not its id).
+        $this->working('post', 'p4', ['title' => ['de' => 'Nur deutsch'], 'slug' => ['de' => 'nur'], '_locales' => ['de']]);
+        $app = $this->app();
+        $app->container()->get(\Preflow\Publishing\RecordDeleter::class)->delete('post', ['p3']);
+        $addresses = $app->container()->get(RecordAddresses::class);
+        $this->assertInstanceOf(\Preflow\Fields\RecordTitles::class, $addresses, 'Folio\'s RecordAddresses also answers RecordTitles');
+        $titles = static fn (): array => [$addresses->titleOf('post', 'p1', 'en'), $addresses->titleOf('post', 'p2', 'en'), $addresses->titleOf('post', 'p3', 'en'), $addresses->titleOf('nope', 'x', 'en'), $addresses->titleOf('post', 'p4', 'en')];
+
+        $this->assertSame(['Hello world', null, null, null, null], Contexts::run(ContextFactory::forTest()->in('en'), $titles), 'the site: published titles only');
+        $this->assertSame(['Hello draft', 'Only a draft', null, null, null], Contexts::run(ContextFactory::forTest()->in('en')->workingCopies(), $titles), 'a preview: the working copies');
+    }
+
+    #[RunInSeparateProcess]
     public function test_transfer_carries_a_stored_link_unchanged(): void
     {
         $cta = ['kind' => 'record', 'target' => ['type' => 'post', 'id' => 'p1'], 'label' => ['en' => 'Read', 'de' => 'Lesen'], 'new_tab' => true];

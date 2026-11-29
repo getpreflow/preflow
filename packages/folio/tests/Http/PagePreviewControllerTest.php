@@ -128,6 +128,24 @@ final class PagePreviewControllerTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_whole_page_preview_marks_blocks_of_a_plain_template(): void
+    {
+        // A standard page template: blocks(items) as on the public site, no preview flag (0.95: F3).
+        $this->write('resources/folio/frontend/post.twig', '<html><head></head><body><main>{{ blocks(record.sections|default([])) }}</main></body></html>');
+        $this->signIn('admin@site.test');
+        // The working copy with a block, stored through the signed-in app (a second app would start another session).
+        $dm = $this->session->container()->get(DataManager::class);
+        $def = $dm->getTypeRegistry()->get('post');
+        $dm->driver($def->storage)->save($def->table, 'p1', $dm->storageValues($def, ['uuid' => 'p1', 'title' => ['en' => 'Draft'], 'slug' => ['en' => 'hello', 'de' => 'hallo'],
+            '_locales' => ['en', 'de'], 'sections' => [['_uid' => 'h1', '_block' => 'hero', 'headline' => ['en' => 'Big news']]]]), $def->idField);
+
+        $body = (string) $this->send('GET', '/folio/preview/page/post/p1?locale=en')->getBody();
+
+        $this->assertMatchesRegularExpression('#<div id="HeroBlock-[0-9a-f]+-h1" data-folio-block="h1" data-folio-label="Hero"><section class="hero"><h1>Big news</h1>#', $body);
+        $this->assertStringNotContainsString('data-folio-block', (string) $this->visitor('/hello')->getBody(), 'a visitor\'s page is unmarked');
+    }
+
+    #[RunInSeparateProcess]
     public function test_preview_bar_reports_mail_and_writes(): void
     {
         $this->signIn('admin@site.test');
