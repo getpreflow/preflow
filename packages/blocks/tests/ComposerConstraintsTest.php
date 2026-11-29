@@ -7,6 +7,7 @@ namespace Preflow\Blocks\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.96.0: data 0.96.0 (DeclaredLabels::isKey(), which blockLabels() uses).
  * Since 0.95.0: data 0.95.0 (Values\HoldsSearchText, which BlocksFieldValue and AreasFieldValue implement, and
  * Search\SearchTexts with DataManager::searchTexts(): the words of block text for a type's search text);
  * validation 0.95.0 ("validation.blocks.nested_only", the refusal of a nested-only block placed where it is not
@@ -53,14 +54,14 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame('^0.95.0 || @dev', $composer['require']['preflow/data'] ?? null);
+        $this->assertSame('^0.96.0 || @dev', $composer['require']['preflow/data'] ?? null);
         $this->assertSame('^0.81.0 || @dev', $composer['require']['preflow/core'] ?? null);
         $this->assertSame('^0.95.0 || @dev', $composer['require']['preflow/validation'] ?? null);
         $this->assertSame('^0.86.0 || @dev', $composer['require']['preflow/view'] ?? null);
         $this->assertSame([
             'preflow/components' => '<0.70',
             'preflow/core' => '<0.81.0',
-            'preflow/data' => '<0.95.0',
+            'preflow/data' => '<0.96.0',
             'preflow/folio' => '<0.94.0',
             'preflow/validation' => '<0.95.0',
             'preflow/view' => '<0.86.0',
