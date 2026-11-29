@@ -18,7 +18,8 @@ use Preflow\Publishing\LiveContent;
  * published records (an unpublished or deleted one has no address, its link no href) and a preview
  * finds the working copy. A record's title (RecordTitles, since 0.95) is read the same way:
  * RecordTitle::of() of the published copy on the site, of the working copy in a preview, none for
- * an unpublished or deleted record. A file's address is the media library's URL of the asset.
+ * an unpublished or deleted record, a type without a title field or a record without title text in
+ * the locale (never its id). A file's address is the media library's URL of the asset.
  *
  * FolioServiceProvider binds it unless the site bound its own RecordAddresses.
  */
@@ -48,8 +49,17 @@ final class FolioLinkAddresses implements RecordAddresses, RecordTitles, AssetAd
             return null;
         }
         $record = $this->live->find($type, $id);
+        $field = $record !== null ? RecordTitle::field($record->getType()) : null;
+        if ($record === null || $field === null) {
+            return null;
+        }
+        // No title text in the locale (RecordTitle::of() would name the record by its id): none.
+        $value = $record->localized($locale)->get($field);
+        if (!(is_string($value) && trim($value) !== '') && !is_int($value) && !is_float($value)) {
+            return null;
+        }
 
-        return $record !== null ? RecordTitle::of($record, $locale) : null;
+        return RecordTitle::of($record, $locale);
     }
 
     public function assetAddressOf(string $id): ?string

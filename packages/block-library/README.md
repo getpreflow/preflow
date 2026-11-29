@@ -99,9 +99,10 @@ block replaces a package block with the same key, and `BlockRegistry::replaced()
 A card whose own title is empty and whose link points to a record shows the record's title, as the
 page reads the record: the published title on the site, the working copy's in a preview. The cards
 block asks the bound `Preflow\Fields\RecordAddresses` for it when it also implements
-`Preflow\Fields\RecordTitles` (Folio's does; see preflow/fields). A card without a title (its own
-or its record's) is not shown, so the site shows no card for an unpublished or deleted record and
-no link without a name. A site without a `RecordTitles` gives its record cards a title of their own.
+`Preflow\Fields\RecordTitles` (Folio's does; see preflow/fields), and only while the record has an
+address on the page (none when it is not in the page's language, or its type has no pages). A
+card without a title (its own or its record's) is not shown, so the site shows no card for an
+unpublished or deleted record, no link without a name and no record card that links nowhere. A site without a `RecordTitles` gives its record cards a title of their own.
 
 ### Restyling every block at once
 

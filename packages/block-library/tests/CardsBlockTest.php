@@ -193,6 +193,20 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertSame(3, substr_count($preview, '<li '));
     }
 
+    public function test_record_card_without_an_address_on_this_page_is_not_shown(): void
+    {
+        // p1 is written in English only: on a German page it has no address, though its title falls back.
+        $this->post('p1', ['en' => 'Harbour walk']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $page = [self::cards([self::recordCard('k1', 'p1'), self::recordCard('k2', 'p1', ['en' => 'Walk', 'de' => 'Rundgang'])])];
+
+        $this->assertStringContainsString('<a class="pf-cards__link" href="/posts/p1">Harbour walk</a>', $this->render('en.twig', '{{ blocks(page) }}', ['page' => $page]));
+        $de = $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de');
+        $this->assertStringNotContainsString('Harbour walk', $de, 'a title from the record needs the record\'s address on this page: no card linking nowhere');
+        $this->assertStringContainsString('<li class="pf-cards__card"><div class="pf-cards__body"><h2 class="pf-cards__title">Rundgang</h2></div></li>', $de, 'an own title shows, without a link');
+        $this->assertSame(1, substr_count($de, '<li '));
+    }
+
     public function test_without_record_titles_a_record_card_needs_its_own_title(): void
     {
         // The site's RecordAddresses answers addresses only (no RecordTitles).

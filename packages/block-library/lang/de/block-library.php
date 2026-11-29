@@ -122,7 +122,7 @@ return [
             'title' => ['label' => 'Titel', 'help' => 'Leer: der Titel der verlinkten Seite. Eine Karte ohne Titel wird nicht angezeigt.'],
             'text' => ['label' => 'Text'],
             'image' => ['label' => 'Bild', 'help' => 'Über dem Titel. Der Alternativtext kommt aus der Mediathek.'],
-            'link' => ['label' => 'Link', 'help' => 'Ein Klick irgendwo auf die Karte folgt ihm.'],
+            'link' => ['label' => 'Link', 'help' => 'Ein Klick irgendwo auf die Karte folgt ihm. Der Titel der Karte benennt den Link; die eigene Beschriftung des Links wird nicht angezeigt.'],
         ],
     ],
 ];

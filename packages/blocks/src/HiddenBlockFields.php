@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks;
 
+use Preflow\Data\FieldVisibility;
 use Preflow\Data\Records\RecordOutput;
 use Preflow\Data\TypeFieldDefinition;
 use Preflow\Validation\Message;
@@ -142,7 +143,10 @@ final class HiddenBlockFields
     /**
      * keepStored() for every block of a list and the lists nested in its blocks, each matched by
      * uid and key anywhere in the stored value (0.95: byUid(); before, at the same place only);
-     * entries that are no known block stay as given.
+     * entries that are no known block stay as given. Since 0.95 a field its show_when hides keeps
+     * the stored block's value as well (FieldVisibility::keepStored(): whatever the write gives,
+     * null or nothing included; a block without a stored one keeps nothing for it), so an API
+     * round trip, which reads such a field as null, never loses it.
      *
      * @param array<mixed> $list
      * @param array<string, array<string, mixed>> $stored every stored block of the value by uid (byUid())
@@ -159,7 +163,9 @@ final class HiddenBlockFields
             if (($was['_block'] ?? null) !== $definition->key) {
                 $was = [];
             }
-            $list[$i] = self::keepStored($definition, self::keepNested($blocks, $definition, $block, $stored), $was);
+            // A field its show_when hides keeps the stored value too (given null, another value or
+            // left out; none on a new block), as LayoutInput keeps it in areas and RecordInput on a type.
+            $list[$i] = self::keepStored($definition, FieldVisibility::keepStored($definition->fields, self::keepNested($blocks, $definition, $block, $stored), $was), $was);
         }
 
         return $list;
@@ -173,7 +179,7 @@ final class HiddenBlockFields
     private static function keepNested(BlockRegistry $blocks, BlockDefinition $definition, array $block, array $stored): array
     {
         foreach ($definition->fields as $name => $field) {
-            if (!BlockLists::holds($field) || !array_key_exists($name, $block) || $stored === []) {
+            if (!BlockLists::holds($field) || !array_key_exists($name, $block)) {
                 continue;
             }
             $kept = BlockLists::map($field, $block[$name], static fn (array $list): array => array_values(self::keepList($blocks, $list, $stored)));

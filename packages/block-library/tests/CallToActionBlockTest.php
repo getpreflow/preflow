@@ -7,6 +7,7 @@ namespace Preflow\BlockLibrary\Tests;
 use Preflow\Blocks\Describe\ContentDescription;
 use Preflow\Data\DataManager;
 use Preflow\Data\Records\RecordInput;
+use Preflow\Data\Records\RecordOutput;
 
 /** The call to action block, switched on in a site without Folio (Twig): a title, a text, a button and, switched on, a second one. */
 final class CallToActionBlockTest extends BlockLibraryAppTestCase
@@ -81,6 +82,37 @@ final class CallToActionBlockTest extends BlockLibraryAppTestCase
 
         $stored[0]['has_second'] = true;
         $this->assertStringContainsString('>Questions</a></p>', $this->render('on.twig', '{{ blocks(page) }}', ['page' => $stored]), 'switched on again: the kept button shows');
+    }
+
+    public function test_api_round_trip_keeps_the_hidden_second_button(): void
+    {
+        $this->writeModel('landing', ['label' => 'Landings', 'fields' => ['sections' => ['type' => 'blocks']]]);
+        $data = $this->app()->container()->get(DataManager::class);
+        $input = $this->app()->container()->get(RecordInput::class);
+        $type = $data->getTypeRegistry()?->get('landing');
+        $this->assertNotNull($type);
+        // Seeded past RecordInput (an import of what the editor stored while the button was on).
+        $data->saveType(\Preflow\Data\DynamicRecord::fromArray($type, ['uuid' => 'l1', 'sections' => [self::cta('0123456789abcdef', false)]]), validate: false);
+        $this->assertSame('https://example.org/faq', self::sections($data)[0]['second_button']['target'] ?? null, 'stored while off (seeded)');
+
+        // A client reads the record (the hidden second button reads null) and writes it back unchanged.
+        $read = $this->app()->container()->get(RecordOutput::class)->toArray($data->findType('landing', 'l1') ?? throw new \RuntimeException('not saved'));
+        $this->assertNull($read['sections'][0]['second_button'], 'the API reads the hidden field as null');
+        $data->saveType($input->update($data->findType('landing', 'l1') ?? throw new \RuntimeException('not saved'), ['sections' => $read['sections']]));
+
+        $sections = self::sections($data);
+        $this->assertSame('https://example.org/faq', $sections[0]['second_button']['target'] ?? null, 'the round trip keeps the stored button');
+        $sections[0]['has_second'] = true;
+        $this->assertStringContainsString('>Questions</a></p>', $this->render('on.twig', '{{ blocks(page) }}', ['page' => $sections]), 'switched on again: it shows');
+    }
+
+    /** @return list<array<string, mixed>> the stored sections of landing l1 */
+    private static function sections(DataManager $data): array
+    {
+        $stored = $data->findType('landing', 'l1')?->get('sections');
+        $stored = is_string($stored) ? json_decode($stored, true) : $stored;
+
+        return is_array($stored) ? array_values($stored) : [];
     }
 
     public function test_optional_parts_left_out_and_a_block_without_its_button_renders_nothing(): void

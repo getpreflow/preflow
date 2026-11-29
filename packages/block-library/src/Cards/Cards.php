@@ -22,8 +22,10 @@ use Preflow\View\AssetCollector;
  * A card's title is its own, or, when that is empty and its link points to a record, the record's
  * title as the current render reads the record: the bound RecordAddresses answers it when it also
  * implements RecordTitles (Folio's does: the published title on the site, the working copy's in a
- * preview, none for an unpublished or deleted record). A card left without a title is not shown,
- * so the site never shows a card for a record it does not publish, and no card links without a name.
+ * preview, none for an unpublished or deleted record), and only while the record has an address on
+ * this page (RecordAddresses::addressOf(): none when it is not in the page's language or its type
+ * has no pages). A card left without a title is not shown, so the site never shows a card for a
+ * record it does not publish, no card links without a name, and no record card links nowhere.
  *
  * The template gets title (trimmed), heading ("h3" under a title, else "h2"), columns ("2", "3"
  * or "4") and items, the cards to show in the editor's order, each {title, paragraphs (the text
@@ -114,13 +116,21 @@ final class Cards extends BlockComponent
         ];
     }
 
-    /** The record's title as this render reads it (RecordTitles); null when unknown or not there. */
+    /**
+     * The record's title as this render reads it (RecordTitles); null when unknown, not there, or
+     * without an address on this page (not in its language, a type without pages): a card that
+     * takes its title from the record is the record's link, and never links nowhere.
+     */
     private function recordTitle(string $type, string $id): ?string
     {
         if (!$this->addresses instanceof RecordTitles) {
             return null;
         }
+        $locale = Contexts::current()->locale;
+        if ($this->addresses->addressOf($type, $id, $locale) === null) {
+            return null;
+        }
 
-        return $this->addresses->titleOf($type, $id, Contexts::current()->locale);
+        return $this->addresses->titleOf($type, $id, $locale);
     }
 }

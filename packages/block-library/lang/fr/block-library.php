@@ -122,7 +122,7 @@ return [
             'title' => ['label' => 'Titre', 'help' => 'Vide : le titre de la page liée. Une carte sans titre n’est pas affichée.'],
             'text' => ['label' => 'Texte'],
             'image' => ['label' => 'Image', 'help' => 'Au-dessus du titre. Son texte alternatif vient de la médiathèque.'],
-            'link' => ['label' => 'Lien', 'help' => 'Un clic n’importe où sur la carte le suit.'],
+            'link' => ['label' => 'Lien', 'help' => 'Un clic n’importe où sur la carte le suit. Le titre de la carte nomme le lien ; le libellé propre du lien n’est pas affiché.'],
         ],
     ],
 ];

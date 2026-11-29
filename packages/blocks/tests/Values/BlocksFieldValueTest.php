@@ -270,6 +270,43 @@ final class BlocksFieldValueTest extends BlocksAppTestCase
         $this->assertSame('column', $written['columns']['areas']['c1'][0]['secret'], 'in an areas field\'s area too');
     }
 
+    public function test_field_its_show_when_hides_keeps_the_stored_value_on_a_write(): void
+    {
+        $data = $this->app()->container()->get(DataManager::class);
+        $page = $data->getTypeRegistry()->get('page');
+        $data->saveType(DynamicRecord::fromArray($page, [
+            'uuid' => 'p1',
+            'sections' => [
+                self::card(self::A, ['kind' => 'link', 'url' => '/outer', 'children' => [self::card(self::B, ['kind' => 'link', 'url' => '/inner'])]]),
+                self::card(self::C, ['kind' => 'link', 'url' => '/left-out']),
+            ],
+        ]), validate: false);
+        $input = $this->app()->container()->get(RecordInput::class);
+        $record = $data->findType('page', 'p1') ?? self::fail('no page');
+
+        // The kind switched to plain hides the address: written as null (an API client sends back
+        // what it read), as another value, or left out, the stored address stays.
+        $written = $input->update($record, ['sections' => [
+            self::card(self::A, ['kind' => 'plain', 'url' => null, 'children' => [self::card(self::B, ['kind' => 'plain', 'url' => '/ignored'])]]),
+            self::card(self::C, ['kind' => 'plain']),
+            self::card(self::G, ['kind' => 'plain', 'url' => '/new-block']),
+        ]])->toArray();
+        $sections = $written['sections'];
+        $this->assertSame('/outer', $sections[0]['url'], 'given null while hidden: the stored value');
+        $this->assertSame('/inner', $sections[0]['children'][0]['url'], 'a nested block: given another value while hidden');
+        $this->assertSame('/left-out', $sections[1]['url'], 'left out while hidden');
+        $this->assertArrayNotHasKey('url', $sections[2], 'a new block keeps nothing for a hidden field');
+
+        // Saved, then shown again: the API reads the kept address back.
+        $data->saveType(DynamicRecord::fromArray($page, $written), validate: false);
+        $stored = $data->findType('page', 'p1')?->get('sections');
+        $this->assertNull($this->blocks()->toOutput($stored, self::blocksField())[0]['url'], 'while hidden the API reads null');
+        $stored = is_string($stored) ? json_decode($stored, true) : $stored;
+        $this->assertIsArray($stored);
+        $stored[0]['kind'] = 'link';
+        $this->assertSame('/outer', $this->blocks()->toOutput($stored, self::blocksField())[0]['url'], 'shown again: the kept address');
+    }
+
     public function test_doubled_uid_in_a_blocks_field_is_refused(): void
     {
         $page = $this->app()->container()->get(DataManager::class)->getTypeRegistry()->get('page');

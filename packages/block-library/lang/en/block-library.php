@@ -125,7 +125,7 @@ return [
             'title' => ['label' => 'Title', 'help' => 'Empty: the title of the linked page. A card without a title is not shown.'],
             'text' => ['label' => 'Text'],
             'image' => ['label' => 'Image', 'help' => 'Above the title. Its alt text comes from the media library.'],
-            'link' => ['label' => 'Link', 'help' => 'A click anywhere on the card follows it.'],
+            'link' => ['label' => 'Link', 'help' => 'A click anywhere on the card follows it. The card\'s title names the link; the link\'s own label is not shown.'],
         ],
     ],
 ];

@@ -156,6 +156,13 @@ The stored block keeps the value. For values you read yourself, ask the registry
 `folio_list`, `folio_find` and a page's `record` use it) and `$blocks->hiddenFieldsOf($key, $values)`.
 Without any `show_when`, they return what they are given.
 
+A write keeps the value as well (0.95): a field its `show_when` hides takes the stored block's value
+whatever the write gives (`null`, as the API reads it, another value, or nothing), in a `blocks`
+field and nested blocks as in `_areas` and `areas` fields. The stored block is found by its `_uid`
+anywhere in the stored value. A new block keeps nothing for a hidden field. So an API client that
+reads a record and writes it back unchanged never loses a hidden value: every write through
+`RecordInput` or `LayoutInput` (Folio's form, a REST API) keeps it alike.
+
 In PHP, the same renderer: `$container->get(Preflow\Blocks\BlockRenderer::class)->render($items)`.
 The registry of all block types is `Preflow\Blocks\BlockRegistry` (`all()`, `get($key)`,
 `grouped($allowed)`).

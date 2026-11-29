@@ -18,7 +18,9 @@ interface RecordTitles
 {
     /**
      * The record's title in $locale (Preflow\Data\RecordTitle::of()); null when the record is not
-     * there for this render: deleted, unpublished on the site, or of an unknown type.
+     * there for this render (deleted, unpublished on the site, of an unknown type) or has no title
+     * text: its type has no title field (RecordTitle::field()), or the field is empty in $locale.
+     * Never the record's id, which RecordTitle::of() falls back to: a caller shows no title then.
      */
     public function titleOf(string $type, string $id, string $locale): ?string;
 }
