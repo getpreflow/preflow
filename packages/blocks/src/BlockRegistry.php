@@ -28,6 +28,9 @@ final class BlockRegistry
     /** @var array<string, array{site: class-string, package: class-string}> the package blocks a site block replaces, by key */
     private array $replaced = [];
 
+    /** @var array<string, true> the keys of registered blocks an installed package declares (since 0.95; grouped() offers their groups after the site's) */
+    private array $fromPackage = [];
+
     /** @var array<string, true>|null the keys of blocks with a show_when field; null until first asked */
     private ?array $ruled = null;
 
@@ -65,6 +68,9 @@ final class BlockRegistry
                 continue;
             }
             $this->add($definition);
+            if ($isPackage) {
+                $this->fromPackage[$definition->key] = true;
+            }
         }
     }
 
@@ -105,6 +111,7 @@ final class BlockRegistry
                     }
                 }
                 $registry->replaced = is_array($cached['replaced'] ?? null) ? $cached['replaced'] : [];
+                $registry->fromPackage = is_array($cached['packages'] ?? null) ? array_fill_keys(array_filter($cached['packages'], 'is_string'), true) : [];
 
                 return $registry;
             }
@@ -114,7 +121,7 @@ final class BlockRegistry
 
         if ($signature !== null) {
             @mkdir(dirname($cacheFile), 0755, true);
-            @file_put_contents($cacheFile, serialize(['signature' => $signature, 'blocks' => array_values($registry->blocks), 'replaced' => $registry->replaced]), LOCK_EX);
+            @file_put_contents($cacheFile, serialize(['signature' => $signature, 'blocks' => array_values($registry->blocks), 'replaced' => $registry->replaced, 'packages' => array_keys($registry->fromPackage)]), LOCK_EX);
         }
 
         return $registry;
@@ -123,7 +130,8 @@ final class BlockRegistry
     /**
      * The blocks as plain data (the boot manifest stores it), for fromArray(). A family is its
      * value ("asset"), null when the block has none. A site block that replaces a package's block
-     * (since 0.95) has "replaces": the package's class.
+     * (since 0.95) has "replaces": the package's class; a block an installed package declares (since 0.95)
+     * has "package": true.
      *
      * @return list<array<string, mixed>>
      */
@@ -137,6 +145,9 @@ final class BlockRegistry
             if (isset($this->replaced[$key])) {
                 $block['replaces'] = $this->replaced[$key]['package'];
             }
+            if (isset($this->fromPackage[$key])) {
+                $block['package'] = true;
+            }
             $out[] = $block;
         }
 
@@ -149,12 +160,16 @@ final class BlockRegistry
         $registry = new self();
         foreach ($blocks as $block) {
             $replaces = $block['replaces'] ?? null;
-            unset($block['replaces']);
+            $fromPackage = ($block['package'] ?? false) === true;
+            unset($block['replaces'], $block['package']);
             $block['fields'] = array_map(static fn (array $field): TypeFieldDefinition => new TypeFieldDefinition(...$field), (array) $block['fields']);
             // A manifest written before 0.75 has no family (before 0.95 no "nested": the default, false).
             $block['family'] = is_string($block['family'] ?? null) ? TypeFamily::tryFrom($block['family']) : null;
             $definition = new BlockDefinition(...$block);
             $registry->add($definition);
+            if ($fromPackage) {
+                $registry->fromPackage[$definition->key] = true;
+            }
             if (is_string($replaces) && $replaces !== '') {
                 /** @var class-string $replaces */
                 $registry->replaced[$definition->key] = ['site' => $definition->class, 'package' => $replaces];
@@ -366,16 +381,33 @@ final class BlockRegistry
      * without one (null, since 0.95), every block but the nested-only ones (#[Block(nested: true)]),
      * which only a field listing them offers.
      *
+     * The groups come in the order their first block is registered, the site's first (since 0.95): the
+     * groups of the site's blocks (app/Components, app/Blocks, config/blocks.php 'classes'), then those
+     * of the installed packages' blocks, each package's in the order it states them (the order its
+     * extra.preflow.blocks-on-request and then extra.preflow.blocks first name a block of the group,
+     * whichever of its blocks a site switched off or replaced). Within a group, blocks keep their
+     * registration order.
+     *
      * @param list<string>|null $allowed the field's "allowed"; null: it has none
      * @return array<string, list<BlockDefinition>>
      */
     public function grouped(?array $allowed = null): array
     {
+        $offered = array_filter(
+            $this->blocks,
+            static fn (BlockDefinition $definition, string $key): bool => $allowed === null ? !$definition->nested : in_array($key, $allowed, true),
+            ARRAY_FILTER_USE_BOTH,
+        );
         $groups = [];
-        foreach ($this->blocks as $key => $definition) {
-            if ($allowed === null ? !$definition->nested : in_array($key, $allowed, true)) {
-                $groups[$definition->group][] = $definition;
+        foreach ([false, true] as $packages) {
+            foreach ($offered as $key => $definition) {
+                if (isset($this->fromPackage[$key]) === $packages) {
+                    $groups[$definition->group] ??= [];
+                }
             }
+        }
+        foreach ($offered as $definition) {
+            $groups[$definition->group][] = $definition;
         }
 
         return $groups;
@@ -389,7 +421,8 @@ final class BlockRegistry
     {
         // The shape of a cached BlockDefinition: a cache written before it gained $family (0.75) is rebuilt.
         // 3 (0.91): a registry built before the packages' field checks (BlockFieldChecks) is built again;
-        // 4 (0.95): $nested, the replaced package blocks and each class's origin.
+        // 4 (0.95): $nested, the replaced package blocks and each class's origin (the cache keeps the
+        // package blocks' keys, for grouped()'s order).
         $parts = ['definition:4'];
         $fromPackages = array_flip($fromPackages);
         foreach ($classes as $class) {

@@ -55,7 +55,10 @@ final class Banner extends BlockComponent
 - **`key`** is what the stored data names (`"_block": "banner"`). Keep it when you rename the
   class, and the stored blocks stay yours. Two classes with the same key fail when the registry is first built (the first page with blocks, the editor, or `preflow optimize`), naming both.
 - **`label`**, **`group`**, **`icon`** and **`description`** are for an editor (Folio's lists the
-  blocks by group). A block without a group is in `Block::DEFAULT_GROUP` ("Blocks").
+  blocks by group). A block without a group is in `Block::DEFAULT_GROUP` ("Blocks"). The picker
+  shows the site's groups first, then each package's in the order the package states them: the
+  order its `extra.preflow.blocks-on-request`, then `extra.preflow.blocks`, first name a block of
+  the group (since 0.95; switching a block off or replacing it keeps that order).
 - **`family`** (since 0.75) says what kind of content the block holds, a `Preflow\Data\TypeFamily`
   (`Page`, `Reference`, `Asset`, `Member`, `Shop`, `Live`): an editor tints the block's tile with it
   (Folio's block cards and picker). Without one the tile is neutral.

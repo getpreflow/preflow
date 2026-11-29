@@ -6,12 +6,17 @@ namespace Preflow\Blocks\Tests;
 
 use Preflow\Blocks\BlockConfigException;
 use Preflow\Blocks\BlockRegistry;
+use Preflow\Blocks\Tests\Fixtures\Packages\GroupedArrange;
+use Preflow\Blocks\Tests\Fixtures\Packages\GroupedPicture;
+use Preflow\Blocks\Tests\Fixtures\Packages\GroupedQuote;
+use Preflow\Blocks\Tests\Fixtures\Packages\GroupedText;
 use Preflow\Blocks\Tests\Fixtures\Packages\LibraryColumns;
 use Preflow\Blocks\Tests\Fixtures\Packages\LibraryFaq;
 use Preflow\Blocks\Tests\Fixtures\Packages\LibraryFaqItem;
 use Preflow\Blocks\Tests\Fixtures\Packages\LibraryGallery;
 use Preflow\Blocks\Tests\Fixtures\Packages\LibraryHero;
 use Preflow\Blocks\Tests\Fixtures\Packages\OtherHero;
+use Preflow\Blocks\Tests\Fixtures\Packages\SiteGroupedText;
 use Preflow\Blocks\Tests\Fixtures\Packages\SiteHero;
 use Preflow\Blocks\Tests\Fixtures\Packages\SiteHeroAgain;
 
@@ -176,12 +181,46 @@ final class PackageBlocksTest extends BlocksAppTestCase
         $this->assertSame(['banner', 'quote', 'lib_columns', 'config_card'], array_keys($this->fresh()->all()), 'a config/blocks.php without packages: as before');
     }
 
+    public function test_the_picker_offers_the_site_s_groups_then_each_package_s_in_its_stated_order(): void
+    {
+        $this->write('vendor/composer/installed.json', (string) json_encode(['packages' => [self::library(), self::grouped()]]));
+        $this->config("'classes' => [\\" . SiteGroupedText::class . "::class], 'packages' => ['" . self::LIBRARY . "' => true, 'acme/grouped' => true]");
+        $blocks = $this->registry();
+
+        // The site's groups (its components and blocks, then config/blocks.php 'classes'), then each
+        // package's in the order its blocks-on-request and blocks lists first name a block of the group:
+        // Text before Pictures although the site replaced the package's first Text block.
+        $order = ['Sections', 'Blocks', 'Site', 'Library', 'Text', 'Pictures', 'Arrange'];
+        $this->assertSame($order, array_keys($blocks->grouped()));
+        $this->assertSame(['g_quote'], array_map(static fn ($b): string => $b->key, $blocks->grouped()['Text']));
+        $this->assertSame($order, array_keys(BlockRegistry::fromArray($blocks->toArray())->grouped()), 'kept in the boot manifest\'s catalog');
+        $this->assertSame(['Site', 'Arrange'], array_keys(BlockRegistry::discover([], '', [SiteGroupedText::class], packageClasses: [GroupedArrange::class])->grouped()), 'a site class before a package class the registry got first');
+    }
+
+    public function test_the_group_order_is_kept_in_blocks_cache(): void
+    {
+        $cache = $this->dir . '/storage/cache/blocks.cache';
+        $discover = static fn (): BlockRegistry => BlockRegistry::discover([], '', [SiteGroupedText::class], $cache, useCache: true, packageClasses: [GroupedArrange::class, GroupedPicture::class]);
+
+        $discover();
+        $this->assertSame(['Site', 'Arrange', 'Pictures'], array_keys($discover()->grouped()), 'read from blocks.cache');
+    }
+
     /** @return array<string, mixed> the fixture library package's installed.json entry */
     private static function library(): array
     {
         return ['name' => self::LIBRARY, 'extra' => ['preflow' => [
             'blocks' => [LibraryColumns::class],
             'blocks-on-request' => [LibraryHero::class, LibraryGallery::class, LibraryFaq::class, LibraryFaqItem::class],
+        ]]];
+    }
+
+    /** @return array<string, mixed> a fixture package whose blocks name three groups */
+    private static function grouped(): array
+    {
+        return ['name' => 'acme/grouped', 'extra' => ['preflow' => [
+            'blocks' => [GroupedArrange::class],
+            'blocks-on-request' => [GroupedText::class, GroupedPicture::class, GroupedQuote::class],
         ]]];
     }
 

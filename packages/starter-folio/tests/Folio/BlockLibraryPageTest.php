@@ -147,11 +147,16 @@ final class BlockLibraryPageTest extends TestCase
 
         // The page's sections: the starter's blocks under "Sections", the library's by its groups.
         $sections = $offered['sections'] ?? [];
-        $this->assertEqualsCanonicalizing(['Sections', 'Jobs', 'News', 'Content', 'Media', 'Layout'], array_keys($sections), json_encode($sections));
+        // The site's groups first (in the order app/Components is read, which is the file system's),
+        // then the library's in the order it states them (content, media, layout:
+        // BlockRegistry::grouped()), although the starter replaces its first two blocks.
+        $groups = array_keys($sections);
+        $this->assertEqualsCanonicalizing(['Sections', 'Jobs', 'News'], array_slice($groups, 0, 3), (string) json_encode($sections));
+        $this->assertSame(['Content', 'Media', 'Layout'], array_slice($groups, 3), (string) json_encode($sections));
         $this->assertEqualsCanonicalizing(['hero', 'text'], $sections['Sections']);
-        $this->assertEqualsCanonicalizing(['quote', 'call_to_action', 'cards', 'faq'], $sections['Content']);
-        $this->assertEqualsCanonicalizing(['image', 'gallery', 'video', 'table'], $sections['Media']);
-        $this->assertEqualsCanonicalizing(['columns', 'divider'], $sections['Layout']);
+        $this->assertSame(['quote', 'call_to_action', 'cards', 'faq'], $sections['Content']);
+        $this->assertSame(['image', 'gallery', 'video', 'table'], $sections['Media']);
+        $this->assertSame(['columns', 'divider'], $sections['Layout']);
 
         // A FAQ question and a card only inside their blocks.
         $nested = array_filter($offered, static fn (string $name): bool => $name !== 'sections', ARRAY_FILTER_USE_KEY);

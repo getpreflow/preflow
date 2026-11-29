@@ -357,7 +357,7 @@ final class BlocksServiceProvider extends ServiceProvider
             // Checked whether or not the site asks for them, so a package's mistake shows where it is installed.
             $onRequest = self::declaredBy($package, 'blocks-on-request');
             if (!isset($except[$name])) {
-                $classes = [...$classes, ...$always];
+                $classes = [...$classes, ...self::inGroupOrder($always, [...$onRequest, ...$always])];
                 continue;
             }
             $keys = [];
@@ -369,12 +369,15 @@ final class BlocksServiceProvider extends ServiceProvider
                     throw new BlockConfigException("config/blocks.php packages \"{$name}\" except names \"{$key}\"; the package's blocks are: " . implode(', ', array_unique($keys)) . '.');
                 }
             }
-            // Registered in the package's order: its always-on blocks, then those on request.
+            // Registered in the package's order: its always-on blocks, then those on request, by the
+            // package's group order (inGroupOrder()).
+            $switchedOn = [];
             foreach ([...$always, ...array_keys($keys)] as $class) {
-                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $classes, true)) {
-                    $classes[] = $class;
+                if (!in_array($keys[$class], $except[$name], true) && !in_array($class, $switchedOn, true)) {
+                    $switchedOn[] = $class;
                 }
             }
+            $classes = [...$classes, ...self::inGroupOrder($switchedOn, [...$onRequest, ...$always])];
         }
 
         return $classes;
@@ -383,9 +386,38 @@ final class BlocksServiceProvider extends ServiceProvider
     /** @param class-string $class a class with #[Block] (declaredBy() checked it) */
     private static function keyOf(string $class): string
     {
-        $attribute = (new \ReflectionClass($class))->getAttributes(Block::class, \ReflectionAttribute::IS_INSTANCEOF)[0];
+        return self::blockOf($class)->key;
+    }
 
-        return $attribute->newInstance()->key;
+    /** @param class-string $class a class with #[Block] (declaredBy() checked it) */
+    private static function blockOf(string $class): Block
+    {
+        return (new \ReflectionClass($class))->getAttributes(Block::class, \ReflectionAttribute::IS_INSTANCEOF)[0]->newInstance();
+    }
+
+    /**
+     * A package's classes by the package's group order (since 0.95): the order its lists, $declared
+     * (blocks-on-request, then blocks), first name a block of each group, so the picker offers its
+     * groups as the package states them (BlockRegistry::grouped()) whichever blocks a site switched
+     * off or replaced. Classes of one group keep their order.
+     *
+     * @param list<class-string> $classes
+     * @param list<class-string> $declared
+     * @return list<class-string>
+     */
+    private static function inGroupOrder(array $classes, array $declared): array
+    {
+        $order = [];
+        foreach ($declared as $class) {
+            $order[self::blockOf($class)->group] ??= count($order);
+        }
+        $rank = [];
+        foreach ($classes as $i => $class) {
+            $rank[$class] = [$order[self::blockOf($class)->group] ?? count($order), $i];
+        }
+        usort($classes, static fn (string $a, string $b): int => $rank[$a] <=> $rank[$b]);
+
+        return $classes;
     }
 
     /**
