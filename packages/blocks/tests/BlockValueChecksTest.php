@@ -215,6 +215,37 @@ final class BlockValueChecksTest extends BlocksAppTestCase
         $this->assertNull($this->data()->findType('page', 'p2'));
     }
 
+    public function test_stored_nested_only_block_is_kept_and_a_new_one_refused(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn [\n"
+            . "    'classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Section::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\SectionQuote::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaq::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Packages\\LibraryFaqItem::class],\n"
+            . "    'layouts' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Standard::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Layouts\\Promo::class],\n"
+            . "];\n");
+        $this->write('config/models/doc.json', (string) json_encode([
+            'key' => 'doc', 'table' => 'doc', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['sections' => ['type' => 'blocks'], 'aside' => ['type' => 'blocks']],
+        ]));
+        $d = 'dddddddddddddddd';
+        $item = static fn (string $uid): array => ['_uid' => $uid, '_block' => 'faq_item', 'question' => 'Why?'];
+        $message = ['"Question" can only be placed inside a block that offers it.'];
+        // Stored before the fields stopped offering it (written without the checks).
+        $stored = ['uuid' => 'd1', 'sections' => [$item(self::A), self::section(self::C, ['quotes' => [$item($d)]])], 'aside' => []];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('doc'), $stored), validate: false);
+
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('doc'), $stored));
+        $this->assertSame([], $this->errors('doc', $stored), 'saved unchanged: kept');
+        $this->assertSame([], $this->errors('doc', ['uuid' => 'd1', 'sections' => [self::section(self::C, ['quotes' => [$item($d)]]), $item(self::A)]]), 'reordered: kept, the nested one too');
+        $this->assertSame(['sections.' . self::B . '._block' => $message], $this->errors('doc', ['uuid' => 'd1', 'sections' => [$item(self::A), $item(self::B)]]), 'a new one beside it is refused');
+        $this->assertSame(['aside.' . self::A . '._block' => $message], $this->errors('doc', ['uuid' => 'd1', 'sections' => [], 'aside' => [$item(self::A)]]), 'moved into another field that does not offer it: refused');
+        $this->assertSame(['sections.' . self::A . '._block' => $message], $this->errors('doc', ['uuid' => 'd2', 'sections' => [$item(self::A)]]), 'another record: new');
+
+        // A page area, the same.
+        $page = ['uuid' => 'l1', 'title' => 'Landing', 'slug' => 'landing', '_layout' => 'standard', '_areas' => ['main' => [$item(self::A)]]];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('landing'), $page), validate: false);
+        $this->assertSame([], $this->errors('landing', $page), 'kept in its area');
+        $this->assertSame(['_areas.main.' . self::B . '._block' => $message], $this->errors('landing', ['_areas' => ['main' => [$item(self::A), $item(self::B)]]] + $page), 'a new one in the area is refused');
+    }
+
     /**
      * A valid section, with $values over it.
      *

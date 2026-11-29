@@ -57,7 +57,7 @@ final class BlocksFieldTypeTest extends TestCase
         $fields->register(new TextFieldType());
         $fields->register(new AssetFieldType($this->uploads, '/folio/_uploads'));
         $blocks = new BlocksFieldType(
-            new BlockRegistry([HeroBlock::class, LinkBlock::class, TradeoffNoteBlock::class, \Preflow\Folio\Tests\Fixtures\Blocks\GalleryBlock::class]),
+            new BlockRegistry([HeroBlock::class, LinkBlock::class, TradeoffNoteBlock::class, \Preflow\Folio\Tests\Fixtures\Blocks\GalleryBlock::class, \Preflow\Folio\Tests\Fixtures\Blocks\NestedOnlyNoteBlock::class]),
             $fields,
             $maxDepth,
             new ValidatorFactory(new RuleFactory()),
@@ -231,6 +231,26 @@ final class BlocksFieldTypeTest extends TestCase
         $keys = array_keys($type->validateBlocks($value, [], Locales::single('en')));
 
         $this->assertSame([self::A . '.columns.areas.c1.' . self::B . '.headline'], $keys, 'the column "full" does not show (c2) is not checked');
+    }
+
+    public function test_folio_form_refuses_nested_only_before_save(): void
+    {
+        $note = [['_uid' => self::A, '_block' => 'nested_note', 'text' => 'x']];
+
+        $errors = $this->type()->validateBlocks($note, ['allowed' => ['other']], Locales::single('en'));
+
+        $this->assertSame([self::A . '._block'], array_keys($errors), 'a nested-only block the field does not offer is refused before the save');
+        $this->assertSame([], $this->type()->validateBlocks($note, ['allowed' => ['nested_note']], Locales::single('en')), 'one the field offers is not');
+        $this->assertSame([self::A . '._block'], array_keys($this->type()->validateBlocks($note, [], Locales::single('en'))), 'a field without "allowed" offers none');
+    }
+
+    public function test_folio_form_keeps_stored_nested_only_block(): void
+    {
+        $stored = [['_uid' => self::A, '_block' => 'nested_note', 'text' => 'x']];
+        $added = [...$stored, ['_uid' => self::B, '_block' => 'nested_note', 'text' => 'y']];
+
+        $this->assertSame([], $this->type()->validateBlocks($stored, [], Locales::single('en'), '', json_encode($stored)), 'the stored one is kept (stored as JSON text too)');
+        $this->assertSame([self::B . '._block'], array_keys($this->type()->validateBlocks($added, [], Locales::single('en'), '', $stored)), 'a new one is refused');
     }
 
     public function test_single_locale_stores_plain_leaves(): void
