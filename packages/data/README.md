@@ -2022,11 +2022,15 @@ fields with `$dm->searchTexts()->systemKey()`. preflow/blocks does it for a page
 $dm->searchTexts()->systemKey(
     '_areas',
     fn (mixed $stored, TypeDefinition $def, array $values): array => [/* the words */],
-    fn (TypeDefinition $def): array => ['_layout'],   // optional: a write of these recomputes the text
+    // optional: the keys the words come from, the key itself included; a write of one recomputes the text
+    fn (TypeDefinition $def): array => $hasLayouts($def) ? ['_areas', '_layout'] : [],
 );
 ```
 
-The step gets the record's values too, and counts only for types with `"searchValues": true`.
+The step gets the record's values too, and counts only for types with `"searchValues": true`. Its
+sources list `[]` for a type the key gives no words (preflow/blocks: a type without page layouts), so
+a write of that type reads nothing stored for it; without the third argument the key counts for every
+such type, alone.
 
 **A field type of your own** gives words by having its value implement `Values\HoldsSearchText`
 (`searchText(mixed $stored, TypeFieldDefinition $field): list<string>`): one language's stored
