@@ -108,6 +108,31 @@ final class Quote
 The banner above prints its quotes in its own template. `blocks()` skips a data-only block it
 meets on its own.
 
+### Blocks offered only inside another (0.95)
+
+Some blocks mean nothing on their own: a card outside a row of cards, a question outside an FAQ.
+Declare them `nested`:
+
+```php
+#[Block(key: 'faq_item', label: 'Question', nested: true)]
+final class FaqItem { /* … */ }
+```
+
+A nested block is offered only by a field that lists it in `allowed` (`#[BlockField(type: 'blocks',
+allowed: ['faq_item'])]`). A blocks field without `allowed`, or an area whose `allowed` leaves it out,
+does not offer it: `BlockRegistry::grouped()` (what an editor's picker shows) leaves it out, and a
+save that places it there anyway is refused by the core, through Folio's form and the API alike, with
+`validation.blocks.nested_only` at `<field>.<uid>._block`:
+
+```
+"faq_item" can only be placed inside a block that offers it.
+```
+
+An area whose `allowed` leaves it out refuses it once, as any block the area does not take.
+`BlockDefinition::$nested` holds the flag, and `ContentDescription::sections()` tells an API client
+(`"nested": true`), so a client-built editor offers it in the same places. Nested blocks are usually
+data-only, as here: the parent's template prints them.
+
 ### From a package
 
 A package brings its block types by being installed: list them in its `composer.json`.
@@ -121,6 +146,65 @@ A package brings its block types by being installed: list them in its `composer.
 ```
 
 A listed class without `#[Block]` fails when the registry is first built (the first page with blocks, the editor, or `preflow optimize`), naming the package.
+
+#### Blocks a site asks for (0.95)
+
+Installing a package should not change what a site's editors are offered. A package with many
+blocks (preflow/block-library) lists them under `blocks-on-request` instead, and they stay off
+until the site asks:
+
+```json
+"extra": {
+    "preflow": {
+        "blocks": ["Acme\\Cta\\CtaBlock"],
+        "blocks-on-request": ["Acme\\Cta\\Hero", "Acme\\Cta\\Gallery"]
+    }
+}
+```
+
+The site names the package in `config/blocks.php`:
+
+```php
+'packages' => [
+    'acme/cta' => true,                           // its blocks-on-request too
+    // 'acme/cta' => ['except' => ['gallery']],   // all but these keys; may name an always-on block too
+],
+```
+
+| What the site writes | What is registered |
+|---|---|
+| nothing | the package's `blocks`, as before 0.95 |
+| `'acme/cta' => true` | its `blocks` and its `blocks-on-request` |
+| `'acme/cta' => ['except' => ['gallery']]` | both, without the keys listed (an always-on key too) |
+
+The classes under `blocks-on-request` are checked like `blocks` whether or not a site switches them
+on. A mistake in `packages` stops the registry build and says what to write:
+
+```
+config/blocks.php packages names "acme/blocks", which is not installed; composer require it, or remove the entry.
+config/blocks.php packages "acme/cta" except names "galery"; the package's blocks are: hero, gallery, cta.
+config/blocks.php packages "acme/cta" is "yes"; write true to switch its blocks on, or ['except' => ['<block key>']] to leave some out.
+```
+
+`BlocksConfig::$packages` holds the normalised map. Switching a package on or off rebuilds
+`blocks.cache` and is part of the boot manifest's drift check.
+
+#### A site block replaces a package block (0.95)
+
+A site that wants another `hero` than the package's writes its own block with the key `hero`. A
+block of the site (`app/Components`, `app/Blocks` or `config/blocks.php` `classes`) replaces a
+package block with the same key: the editor offers one `hero`, and stored heroes render with the
+site's template. Two site blocks with one key, or two package blocks with one key, still stop the
+registry build, naming both classes.
+
+A replacement is never silent. The registry lists each one:
+
+```php
+$blocks->replaced();
+// ['hero' => ['site' => App\Components\Blocks\Hero\Hero::class, 'package' => Acme\Cta\Hero::class]]
+```
+
+It is kept in the boot manifest and in `blocks.cache` like the rest of the registry.
 
 ## Render
 
@@ -165,7 +249,8 @@ reads a record and writes it back unchanged never loses a hidden value: every wr
 
 In PHP, the same renderer: `$container->get(Preflow\Blocks\BlockRenderer::class)->render($items)`.
 The registry of all block types is `Preflow\Blocks\BlockRegistry` (`all()`, `get($key)`,
-`grouped($allowed)`).
+`grouped(?array $allowed = null)`: `null` for a field without `allowed`, which leaves nested-only
+blocks out, and `replaced()`).
 
 ## Storage
 
@@ -545,6 +630,8 @@ return [
     'layouts' => [App\Layouts\Landing::class],
     // Where blocks.cache is kept: storage/cache by default, or a path (absolute, or from the project root).
     'cache_path' => null,
+    // Installed packages whose blocks-on-request the site switches on (since 0.95; "From a package").
+    'packages' => ['preflow/block-library' => true],
 ];
 ```
 

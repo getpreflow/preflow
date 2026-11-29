@@ -10,9 +10,9 @@ The types are `link`, `email`, `phone`, `color`, `code`, `json`, `datetime`, `ti
 
 At a glance (each type's section below has the options, the checks and the template functions):
 
-| type | stored | read out as (0.93, the shape) | searched by loose search |
+| type | stored | read out as (0.93, the shape) | searched by loose search (0.95: with `searchValues`) |
 |---|---|---|---|
-| `link` | an object: kind, target, label, new tab | `link`: `{kind, target, label, new_tab}` | no |
+| `link` | an object: kind, target, label, new tab | `link`: `{kind, target, label, new_tab}` | its label, when the type asks |
 | `email` | text | `string` | yes |
 | `phone` | an object: as typed and the E.164 form | `phone`: `{as_typed, e164}` | no |
 | `color` | `#rrggbb` or `#rrggbbaa` text | `color` | no |
@@ -22,8 +22,25 @@ At a glance (each type's section below has the options, the checks and the templ
 | `time` | `HH:MM` text | `time` | no |
 | `daterange` | an object: start and end | `daterange`: `{start, end}` | no |
 | `embed` | an object: provider, id, url, poster | `embed`: `{provider, id, url, poster}` | no |
-| `table` | an object: head and rows | `table`: `{head, rows}` | no |
-| `location` | an object: lat, lng, address | `location`: `{lat, lng, address}` | no |
+| `table` | an object: head and rows | `table`: `{head, rows}` | its header and cells, when the type asks |
+| `location` | an object: lat, lng, address | `location`: `{lat, lng, address}` | its address, when the type asks |
+
+**What a value gives to search (0.95).** Loose search reads text fields. A structured value is no
+text, so by default it is not searched. A type that asks (`"searchValues": true`, or
+`"searchable": true` on one field; the data README, "Searching structured values") keeps a search
+text with the words of the values that give some, and finds its records by them on every storage:
+
+| type | words it gives | never |
+|---|---|---|
+| `link` | its label, every language | the address |
+| `table` | the header and every cell, every language of a per-language cell | empty cells |
+| `location` | the address | the coordinates |
+| `embed`, `phone`, `color`, `json`, `datetime`, `time`, `daterange` | none | |
+| `email`, `code` | none here: they are text, searched in their own columns as before | |
+
+In a block the same values give the same words (preflow/blocks walks the block's fields). Each of
+the three implements `Preflow\Data\Values\HoldsSearchText` on its value class (`LinkValue`,
+`TableValue`, `LocationValue`).
 
 A field in a model file, a block or a model class (`#[Field(type: 'link')]`) uses these keys the
 same way. Every value is checked in the core, so a seed, an import and the REST write path refuse the
@@ -594,6 +611,10 @@ Each type of this package is built from the same parts. The link field shows eac
    `rules()` does not repeat the core checks: Folio's record and block validation add
    `FieldKinds::rulesOf()` for every field. It sets no column kind (`HasColumnKind`): the core
    registration owns storage. Its texts go in Folio's `lang/{en,de,fr}`.
-7. **A stored-shape case** in preflow/testing's `StorageDriverContract::fieldValueShapes()` (an
+7. **Its words for search** (0.95, optional): a value whose stored object holds words a visitor
+   searches for implements `Preflow\Data\Values\HoldsSearchText` on its field value
+   (`searchText($stored, $field)`: one language's value in, a list of plain texts out), as
+   `LinkValue` gives its label. A type with `"searchValues": true` then finds records by them.
+8. **A stored-shape case** in preflow/testing's `StorageDriverContract::fieldValueShapes()` (an
    object) or `textValueShapes()` (text), so every storage driver proves it gives the value back, plus a round trip through the type's own
    `fromStored()` on JSON, SQLite and MySQL in this package's tests.

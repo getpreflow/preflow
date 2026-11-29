@@ -1940,37 +1940,98 @@ literally. Unlike `search()`, which keeps using exactly the `searchable: true` f
 
 ### Searching structured values (0.95)
 
-A link's label, a table's cells or the text inside blocks are no text fields, so loose search
-does not look into them. A type can ask for it:
+A page built from blocks holds most of its words inside its `sections` field: the hero's title, a
+card's text, an FAQ's answers. A job has an `apply` link whose label says "Apply in Zurich", an
+event a `place` with its address, a price list a `table`. None of them is a text field, so loose
+search never looked into them: a visitor searching "Zurich" did not find the job, and a search for
+a word from an FAQ found no page at all.
+
+A type can ask for its structured values to be searched:
 
 ```json
 {"key": "page", "table": "pages", "searchValues": true, "fields": {…}}
 ```
 
-(`#[Entity(searchValues: true)]` on a class-backed type.) Its records then keep a search text:
-the words of every field whose value gives words (the field type's value implements
-`Values\HoldsSearchText`), one piece of text a line, at most 60,000 characters. It lives in one
-hidden system field, `Search\SearchTexts::FIELD` (`_search`), written by every typed write like
-the change date, and `searchLoose()`, ranked search and the full-text index look into it like
-any text field, on every storage. A field that says `"searchable": false` is left out, and so is
-a hidden one; a field its `show_when` hides gives no words. Without `searchValues`, one field
-can ask alone: `"searchable": true` on a field whose value gives words. A type that asks for
-neither is stored and searched as before: no column, no key.
+```php
+#[Entity(table: 'pages', type: 'page', searchValues: true)]
+```
 
-`_search` is never output, described or accepted by the API (`RecordOutput`, `Description`,
-`RecordInput`). A write that carries none of the fields it is made of leaves it alone; one that
-carries some (`updateFieldsIfVersion()`, `updateWhen()`) reads the stored record first.
+Its records then keep a **search text**: the words of every field whose value gives words, in
+every language, one piece a line, at most 60,000 characters (cut at a word). It lives in one hidden
+system field, `_search` (`Search\SearchTexts::FIELD`), written by every typed write like the change
+date. `searchLoose()`, `RecordSearch`, ranked search and the MySQL full-text index look into it like
+any text field, so every storage searches it as plain text and no driver changes.
 
-After switching it on, run `preflow migrate` (it adds the column) and then
-`preflow search:rebuild` (or `preflow search:rebuild page`): records written before have no
-search text until then. It writes only `_search`, 200 records at a time, the published copies
-too, and moves no change date, version or revision. `migrate` and `db:check` name each type
-whose records have none yet. A package adds the words of a system key it keeps (preflow/blocks:
-`_areas`) with `$dm->searchTexts()->systemKey('_areas', fn (mixed $stored, TypeDefinition $def, array $values): array => [...], fn (TypeDefinition $def): array => ['_layout'])`:
-the step gets the record's values too, and the keys the last argument names (optional) make a
-write of one of them recompute the text. preflow/blocks counts only the areas the page's layout
-shows; after changing which areas a layout shows in code (layouts, area layout sets, pinned
-pages), run `preflow search:rebuild`.
+| Question | Where it lives | Example |
+|---|---|---|
+| Which types keep a search text? | `"searchValues": true` on the type | `page`, `event` |
+| Just one field, not the whole type? | `"searchable": true` on that field | `"apply": {"type": "link", "searchable": true}` |
+| Leave one field out? | `"searchable": false` on the field; `config: ['searchable' => false]` on a block field | a link whose label is always "More" |
+| Which values give words? | the field type's value implements `Values\HoldsSearchText` | blocks, `link`, `table`, `location` |
+| Where are the words? | the hidden system field `_search` | `Hiring this season?\nPost a job` |
+| Records written before? | `preflow search:rebuild [type]` | `page: 132 records` |
+
+What each value gives:
+
+| value | words |
+|---|---|
+| `blocks`, `areas` (preflow/blocks) | the `string`, `text` and `richtext` fields of every block at any depth (rich text without its tags), and the words of a block field whose own value gives words; for a page, the blocks of `_areas` too |
+| `link` (preflow/fields) | its label, every language; never the address |
+| `table` (preflow/fields) | the header and every cell |
+| `location` (preflow/fields) | the address; never the coordinates |
+| text fields (`string`, `text`, `richtext`, …) | none here: they are searched in their own columns, as before |
+| everything else (`embed`, `code`, `json`, `phone`, dates, numbers, relations, assets) | none |
+
+**What never counts:**
+
+- a field its `show_when` hides (on the type, and inside a block on the block's own values), until it
+  shows again;
+- a field declared `"hidden": true`, unless it says `"searchable": true`;
+- a field that says `"searchable": false` (a block field: `config: ['searchable' => false]`);
+- blocks in an area the page's layout does not show (they are never rendered);
+- markup: tags are no words.
+
+So a word the site does not show is never found. `"searchable": true` and `false` on a block field
+must be booleans; anything else stops the block registry build.
+
+**The search text is the core's, not the API's.** `_search` is never output, described or accepted
+(`RecordOutput`, `Description`, `RecordInput`). A write that carries none of the fields it is made of
+leaves it alone; one that carries some (`updateFieldsIfVersion()`, `updateWhen()`, `updateIf()`) reads
+the stored record first and merges, so a partial write never loses the other fields' words. A
+change of the search text alone is no content change: no version, change date or revision moves.
+
+**Switching it on:**
+
+1. Add `"searchValues": true` to the type (or `"searchable": true` to a field).
+2. Run `preflow migrate`: table sync adds the `_search` column, only to the tables of types that
+   switch it on (and their published copies). A type that asks for neither is stored and searched
+   as before: no column, no key.
+3. Run `preflow search:rebuild` (or `preflow search:rebuild page`). Records written before have no
+   search text until then. It writes only `_search`, 200 records at a time, the published copies
+   too, and moves no change date, version or revision. Until it has run, `migrate` and `db:check`
+   warn: `item: 3 records have no search text yet; run `preflow search:rebuild item``.
+
+Saves keep the text current from then on. Run `search:rebuild` again after a change in code that
+changes which words a record shows without a save: which areas a layout shows, an area layout set,
+the pinned pages of a type.
+
+**Words a package keeps in a system key.** A package adds the words of a key it stores beside the
+fields with `$dm->searchTexts()->systemKey()`. preflow/blocks does it for a page's `_areas`:
+
+```php
+$dm->searchTexts()->systemKey(
+    '_areas',
+    fn (mixed $stored, TypeDefinition $def, array $values): array => [/* the words */],
+    fn (TypeDefinition $def): array => ['_layout'],   // optional: a write of these recomputes the text
+);
+```
+
+The step gets the record's values too, and counts only for types with `"searchValues": true`.
+
+**A field type of your own** gives words by having its value implement `Values\HoldsSearchText`
+(`searchText(mixed $stored, TypeFieldDefinition $field): list<string>`): one language's stored
+value in (JSON text on SQL included), its words out, never markup. The caller walks a translatable
+field's languages and collapses whitespace.
 
 ## Records saved by code (seeding)
 
