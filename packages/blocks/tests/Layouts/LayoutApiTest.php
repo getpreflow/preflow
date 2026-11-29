@@ -23,7 +23,7 @@ use Preflow\Validation\ValidationException;
 
 /**
  * Page layouts through a JSON API, without Folio: the fixture app's App\Controllers\Api\PagesController
- * is written the way a site writes its API (Json::data(), its own fields), reads with LayoutResource
+ * is written the way a site writes its API (Json::data(), its own fields), reads through RecordOutput
  * and writes with LayoutInput::merge() and DataManager::saveType(), so the core rules decide as they
  * do for Folio's form.
  */

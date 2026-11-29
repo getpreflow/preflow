@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks\Tests\Values;
 
+use Preflow\Blocks\Layouts\LayoutConfigException;
 use Preflow\Blocks\Layouts\LayoutInput;
+use Preflow\Blocks\Layouts\LayoutResource;
 use Preflow\Blocks\Tests\BlocksAppTestCase;
 use Preflow\Blocks\Values\AreasFieldValue;
 use Preflow\Blocks\Values\BlocksFieldValue;
@@ -138,6 +140,20 @@ final class BlocksFieldValueTest extends BlocksAppTestCase
         $this->assertSame(3, $out['areas']['c1'][0]['count']);
         $this->assertSame(['c3'], array_keys($out['unplaced']));
         $this->assertEquals(new \stdClass(), $this->areas()->toOutput(null, self::areasField())['unplaced'], 'an empty map is an object');
+    }
+
+    public function test_areas_value_built_with_a_0_94_layout_resource_names_the_new_argument(): void
+    {
+        $container = $this->app()->container();
+        $value = new AreasFieldValue(
+            $this->blocks(),
+            static fn (): LayoutResource => $container->get(LayoutResource::class),
+            static fn (): LayoutInput => $container->get(LayoutInput::class),
+        );
+
+        $this->expectException(LayoutConfigException::class);
+        $this->expectExceptionMessage('AreasFieldValue\'s second argument must return AreaLayoutSets (since 0.95; it was a LayoutResource): pass static fn () => $container->get(AreaLayoutSets::class).');
+        $value->toOutput(['layout' => 'full', 'areas' => ['c1' => []]], self::areasField());
     }
 
     public function test_areas_merge_is_the_layout_input_s(): void

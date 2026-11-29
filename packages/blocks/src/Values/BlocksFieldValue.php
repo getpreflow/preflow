@@ -127,7 +127,8 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
     /**
      * The refusals of a uid given to more than one block of a written list, nested lists and the
      * areas of a block's areas field included, keyed as LayoutInput keys them; a block without a
-     * uid is a new one.
+     * uid is a new one. A uid's format is not checked here (a blocks field takes any string as a
+     * uid, as it did before 0.95); only LayoutInput, for areas, refuses one that is not 16 hex digits.
      *
      * @param array<mixed>           $list
      * @param string                 $at    the list's key ("sections", "sections.0.children")

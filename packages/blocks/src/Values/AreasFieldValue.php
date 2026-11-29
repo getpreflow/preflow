@@ -43,7 +43,8 @@ final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, L
     ];
 
     /**
-     * @param \Closure(): AreaLayoutSets $sets  asked on read (0.95; a LayoutResource before)
+     * @param \Closure(): mixed        $sets  asked on read; must return AreaLayoutSets (0.95; a
+     *        LayoutResource before), checked on read since a \Closure cannot be typed by its result
      * @param \Closure(): LayoutInput    $input asked on merge
      */
     public function __construct(
@@ -63,7 +64,8 @@ final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, L
 
     /**
      * @return array{layout: ?string, resolved: array{key: string, fallback: bool}|null, areas: array<string, list<array<string, mixed>>>|\stdClass, unplaced: array<string, list<array<string, mixed>>>|\stdClass}
-     * @throws LayoutConfigException when the field is no areas field or its set is not registered
+     * @throws LayoutConfigException when the field is no areas field, its set is not registered, or
+     *         the second constructor argument gives no AreaLayoutSets (a 0.94 caller's LayoutResource)
      */
     public function toOutput(mixed $stored, TypeFieldDefinition $field): mixed
     {
@@ -71,7 +73,11 @@ final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, L
         if ($field->type !== BlockLists::AREAS || $name === null) {
             throw new LayoutConfigException(sprintf('The field "%s" is no areas field with a set ("type": "areas", "layouts": "<set>").', $field->name));
         }
-        $set = ($this->sets)()->get($name);
+        $sets = ($this->sets)();
+        if (!$sets instanceof AreaLayoutSets) {
+            throw new LayoutConfigException('AreasFieldValue\'s second argument must return AreaLayoutSets (since 0.95; it was a LayoutResource): pass static fn () => $container->get(AreaLayoutSets::class).');
+        }
+        $set = $sets->get($name);
         $areas = AreasValue::fromStored($stored);
         $resolved = $areas->resolve($set);
         $placement = $areas->placement($set);
