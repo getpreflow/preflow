@@ -18,7 +18,7 @@ works on two sites finds a "Hero" with other fields on each.
 ## The idea: blocks a site switches on and restyles
 
 The library brings these blocks ready to use: their fields, their labels in English, German and
-French, a Twig and a Blade template, and plain CSS. A site does three things with them:
+French, a Twig and a Blade template, and plain CSS. A site decides four things about them:
 
 | Question | Where it lives | Example |
 |---|---|---|
