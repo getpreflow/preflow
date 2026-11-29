@@ -78,7 +78,8 @@ final class QuoteBlockTest extends BlockLibraryAppTestCase
         foreach (["\u{00A0}", " \n\n\u{200B} "] as $blank) {
             $page = [['_uid' => 'q1', '_block' => 'quote', 'quote' => $blank, 'author' => 'Ada']];
             $html = $this->render('blank.twig', '{{ blocks(page) }}', ['page' => $page]);
-            $this->assertStringNotContainsString('pf-quote', $html);
+            $html = $this->render('blank-head.twig', '{{ blocks(page) }}{{ head() }}', ['page' => $page]);
+            $this->assertStringNotContainsString('pf-quote', $html, 'no markup and no style');
             $this->assertStringNotContainsString('Ada', $html);
         }
     }

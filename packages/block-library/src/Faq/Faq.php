@@ -48,7 +48,7 @@ final class Faq extends BlockComponent
             }
             $question = is_string($item['question'] ?? null) ? trim($item['question']) : '';
             $answer = is_string($item['answer'] ?? null) ? trim($item['answer']) : '';
-            if ($question !== '' && !Blank::html($answer)) {
+            if (!Blank::text($question) && !Blank::html($answer)) {
                 $this->questions[] = ['question' => $question, 'answer' => $answer];
             }
         }

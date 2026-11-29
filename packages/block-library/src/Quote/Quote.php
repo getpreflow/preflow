@@ -47,6 +47,9 @@ final class Quote extends BlockComponent
         ));
         $this->author = trim($this->author);
         $this->source = trim($this->source);
+        if ($this->paragraphs === []) {
+            return;
+        }
 
         BlockStyles::add($this->assets, __DIR__ . '/Quote.css', 'pf-quote');
     }

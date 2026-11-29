@@ -34,11 +34,12 @@ final class Blank
      */
     public static function html(string $html): bool
     {
-        $html = preg_replace('/<!--.*?(?:-->|$)/s', '', $html) ?? $html;
-        if (preg_match('/<(?:' . self::CONTENT_TAGS . ')\b/i', strip_tags($html, explode('|', self::CONTENT_TAGS))) === 1) {
+        // One pass: strip_tags drops comments and every tag but the content ones, which it keeps.
+        $rest = strip_tags($html, explode('|', self::CONTENT_TAGS));
+        if (preg_match('/<(?:' . self::CONTENT_TAGS . ')\b/i', $rest) === 1) {
             return false;
         }
 
-        return self::text(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        return self::text(html_entity_decode($rest, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 }

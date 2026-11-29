@@ -133,6 +133,7 @@ final class FaqBlockTest extends BlockLibraryAppTestCase
                 self::item('q2', ' ', '<p>Orphan answer.</p>'),
                 self::item('q3', 'Orphan question?', ''),
                 self::item('q6', 'Orphan blank?', '<p></p>'),
+                self::item('q8', "\u{00A0}\u{200B}", '<p>Orphan blank question.</p>'),
                 self::item('q7', 'Orphan nbsp?', '<p>&nbsp;</p><p><br></p>'),
                 ['_uid' => 'q4', '_block' => 'text', 'text' => '<p>Orphan text.</p>'],
                 'Orphan string',
