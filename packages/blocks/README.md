@@ -216,7 +216,10 @@ It is kept in the boot manifest and in `blocks.cache` like the rest of the regis
 through its component, in order:
 
 - **Language:** translatable fields hold one value per language (`{"en": "…", "de": "…"}`); a block
-  gets the value of the current locale (`BlockLocale`, below).
+  gets the value of the current locale (`BlockLocale`, below), with the fallback chain, as a record's
+  translatable field does: a language the site does not configure (dropped, or from an import) does
+  not hide the text. Only fields declared `translatable` are read as such a map; an asset's or a
+  link's object stays as stored (`BlockRegistry::localized()`, since 0.95).
 - **Nesting:** a block template renders its own `blocks` fields with `blocks(children)`. Every
   level renders; stored blocks with more levels than `max_depth` (older data, an import) log one
   warning per request (the site's PSR logger, else `error_log()`).

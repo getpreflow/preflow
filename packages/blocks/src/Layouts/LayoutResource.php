@@ -30,7 +30,7 @@ use Preflow\Data\TypeFieldDefinition;
  * []); "_unplaced" the stored areas it lacks that hold blocks (kept, not shown; a layout switch
  * brings them back). Each block is as BlockRegistry::visibleBlock() reads it: a field its show_when
  * hides is null. Blocks keep "_uid", "_block" and their locale maps; the API picks a locale itself
- * (LocaleValue::resolveTree(), as blocks() does). An empty map is an object ({}), never a list.
+ * (BlockRegistry::localized() by each block's fields, as blocks() does since 0.95). An empty map is an object ({}), never a list.
  *
  * Since 0.93 it is the blocks package's output part of the one read class (OutputPart, registered
  * on RecordParts by BlocksServiceProvider): RecordOutput::toArray() of a type with layouts gets

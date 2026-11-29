@@ -7,6 +7,8 @@ namespace Preflow\Blocks;
 use Preflow\Components\Component;
 use Preflow\Components\ComponentMap;
 use Preflow\Data\FieldVisibility;
+use Preflow\Data\LocaleValue;
+use Preflow\Data\Locales;
 use Preflow\Data\SelectOptionsFrom;
 use Preflow\Data\ShowWhenException;
 use Preflow\Data\TypeFamily;
@@ -211,6 +213,62 @@ final class BlockRegistry
         }
 
         return FieldVisibility::hiddenFields($definition->fields, $values);
+    }
+
+    /**
+     * Blocks with their values in one locale, read as a record's top-level values are (since 0.95):
+     * a translatable field through LocaleValue::resolve() (its locale map with the fallback chain; a
+     * locale the site does not configure, from content of a site with one more language or one it
+     * dropped, does not hide the text), the blocks of a blocks or areas field the same way by their
+     * own fields, and every other value through LocaleValue::resolveTree() (only an object whose keys
+     * are all configured locales counts as a map: an asset's or a link's object stays as stored). A
+     * block whose key is unknown has no field to go by and is read by resolveTree() whole. Values that
+     * are no arrays (a list's stray entries) come back as given.
+     *
+     * @param array<mixed> $blocks a blocks field's list
+     * @return array<mixed>
+     * @since 0.95.0
+     */
+    public function localized(array $blocks, Locales $locales, string $locale): array
+    {
+        return array_map(
+            fn (mixed $block): mixed => is_array($block) ? $this->localizedBlock($block, $locales, $locale) : $block,
+            $blocks,
+        );
+    }
+
+    /**
+     * One block in one locale, as localized() reads each.
+     *
+     * @param array<string, mixed> $block a block ("_block", "_uid", its fields)
+     * @return array<string, mixed>
+     * @since 0.95.0
+     */
+    public function localizedBlock(array $block, Locales $locales, string $locale): array
+    {
+        $definition = $this->blocks[is_string($block['_block'] ?? null) ? $block['_block'] : ''] ?? null;
+        if ($definition === null) {
+            return LocaleValue::resolveTree($block, $locales, $locale);
+        }
+        foreach ($block as $name => $value) {
+            $field = $definition->fields[$name] ?? null;
+            if ($field === null) {
+                $block[$name] = LocaleValue::resolveTree($value, $locales, $locale);
+            } elseif ($field->translatable) {
+                $block[$name] = LocaleValue::resolveTree(LocaleValue::resolve($value, $locales, $locale)[0], $locales, $locale);
+            } elseif ($field->type === BlockLists::BLOCKS && is_array($value)) {
+                $block[$name] = $this->localized($value, $locales, $locale);
+            } elseif ($field->type === BlockLists::AREAS && is_array($value) && is_array($value['areas'] ?? null)) {
+                foreach ($value['areas'] as $area => $list) {
+                    $value['areas'][$area] = is_array($list) ? $this->localized($list, $locales, $locale) : $list;
+                }
+                $block[$name] = $value;
+            } else {
+                $block[$name] = LocaleValue::resolveTree($value, $locales, $locale);
+            }
+        }
+
+        return $block;
     }
 
     /**

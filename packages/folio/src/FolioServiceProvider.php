@@ -1863,7 +1863,8 @@ final class FolioServiceProvider extends ServiceProvider
             $engine->addFunction(new \Preflow\View\TemplateFunctionDefinition(
                 name: 'folio_block',
                 callable: fn (array $block, bool $preview = false): string => $blockRenderer()->renderBlock(
-                    \Preflow\Data\LocaleValue::resolveTree($block, $container->get(ContentLocale::class)->locales(), $container->get(ContentLocale::class)->get()),
+                    // In the content locale by the block's fields, as blocks() reads them (since 0.95).
+                    $container->get(\Preflow\Blocks\BlockRegistry::class)->localizedBlock($block, $container->get(ContentLocale::class)->locales(), $container->get(ContentLocale::class)->get()),
                     $preview,
                 ),
                 isSafe: true,

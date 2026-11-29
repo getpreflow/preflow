@@ -82,7 +82,13 @@ final class BlockRenderer
         if (!is_array($blocks)) {
             return '';
         }
-        $blocks = LocaleValue::resolveTree($blocks, $this->locale->locales(), $this->locale());
+        // Each block's values in the render's locale, by its fields as a record's are, nested blocks
+        // included (since 0.95). A blocks() call inside a block's template gets values its block's props
+        // already hold in that locale, so they are not read as maps a second time (a translatable
+        // object would be): only an object whose keys are all configured locales resolves there, as before.
+        $blocks = $this->depth === 0
+            ? $this->blocks->localized($blocks, $this->locale->locales(), $this->locale())
+            : LocaleValue::resolveTree($blocks, $this->locale->locales(), $this->locale());
 
         $out = '';
         foreach ($blocks as $block) {
