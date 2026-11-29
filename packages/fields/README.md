@@ -212,8 +212,10 @@ that links to a record needs a title of its own.
 
 ### Search, transfer and export
 
-A link field is not searchable (0.91): its label is short text on a button, and a structured value
-is not indexed, like a blocks field. Transfer and export carry the stored object as it is.
+Loose search does not look into a link field by default: it is a structured value, like a blocks
+field. A type that searches its values (`"searchValues": true`, 0.95; see the data README,
+"Searching structured values") finds a record by its links' labels, in every language; the address
+is no words. Transfer and export carry the stored object as it is.
 
 ### Blocks and conditional fields
 
@@ -295,9 +297,9 @@ escaped.
 
 ### Search and transfer
 
-`email` and `code` are text: loose search finds them. `phone` and a link are stored as objects and,
-like a blocks field, are not searched in 0.91; `color` and `json` are not searched either. Transfer and export carry every stored value as
-it is.
+`email` and `code` are text: loose search finds them. `phone` is stored as an object and is not
+searched; `color` and `json` are not searched either. A link gives its label to a type that searches
+its values (0.95, see the link field). Transfer and export carry every stored value as it is.
 
 ## Date with time, time and date range
 
@@ -557,10 +559,11 @@ Content-Security-Policy must allow them (`img-src`, `connect-src`). No inline sc
 
 ### Search, transfer, blocks
 
-`embed`, `table` and `location` are not searched in 0.91: they are structured values, like a link
-or a blocks field, and loose search does not reach them (no core change: a table's cells would need
-a search over the texts inside an object, which no storage offers yet). Transfer and export carry the
-stored objects as they are. In a block the options go in the field's `config`
+`embed`, `table` and `location` are structured values, like a link or a blocks field: loose search
+does not reach them by default. A type that searches its values (`"searchValues": true`, 0.95; see
+the data README, "Searching structured values") finds a record by a table's header and cells (each
+language of a cell) and a location's address; an embed gives no words, and neither do coordinates.
+Transfer and export carry the stored objects as they are. In a block the options go in the field's `config`
 (`#[BlockField(type: 'table', config: ['max_columns' => 2])]`); the checks apply there too.
 
 ## Adding a field type

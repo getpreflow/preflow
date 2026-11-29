@@ -102,6 +102,8 @@ use Preflow\View\TemplateFunctionDefinition;
  * Field values (since 0.93): with a DataManager, BlocksFieldValue and AreasFieldValue on its
  * FieldKinds (read, written and cleaned through each block field's own value), and a page's
  * "_areas" cleaned on every typed write for the types with layouts (StoredCleaning::systemKey()).
+ * Since 0.95 both give their blocks' words to the search text (HoldsSearchText), and so does a
+ * page's "_areas" for a type with "searchValues" (Search\SearchTexts::systemKey()).
  * The default BlockTextCleaner is CoreBlockTextCleaner: rich text is cleaned on render without
  * Folio too.
  *
@@ -477,6 +479,13 @@ final class BlocksServiceProvider extends ServiceProvider
             return $container->get(PageLayouts::class)->forType($def->key) === null
                 ? $value
                 : self::blocksValue($container, $data->fieldKinds())->cleanAreaMap($value);
+        });
+        // A page's areas give their blocks' words to the search text of a type that searches its
+        // values (0.95, "searchValues": true; SearchTexts counts the key only for such types).
+        $data->searchTexts()->systemKey(PageLayouts::AREAS, static function (mixed $value, TypeDefinition $def) use ($container, $data): array {
+            return $container->get(PageLayouts::class)->forType($def->key) === null
+                ? []
+                : self::blocksValue($container, $data->fieldKinds())->areaMapText($value);
         });
         // `preflow migrate` and `db:check` print what needs a person: layouts without a class, pins without a page, pages on an unavailable layout.
         $container->get(MigrationRegistry::class)->warning('blocks.layouts', static fn (): array => (new LayoutReport(

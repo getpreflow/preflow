@@ -212,12 +212,13 @@ final class FieldsServiceProvider extends ServiceProvider
         $kinds->value('embed', new EmbedValue($embedProviders));
 
         // table: an object ({head, rows}, a cell a text or a text per language), JSON text in an SQL
-        // column; not searchable in 0.91 (a structured value, like a link's label or a block).
+        // column; its cells are words in the search text of a type that asks (0.95, "searchValues").
         $kinds->column('table', ColumnKind::Text);
         $kinds->rules('table', static fn (array $config): array => [new ValidTable(TableOptions::fromConfig($config))]);
         $kinds->value('table', new TableValue());
 
-        // location: an object ({lat, lng, address}), JSON text in an SQL column; not searchable.
+        // location: an object ({lat, lng, address}), JSON text in an SQL column; its address is
+        // words in the search text of a type that asks (0.95).
         $kinds->column('location', ColumnKind::Text);
         $kinds->rules('location', static fn (array $config): array => [new ValidLocation()]);
         $kinds->value('location', new LocationValue());

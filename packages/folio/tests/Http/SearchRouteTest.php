@@ -149,6 +149,44 @@ final class SearchRouteTest extends TestCase
         $this->assertStringNotContainsString('Spring launch', (string) $res->getBody());
     }
 
+    /**
+     * A type that searches its values (0.95, "searchValues") with a field its show_when hides: the
+     * hidden-field re-ask (RecordSearch) keeps the search text, so a word in a block of a blocks
+     * field or of the page's areas finds the record; a hidden block field's word does not.
+     */
+    #[RunInSeparateProcess]
+    public function test_folio_search_finds_a_block_word(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Folio\\Tests\\Fixtures\\Blocks\\HeroBlock\\HeroBlock::class, \\Preflow\\Folio\\Tests\\Fixtures\\Blocks\\TradeoffNoteBlock::class, \\Preflow\\Folio\\Tests\\Fixtures\\Blocks\\OfferBlock::class], "
+            . "'layouts' => [\\Preflow\\Folio\\Tests\\Fixtures\\Layouts\\Standard::class]];\n");
+        $fields = [
+            'name' => ['type' => 'string'],
+            'kind' => ['type' => 'select', 'options' => ['text' => 'Text', 'link' => 'Link']],
+            'button_url' => ['type' => 'string', 'show_when' => ['field' => 'kind', '=' => 'link']],
+        ];
+        // Words in a blocks field, and words only in the page's areas (no field of the type gives words).
+        $this->writeModel('story', ['label' => 'Stories', 'searchValues' => true, 'fields' => $fields + ['sections' => ['type' => 'blocks']]]);
+        $this->writeModel('landing', ['label' => 'Landings', 'searchValues' => true, 'layouts' => ['allowed' => ['standard'], 'default' => 'standard'], 'fields' => $fields]);
+        $hero = static fn (string $uid, string $headline): array => ['_uid' => $uid, '_block' => 'hero', 'headline' => ['en' => $headline], 'intro' => ['en' => ''], 'tradeoff' => []];
+        // Each has the address hidden (kind text), so RecordSearch asks again on the shown fields.
+        $this->working('story', 's1', ['name' => 'Harbour', 'kind' => 'text', 'button_url' => '/x', 'sections' => [$hero('a1a1a1a1a1a1a1a1', 'Lighthouse tours')]]);
+        $this->working('story', 's2', ['name' => 'Bay', 'kind' => 'text', 'button_url' => '/z', 'sections' => [
+            ['_uid' => 'c3c3c3c3c3c3c3c3', '_block' => 'offer', 'kind' => 'text', 'button_url' => '/lighthouse-path', 'button_label' => ['en' => 'Lighthouse hidden']],
+        ]]);
+        $this->working('landing', 'l1', ['name' => 'Coast', 'kind' => 'text', 'button_url' => '/y', '_layout' => 'standard', '_areas' => ['main' => [$hero('b2b2b2b2b2b2b2b2', 'Pelican lighthouse')]]]);
+        $this->signIn(['landing.view', 'story.view']);
+
+        $answer = $this->search('lighthouse');
+        $found = [];
+        foreach ($answer['groups'] as $group) {
+            foreach ($group['items'] as $item) {
+                $found[] = $group['type'] . '/' . $item['id'];
+            }
+        }
+        sort($found);
+        $this->assertSame(['landing/l1', 'story/s1'], $found, 'a block word and an area\'s block word find the record; a hidden block field\'s word does not');
+    }
+
     /** @param list<string> $permissions the one role's permissions */
     private function signIn(array $permissions): void
     {

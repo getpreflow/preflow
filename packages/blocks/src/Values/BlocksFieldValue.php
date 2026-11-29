@@ -13,6 +13,7 @@ use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\Values\CleansOnWrite;
 use Preflow\Data\Values\DescribesShapes;
 use Preflow\Data\Values\FieldValue;
+use Preflow\Data\Values\HoldsSearchText;
 use Preflow\Data\Values\ListsReferences;
 use Preflow\Data\Values\ListsVisibleReferences;
 use Preflow\Data\Values\MergesInput;
@@ -50,14 +51,23 @@ use Preflow\Validation\ValidatorFactory;
  *   id once (a hidden field's too: media's usage check counts them). visibleReferences()
  *   (ListsVisibleReferences, 0.93): the same without the fields their show_when hides and (0.94)
  *   those declared hidden, for the read side.
+ * - searchText() (HoldsSearchText, 0.95: a type with "searchValues", Search\SearchTexts): the words
+ *   of every block, nested lists and areas included, at any depth: its text kinds (string, text,
+ *   rich text without its tags, entities decoded; each locale of a translatable one) and the words
+ *   of a field whose own value gives words (a link's label). Never code or another kind, a field
+ *   whose config says "searchable": false, one declared hidden (unless it says "searchable": true,
+ *   as a type's own), or one its show_when hides (BlockRegistry::hiddenFieldsOf()).
  *
  * The same walk serves an areas field (AreasFieldValue) and a page's "_areas" through the methods
  * marked @internal.
  *
  * @since 0.93.0
  */
-final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes
+final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes, HoldsSearchText
 {
+    /** The block field types whose own text is words (rich text without its tags); code is none. */
+    private const array TEXT_KINDS = ['string' => false, 'text' => false, 'richtext' => true];
+
     public const array SHAPES = [
         'blocks' => 'A list of blocks: each an object with "_uid", "_block" (a key of "blocks") and its fields, each in its own shape (a translatable one a map of locale => value); [] when none.',
     ];
@@ -225,6 +235,103 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
         }
 
         return self::unique($found);
+    }
+
+    /**
+     * The words of every block the value holds (see the class): a blocks field's list, an areas
+     * field's every stored area (JSON text included).
+     *
+     * @return list<string>
+     */
+    public function searchText(mixed $stored, TypeFieldDefinition $field): array
+    {
+        $pieces = [];
+        foreach (BlockLists::of($field, $stored) as $list) {
+            foreach ($list as $block) {
+                $this->blockWords($block, $pieces);
+            }
+        }
+
+        return $pieces;
+    }
+
+    /**
+     * The words of a page's "_areas" (area name => list of blocks, or its JSON text), every stored
+     * area included, as searchText() gives them.
+     *
+     * @return list<string>
+     * @internal
+     */
+    public function areaMapText(mixed $areas): array
+    {
+        $decoded = self::decoded($areas);
+        if (!is_array($decoded) || $decoded === []) {
+            return [];
+        }
+
+        return $this->searchText(['layout' => null, 'areas' => $decoded], new TypeFieldDefinition('_areas', BlockLists::AREAS));
+    }
+
+    /**
+     * @param array<string, mixed> $block
+     * @param list<string> $pieces
+     */
+    private function blockWords(array $block, array &$pieces): void
+    {
+        $registry = ($this->blocks)();
+        $key = is_string($block['_block'] ?? null) ? $block['_block'] : '';
+        $definition = $registry->get($key);
+        if ($definition === null) {
+            return;
+        }
+        $hidden = array_flip($registry->hiddenFieldsOf($key, $block));
+        foreach ($definition->fields as $name => $field) {
+            if (!array_key_exists($name, $block) || isset($hidden[$name]) || !self::searched($field)) {
+                continue;
+            }
+            if (BlockLists::holds($field)) {
+                foreach (BlockLists::of($field, $block[$name]) as $list) {
+                    foreach ($list as $child) {
+                        $this->blockWords($child, $pieces);
+                    }
+                }
+                continue;
+            }
+            $value = $this->kinds->valueOf($field);
+            $values = $field->translatable && is_array($block[$name]) && $block[$name] !== [] && !array_is_list($block[$name])
+                ? array_values($block[$name]) : [$block[$name]];
+            foreach ($values as $one) {
+                if (isset(self::TEXT_KINDS[$field->type])) {
+                    if (is_string($one)) {
+                        $pieces[] = self::TEXT_KINDS[$field->type] ? self::withoutTags($one) : $one;
+                    }
+                } elseif ($value instanceof HoldsSearchText && $one !== null) {
+                    array_push($pieces, ...$value->searchText($one, $field));
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a block field may give words: not when its config says "searchable": false, and a
+     * field declared hidden only when it says "searchable": true.
+     */
+    private static function searched(TypeFieldDefinition $field): bool
+    {
+        $searchable = $field->config['searchable'] ?? $field->searchable;
+        if ($searchable === false) {
+            return false;
+        }
+
+        return $searchable === true || !HiddenBlockFields::declared($field);
+    }
+
+    /** Rich text as words: every tag a space, entities decoded. */
+    private static function withoutTags(string $html): string
+    {
+        $text = (string) preg_replace('/<[^>]*>/', ' ', $html);
+
+        return str_replace("\u{00A0}", ' ', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /**

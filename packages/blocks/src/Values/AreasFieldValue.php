@@ -13,6 +13,7 @@ use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\Values\CleansOnWrite;
 use Preflow\Data\Values\DescribesShapes;
 use Preflow\Data\Values\FieldValue;
+use Preflow\Data\Values\HoldsSearchText;
 use Preflow\Data\Values\ListsReferences;
 use Preflow\Data\Values\ListsVisibleReferences;
 use Preflow\Data\Values\MergesInput;
@@ -33,10 +34,12 @@ use Preflow\Data\Values\MergesInput;
  * - merge(): LayoutInput's merge of an areas value (mergeField()'s rules): the areas the input names replace the stored ones, the
  *   others are kept (refusals as ValidationException with the field's keys).
  * - clean() and references(): every stored area's blocks, as a blocks field's (BlocksFieldValue).
+ * - searchText() (HoldsSearchText, 0.95): the words of every stored area's blocks, as a blocks
+ *   field's (BlocksFieldValue::searchText()).
  *
  * @since 0.93.0
  */
-final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes
+final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes, HoldsSearchText
 {
     public const array SHAPES = [
         'areas_value' => 'A layout and its areas: an object {"layout": a key of the field\'s area layout set or null, "resolved": {"key", "fallback"} or null, "areas": the shown areas, "unplaced": stored areas the layout lacks}, each area a list of blocks. Written as {"layout", "areas"}.',
@@ -134,5 +137,10 @@ final class AreasFieldValue implements FieldValue, CleansOnWrite, MergesInput, L
     public function visibleReferences(mixed $stored, TypeFieldDefinition $field): array
     {
         return $this->blocks->visibleReferences($stored, $field);
+    }
+
+    public function searchText(mixed $stored, TypeFieldDefinition $field): array
+    {
+        return $this->blocks->searchText($stored, $field);
     }
 }

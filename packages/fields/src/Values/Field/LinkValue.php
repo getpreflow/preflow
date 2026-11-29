@@ -7,6 +7,7 @@ namespace Preflow\Fields\Values\Field;
 use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\Values\DescribesShapes;
 use Preflow\Data\Values\FieldValue;
+use Preflow\Data\Values\HoldsSearchText;
 use Preflow\Data\Values\ListsReferences;
 use Preflow\Fields\Values\Link;
 
@@ -16,11 +17,12 @@ use Preflow\Fields\Values\Link;
  * toStored(): the object, or JSON text of it, as Link::toStored() writes it; no value is null; an
  * object that is no link (an unknown kind, a missing target) is passed on as its object for the
  * rule, other input unchanged. toOutput(): the object (JSON text on SQL decoded), null when the
- * value holds no link. references(): a record link's type and id.
+ * value holds no link. references(): a record link's type and id. searchText() (HoldsSearchText,
+ * 0.95): its label, each locale's; the address is no words.
  *
  * @since 0.93.0
  */
-final class LinkValue implements FieldValue, DescribesShapes, ListsReferences
+final class LinkValue implements FieldValue, DescribesShapes, ListsReferences, HoldsSearchText
 {
     public function toStored(mixed $input, TypeFieldDefinition $field): mixed
     {
@@ -54,5 +56,13 @@ final class LinkValue implements FieldValue, DescribesShapes, ListsReferences
         $id = $link?->recordId();
 
         return $type !== null && $id !== null && $id !== '' ? [$type => [$id]] : [];
+    }
+
+    /** @return list<string> */
+    public function searchText(mixed $stored, TypeFieldDefinition $field): array
+    {
+        $label = Link::fromStored($stored)?->label;
+
+        return is_array($label) ? array_values(array_filter($label, 'is_string')) : ($label === null ? [] : [$label]);
     }
 }

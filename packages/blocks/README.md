@@ -224,6 +224,14 @@ DataManager's `FieldKinds` (`FieldKinds::valueOf()`), for readers and writers of
 | `Values\BlocksFieldValue` | `blocks` | each block field read and written through its own value (a number stored as `"3"` reads `3`, rich text cleaned, locale maps kept), a field its `show_when` hides read as `null`; `references()` lists the records and assets every block points at |
 | `Values\AreasFieldValue` | `areas_value` | read as `{"layout", "resolved", "areas", "unplaced"}` (the layout of the field's set it shows with, its areas in order, the stored areas it lacks), each block as above; `merge()` is `LayoutInput::mergeField()` |
 
+Both give their blocks' words to the search text of a type that searches its values
+(`"searchValues": true`, 0.95; the data README, "Searching structured values"), and so do a page's
+`_areas`: the text fields inside every block (`string`, `text`, `richtext` without its tags), at
+any depth, and the words of a block field whose own value gives words (a link's label, a table's
+cells). Code and the other kinds give none. A block field leaves itself out with
+`config: ['searchable' => false]`; one declared hidden gives none (unless it says
+`'searchable' => true`), and one its `show_when` hides gives none until it shows again.
+
 ## Page layouts (0.92)
 
 ### The problem it solves
