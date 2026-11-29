@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks;
 
+use Preflow\Blocks\Layouts\AreaDefinition;
 use Preflow\Blocks\Layouts\AreaLayoutSets;
 use Preflow\Blocks\Layouts\AreasValue;
 use Preflow\Blocks\Layouts\PageLayouts;
@@ -36,7 +37,9 @@ use Preflow\Validation\ValidatorFactory;
  *
  * A nested-only block (#[Block(nested: true)], since 0.95) in a list whose field or area does not
  * list it in "allowed" is refused, keyed "<…><uid>._block" (validation.blocks.nested_only), and its
- * fields are not checked.
+ * fields are not checked. In an area (a page's, an areas field's) that does not take the block at
+ * all ("allowed" leaves it out, or "except" names it) the area's own check refuses it
+ * (validation.layout.area_block, AreaContents), so it is not refused a second time here.
  *
  * Error keys: "<field>.<uid>.<leaf>", nested "<field>.<uid>.<child>.<cuid>.<leaf>", page areas
  * "_areas.<area>.<uid>.<leaf>", an areas field "<field>.areas.<area>.<uid>.<leaf>".
@@ -88,7 +91,7 @@ final class BlockValueChecks
                 continue;
             }
             foreach (BlockLists::of($field, $values[$name] ?? null, $this->sets) as $path => $list) {
-                $errors += $this->blocks($list, $def->locales, $name . '.' . ($path === '' ? '' : $path . '.'), $this->offeredIn($field, $values[$name] ?? null, $path));
+                $errors += $this->listErrors($list, $def->locales, $name . '.' . ($path === '' ? '' : $path . '.'), ...$this->offeredIn($field, $values[$name] ?? null, $path));
             }
         }
 
@@ -96,7 +99,8 @@ final class BlockValueChecks
         if ($type !== null && ($given[PageLayouts::AREAS] ?? null) !== []) {
             $resolved = $this->layouts->resolveValues($def, $values);
             foreach ($resolved?->placement->placed() ?? [] as $area => $list) {
-                $errors += $this->blocks($list, $def->locales, PageLayouts::AREAS . '.' . $area . '.', $resolved->layout?->areas[$area]->allowed ?? []);
+                $definition = $resolved->layout?->areas[$area] ?? null;
+                $errors += $this->listErrors($list, $def->locales, PageLayouts::AREAS . '.' . $area . '.', $definition->allowed ?? [], $definition);
             }
         }
 
@@ -113,6 +117,19 @@ final class BlockValueChecks
      */
     public function blocks(array $list, Locales $locales, string $prefix = '', ?array $offered = null): array
     {
+        return $this->listErrors($list, $locales, $prefix, $offered, null);
+    }
+
+    /**
+     * blocks(), for a list in $area (a page's area, an areas field's): a nested-only block the area
+     * does not take is left to the area's check (AreaContents), which refuses it already.
+     *
+     * @param list<array<string, mixed>> $list
+     * @param list<string>|null $offered
+     * @return array<string, list<string>>
+     */
+    private function listErrors(array $list, Locales $locales, string $prefix, ?array $offered, ?AreaDefinition $area): array
+    {
         $errors = [];
         foreach (array_values(array_filter($list, 'is_array')) as $index => $block) {
             $definition = $this->blocks->get((string) ($block['_block'] ?? ''));
@@ -120,7 +137,7 @@ final class BlockValueChecks
                 continue;
             }
             $uid = BlockLists::uidOf($block, $index);
-            if ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true)) {
+            if ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true) && ($area === null || $area->accepts($definition->key))) {
                 $key = $prefix . $uid . '._block';
                 $errors += $this->validators->make([$key => [new MessageRule(new Message('validation.blocks.nested_only', ['block' => $definition->key]))]], [])->validate()->errors();
                 continue;
@@ -136,7 +153,7 @@ final class BlockValueChecks
                     $data[$name] = $block[$name] ?? null;
                     if (!isset($hidden[$name])) {
                         foreach ($nested as $path => $children) {
-                            $errors += $this->blocks($children, $locales, $prefix . $uid . '.' . $name . '.' . ($path === '' ? '' : $path . '.'), $this->offeredIn($field, $block[$name] ?? null, $path));
+                            $errors += $this->listErrors($children, $locales, $prefix . $uid . '.' . $name . '.' . ($path === '' ? '' : $path . '.'), ...$this->offeredIn($field, $block[$name] ?? null, $path));
                         }
                     }
                 } else {
@@ -165,22 +182,24 @@ final class BlockValueChecks
 
     /**
      * The keys the list at $path of a field's value is offered: a blocks field's "allowed", an
-     * areas field's area's (of the layout its set resolves; none without the set). [] lists none,
-     * so a nested-only block is refused there.
+     * areas field's area's (of the layout its set resolves; none without the set), with that area
+     * (null for a blocks field, or an area the layout does not have). [] lists none, so a
+     * nested-only block is refused there.
      *
-     * @return list<string>
+     * @return array{list<string>, ?AreaDefinition}
      */
     private function offeredIn(TypeFieldDefinition $field, mixed $value, string $path): array
     {
         if ($field->type === BlockLists::BLOCKS) {
-            return array_values(array_filter((array) ($field->config['allowed'] ?? []), 'is_string'));
+            return [array_values(array_filter((array) ($field->config['allowed'] ?? []), 'is_string')), null];
         }
         $set = BlockLists::setName($field);
         if ($set === null || $this->sets === null || !$this->sets->has($set) || !str_starts_with($path, 'areas.')) {
-            return [];
+            return [[], null];
         }
+        $area = AreasValue::fromStored($value)->resolve($this->sets->get($set))?->areas[substr($path, 6)] ?? null;
 
-        return AreasValue::fromStored($value)->resolve($this->sets->get($set))?->areas[substr($path, 6)]->allowed ?? [];
+        return [$area->allowed ?? [], $area];
     }
 
     /**

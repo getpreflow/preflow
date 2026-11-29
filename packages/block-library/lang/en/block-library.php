@@ -128,4 +128,36 @@ return [
             'link' => ['label' => 'Link', 'help' => 'A click anywhere on the card follows it. The card\'s title names the link; the link\'s own label is not shown.'],
         ],
     ],
+    'video' => [
+        'label' => 'Video',
+        'description' => 'A video from YouTube or Vimeo, with a caption. It loads only when a visitor starts it.',
+        'fields' => [
+            'video' => ['label' => 'Video', 'help' => 'The video\'s address on YouTube or Vimeo. Nothing loads from there until a visitor clicks play.'],
+            'caption' => ['label' => 'Caption'],
+        ],
+    ],
+    'table' => [
+        'label' => 'Table',
+        'description' => 'A table of text, with an optional header row and a caption.',
+        'fields' => [
+            'table' => ['label' => 'Table', 'help' => 'The header row names the columns.'],
+            'caption' => ['label' => 'Caption', 'help' => 'Above the table; it says what the table shows.'],
+        ],
+    ],
+    'faq' => [
+        'label' => 'FAQ',
+        'description' => 'Questions and answers; a click on a question opens its answer.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'items' => ['label' => 'Questions'],
+        ],
+    ],
+    'faq_item' => [
+        'label' => 'Question',
+        'description' => 'One question and its answer.',
+        'fields' => [
+            'question' => ['label' => 'Question'],
+            'answer' => ['label' => 'Answer'],
+        ],
+    ],
 ];

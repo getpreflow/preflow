@@ -1,0 +1,50 @@
+/*
+ * The table block (preflow/block-library): a table with its caption above it, rules between the
+ * rows and a stronger one under the header row; a table wider than the block scrolls sideways
+ * inside it. Its own custom properties:
+ *
+ *   --pf-table-padding     the space inside a cell, 0.5em 0.75em
+ *   --pf-table-head        the header row's background, transparent
+ *   --pf-table-head-rule   the line under the header row, 2px
+ *   --pf-table-stripe      every second row's background, transparent
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-border (the rules) and
+ * --pf-block-muted (the caption).
+ *
+ *   .pf-table { --pf-table-stripe: color-mix(in srgb, currentColor 5%, transparent); }
+ */
+.pf-table {
+    margin-block: var(--pf-block-gap, 1.5rem);
+    margin-inline: 0;
+}
+
+.pf-table__caption {
+    margin-block-end: 0.5em;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+}
+
+.pf-table__scroll {
+    overflow-x: auto;
+}
+
+.pf-table table {
+    inline-size: 100%;
+    border-collapse: collapse;
+}
+
+.pf-table th,
+.pf-table td {
+    padding: var(--pf-table-padding, 0.5em 0.75em);
+    border-block-end: 1px solid var(--pf-block-border, color-mix(in srgb, currentColor 20%, transparent));
+    text-align: start;
+    vertical-align: top;
+}
+
+.pf-table th {
+    background: var(--pf-table-head, transparent);
+    border-block-end-width: var(--pf-table-head-rule, 2px);
+}
+
+.pf-table tbody tr:nth-child(even) {
+    background: var(--pf-table-stripe, transparent);
+}

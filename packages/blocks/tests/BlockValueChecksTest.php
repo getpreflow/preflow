@@ -199,6 +199,11 @@ final class BlockValueChecksTest extends BlocksAppTestCase
         $this->assertSame([], $this->errors('page', ['sections' => [['_uid' => self::A, '_block' => 'faq', 'items' => [$item(self::B)]]]]), 'inside the block whose field lists it');
         $this->assertSame(['sections.' . self::A . '._block' => $message], $this->errors('page', ['sections' => [$item(self::A)]]), 'a field without "allowed"');
         $this->assertSame(['_areas.main.' . self::A . '._block' => $message], $this->errors('landing', ['_layout' => 'standard', '_areas' => ['main' => [$item(self::A)]]]), 'a page area that does not list it');
+        $this->assertSame(
+            ['_areas.hero' => ['The area "hero" does not take "faq_item" blocks. Move it to another area or remove it.']],
+            $this->errors('landing', ['_layout' => 'promo', '_areas' => ['hero' => [$item(self::A)], 'main' => []]]),
+            'an area whose "allowed" leaves it out refuses it once: the area\'s refusal, not a second one for the same block',
+        );
 
         // The API's path (the body through RecordInput, then the save).
         try {

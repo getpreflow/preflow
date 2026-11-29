@@ -125,4 +125,36 @@ return [
             'link' => ['label' => 'Lien', 'help' => 'Un clic n’importe où sur la carte le suit. Le titre de la carte nomme le lien ; le libellé propre du lien n’est pas affiché.'],
         ],
     ],
+    'video' => [
+        'label' => 'Vidéo',
+        'description' => 'Une vidéo de YouTube ou de Vimeo, avec une légende. Elle ne se charge que lorsqu’un visiteur la lance.',
+        'fields' => [
+            'video' => ['label' => 'Vidéo', 'help' => 'L’adresse de la vidéo sur YouTube ou Vimeo. Rien n’en est chargé avant qu’un visiteur clique sur lecture.'],
+            'caption' => ['label' => 'Légende'],
+        ],
+    ],
+    'table' => [
+        'label' => 'Tableau',
+        'description' => 'Un tableau de texte, avec une ligne d’en-tête et une légende si vous le souhaitez.',
+        'fields' => [
+            'table' => ['label' => 'Tableau', 'help' => 'La ligne d’en-tête nomme les colonnes.'],
+            'caption' => ['label' => 'Légende', 'help' => 'Au-dessus du tableau ; elle dit ce que le tableau montre.'],
+        ],
+    ],
+    'faq' => [
+        'label' => 'FAQ',
+        'description' => 'Des questions et leurs réponses ; un clic sur une question ouvre sa réponse.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'items' => ['label' => 'Questions'],
+        ],
+    ],
+    'faq_item' => [
+        'label' => 'Question',
+        'description' => 'Une question et sa réponse.',
+        'fields' => [
+            'question' => ['label' => 'Question'],
+            'answer' => ['label' => 'Réponse'],
+        ],
+    ],
 ];

@@ -1,8 +1,8 @@
 # preflow/block-library
 
 Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `hero`,
-`text`, `image`, `gallery`, `quote`, `divider`, `call_to_action` and `cards` (more follow, built the
-same way).
+`text`, `image`, `gallery`, `quote`, `divider`, `call_to_action`, `cards`, `video`, `table` and
+`faq`.
 
 ## The problem: every site writes the same blocks again
 
@@ -93,6 +93,10 @@ block replaces a package block with the same key, and `BlockRegistry::replaced()
 | `call_to_action` | Content | `title` string, required, translatable; `text` text, translatable; `button` link, required; `has_second` yes or no; `second_button` link, shown while `has_second` is on | `<div class="pf-call-to-action">` with an `<h2>`, the text and the buttons; nothing without a title or a button that has a label and an address |
 | `cards` | Content | `title` string, translatable; `cards` blocks (only `card`, at least one); `columns` `2`, `3` or `4` (default `3`) | `<div class="pf-cards pf-cards--columns-3">` with an `<h2>` when there is a title and a `<ul>` of cards |
 | `card` (only inside `cards`) | Content | `title` string, translatable; `text` text, translatable; `image` asset; `link` link | an `<li>` with the title (an `<h3>` under the cards' title, else an `<h2>`), the text and the image above them; with an address, one link around the title that covers the whole card |
+| `video` | Media | `video` embed (YouTube, Vimeo), required; `caption` string, translatable | `<figure class="pf-video">` with `embed_player()` (preflow/fields' privacy player: nothing loads from the video's host before a click; the caption, else "Video", names it) and a `<figcaption>` when there is a caption |
+| `table` | Media | `table` table, required; `caption` string, translatable | `<figure class="pf-table">` with a `<figcaption>` when there is a caption, then `table_html()` (header cells `<th scope="col">`), scrolling sideways when wider than the block |
+| `faq` | Content | `title` string, translatable; `items` blocks (only `faq_item`, at least one) | `<div class="pf-faq">` with an `<h2>` when there is a title, then a `<details>` per question, in order; no script |
+| `faq_item` (only inside `faq`) | Content | `question` string, required, translatable; `answer` rich text, required, translatable | `<details><summary>` the question `</summary>` the cleaned answer `</details>`; left out without a question or an answer |
 
 #### A card that links to a record
 
@@ -119,13 +123,14 @@ them all, on `:root` or on one section:
 | `--pf-block-radius` | `0.5rem` | the corners of boxes and images |
 | `--pf-block-accent` | `currentColor` | a quote's bar, links, the hero's and the call to action's buttons |
 | `--pf-block-muted` | `color-mix(in srgb, currentColor 60%, transparent)` | captions, a quote's author |
-| `--pf-block-surface` | `transparent` | the background of boxes: a call to action, a card |
-| `--pf-block-border` | `color-mix(in srgb, currentColor 20%, transparent)` | lines: a divider |
+| `--pf-block-surface` | `transparent` | the background of boxes: a call to action, a card, a question |
+| `--pf-block-border` | `color-mix(in srgb, currentColor 20%, transparent)` | lines: a divider, a table's rules, a question's outline |
 
 A block's own properties are named after it (`--pf-quote-bar`, `--pf-divider-l`, …) and listed at
 the top of its CSS file (`src/Quote/Quote.css`). Each block adds its CSS once per page, into the
-page's style element with its CSP nonce; there are no `style` attributes. The only script is the
-gallery's lightbox (below).
+page's style element with its CSP nonce; there are no `style` attributes. The only script of the
+library is the gallery's lightbox (below); the video block's player brings its own small script
+from preflow/fields (added once per page the same way).
 
 ### The gallery's lightbox
 

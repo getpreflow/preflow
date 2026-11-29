@@ -125,4 +125,36 @@ return [
             'link' => ['label' => 'Link', 'help' => 'Ein Klick irgendwo auf die Karte folgt ihm. Der Titel der Karte benennt den Link; die eigene Beschriftung des Links wird nicht angezeigt.'],
         ],
     ],
+    'video' => [
+        'label' => 'Video',
+        'description' => 'Ein Video von YouTube oder Vimeo, mit Bildunterschrift. Es wird erst geladen, wenn jemand es startet.',
+        'fields' => [
+            'video' => ['label' => 'Video', 'help' => 'Die Adresse des Videos auf YouTube oder Vimeo. Von dort wird nichts geladen, bis jemand auf Abspielen klickt.'],
+            'caption' => ['label' => 'Bildunterschrift'],
+        ],
+    ],
+    'table' => [
+        'label' => 'Tabelle',
+        'description' => 'Eine Tabelle mit Text, mit Kopfzeile und Beschriftung nach Wunsch.',
+        'fields' => [
+            'table' => ['label' => 'Tabelle', 'help' => 'Die Kopfzeile benennt die Spalten.'],
+            'caption' => ['label' => 'Beschriftung', 'help' => 'Über der Tabelle; sie sagt, was die Tabelle zeigt.'],
+        ],
+    ],
+    'faq' => [
+        'label' => 'FAQ',
+        'description' => 'Fragen und Antworten; ein Klick auf eine Frage öffnet ihre Antwort.',
+        'fields' => [
+            'title' => ['label' => 'Titel'],
+            'items' => ['label' => 'Fragen'],
+        ],
+    ],
+    'faq_item' => [
+        'label' => 'Frage',
+        'description' => 'Eine Frage und ihre Antwort.',
+        'fields' => [
+            'question' => ['label' => 'Frage'],
+            'answer' => ['label' => 'Antwort'],
+        ],
+    ],
 ];

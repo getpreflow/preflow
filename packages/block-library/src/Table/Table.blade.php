@@ -1,0 +1,1 @@
+@if ($table !== null && $caption !== '')<figure class="pf-table"><figcaption class="pf-table__caption">{{ $caption }}</figcaption><div class="pf-table__scroll">@table_html($table)</div></figure>@elseif ($table !== null)<figure class="pf-table"><div class="pf-table__scroll">@table_html($table)</div></figure>@endif

@@ -44,6 +44,16 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
                 ['_uid' => 'k13', '_block' => 'card', 'text' => 'Left out: no title.'],
             ]]]],
             'cards without a title' => [[['_uid' => 'k2', '_block' => 'cards', 'cards' => [['_uid' => 'k21', '_block' => 'card', 'title' => 'One', 'link' => ['kind' => 'url', 'target' => '/one']], ['_uid' => 'k22', '_block' => 'card', 'title' => 'Two', 'image' => 'asset:noalt-rope']]]]],
+            'video with caption' => [[['_uid' => 'v1', '_block' => 'video', 'video' => ['provider' => 'youtube', 'id' => 'aqz-KE-bpKQ', 'url' => 'https://youtu.be/aqz-KE-bpKQ', 'poster' => null], 'caption' => ['en' => 'Our <harbour> & more', 'de' => 'Unser Hafen']]]],
+            'video without caption' => [[['_uid' => 'v2', '_block' => 'video', 'video' => 'https://vimeo.com/76979871']]],
+            'table with header and caption' => [[['_uid' => 'b1', '_block' => 'table', 'caption' => ['en' => 'Prices <now>', 'de' => 'Preise'], 'table' => ['head' => [['en' => 'Size', 'de' => 'Grösse'], 'CHF'], 'rows' => [[['en' => 'Small', 'de' => 'Klein'], '10 & up']]]]]],
+            'table without header or caption' => [[['_uid' => 'b2', '_block' => 'table', 'table' => ['head' => null, 'rows' => [['a', 'b'], ['c']]]]]],
+            'faq with a title' => [[['_uid' => 'f1', '_block' => 'faq', 'title' => ['en' => 'Questions & <answers>', 'de' => 'Fragen'], 'items' => [
+                ['_uid' => 'f11', '_block' => 'faq_item', 'question' => ['en' => 'When are you <open>?', 'de' => 'Wann?'], 'answer' => ['en' => '<p>Daily, <a href="/hours">see the hours</a>.</p>', 'de' => '<p>Täglich &amp; gern.</p>']],
+                ['_uid' => 'f12', '_block' => 'faq_item', 'question' => 'Dogs?', 'answer' => '<ul><li>On a lead</li></ul>'],
+                ['_uid' => 'f13', '_block' => 'faq_item', 'question' => '', 'answer' => '<p>Left out: no question.</p>'],
+            ]]]],
+            'faq without a title' => [[['_uid' => 'f2', '_block' => 'faq', 'items' => [['_uid' => 'f21', '_block' => 'faq_item', 'question' => 'Only this?', 'answer' => '<p>Yes.</p>']]]]],
         ];
     }
 
