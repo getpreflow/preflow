@@ -87,6 +87,10 @@ final readonly class BlocksConfig
             $except = is_array($value) && array_keys($value) === ['except'] ? $value['except'] : null;
             if (!is_array($except) || !array_is_list($except) || array_filter($except, static fn (mixed $key): bool => !is_string($key) || $key === '') !== []) {
                 $shown = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                if ($value === false) {
+                    // false has no meaning of its own: a package the site does not list stays off.
+                    throw new BlockConfigException("config/blocks.php packages \"{$name}\" is false; leave the entry out to keep its blocks off (its always-on ones stay on), or write true to switch them on, or ['except' => ['<block key>']] to leave some out.");
+                }
                 throw new BlockConfigException("config/blocks.php packages \"{$name}\" is " . ($shown !== false ? $shown : get_debug_type($value))
                     . "; write true to switch its blocks on, or ['except' => ['<block key>']] to leave some out.");
             }

@@ -84,7 +84,7 @@ final class PackageBlocksTest extends BlocksAppTestCase
     public static function wrongValues(): iterable
     {
         $write = "write true to switch its blocks on, or ['except' => ['<block key>']] to leave some out.";
-        yield 'false' => ["['acme/library' => false]", 'config/blocks.php packages "acme/library" is false; ' . $write];
+        yield 'false' => ["['acme/library' => false]", 'config/blocks.php packages "acme/library" is false; leave the entry out to keep its blocks off (its always-on ones stay on), or write true to switch them on, or [\'except\' => [\'<block key>\']] to leave some out.'];
         yield 'a string' => ["['acme/library' => 'yes']", 'config/blocks.php packages "acme/library" is "yes"; ' . $write];
         yield 'another key' => ["['acme/library' => ['only' => ['hero']]]", 'config/blocks.php packages "acme/library" is {"only":["hero"]}; ' . $write];
         yield 'except not a list of keys' => ["['acme/library' => ['except' => 'gallery']]", 'config/blocks.php packages "acme/library" is {"except":"gallery"}; ' . $write];
