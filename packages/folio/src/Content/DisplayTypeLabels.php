@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Preflow\Folio\Content;
 
-use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Data\FieldLabels;
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Data\TypeDefinition;
 use Preflow\Data\TypeFieldDefinition;
 use Preflow\Data\TypeLabels;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Preflow\Folio;
 
-use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Blocks\Layouts\AreaDefinition;
 use Preflow\Core\Context\Contexts;
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\I18n\Translator;
 
 /**

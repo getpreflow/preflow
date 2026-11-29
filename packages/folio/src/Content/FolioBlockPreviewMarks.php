@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Preflow\Folio\Content;
 
-use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Blocks\BlockDefinition;
 use Preflow\Blocks\BlockPreviewMarks;
+use Preflow\Data\Labels\DeclaredLabels;
 use Preflow\Folio\FolioText;
 use Preflow\I18n\Translator;
 

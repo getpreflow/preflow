@@ -4148,7 +4148,11 @@ final class Application
     {
         // In name order (since 0.96): the listing's order is the file system's, and the boot manifest
         // (and so a duplicate name's winner) must not depend on it.
-        $names = scandir($dir, SCANDIR_SORT_ASCENDING) ?: [];
+        $names = @scandir($dir, SCANDIR_SORT_NONE);
+        if ($names === false) {
+            throw new \UnexpectedValueException("Cannot read the component directory {$dir}; check that it exists and is readable.");
+        }
+        sort($names, SORT_STRING);
         foreach ($names as $name) {
             $path = $dir . '/' . $name;
             if ($name === '.' || $name === '..' || !is_dir($path)) {

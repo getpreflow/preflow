@@ -43,4 +43,23 @@ final class ComponentDiscoveryOrderTest extends TestCase
 
         $this->assertSame(['ScanOrderA', 'ScanOrderB', 'ScanOrderC'], array_keys($discover->invoke($app)));
     }
+
+    public function test_an_unreadable_component_directory_is_refused_naming_it(): void
+    {
+        mkdir($this->dir . '/app/Components/Locked', 0777, true);
+        chmod($this->dir . '/app/Components/Locked', 0000);
+        if (is_readable($this->dir . '/app/Components/Locked')) {
+            chmod($this->dir . '/app/Components/Locked', 0777);
+            $this->markTestSkipped('Directory permissions are not enforced here (running as root).');
+        }
+        $app = Application::create($this->dir);
+
+        try {
+            $this->expectException(\UnexpectedValueException::class);
+            $this->expectExceptionMessage('Locked');
+            (new \ReflectionMethod($app, 'discoverComponents'))->invoke($app);
+        } finally {
+            chmod($this->dir . '/app/Components/Locked', 0777);
+        }
+    }
 }
