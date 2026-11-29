@@ -169,6 +169,26 @@ final class PageFirstTest extends TestCase
         }
     }
 
+    public function test_home_seo_text_follows_the_sites_default_locale(): void
+    {
+        file_put_contents($this->starterRoot . '/config/i18n.php', '<?php return ' . var_export([
+            'default' => 'de',
+            'available' => ['de', 'en'],
+            'fallback' => 'de',
+            'url_strategy' => 'prefix',
+            'cookie' => false,
+        ], true) . ';');
+        // The seed skips a home page that exists: start from none.
+        $this->data()->deleteType('page', self::HOME);
+        $this->assertSame(0, $this->console('db:seed', '--class=ContentSeeder'));
+
+        $home = $this->data()->findType('page', self::HOME);
+        $this->assertNotNull($home);
+        $seo = $home->get('_seo');
+        $seo = is_string($seo) ? json_decode($seo, true) : $seo;
+        $this->assertSame(['de'], array_keys((array) ($seo['description'] ?? [])), 'the description in the default language, which every page of the site falls back to');
+    }
+
     public function test_seo_section_on_page_form(): void
     {
         $cookies = ['Cookie' => $this->cookieHeader($this->signInStaff())];

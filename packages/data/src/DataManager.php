@@ -2054,7 +2054,10 @@ final class DataManager
         return $changes;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @param array<string, mixed>|null $stored the stored row, when the caller read it already
+     * @return array<string, mixed>
+     */
     private function storageData(DynamicRecord $record, ?array $stored = null, bool $held = false): array
     {
         $def = $record->getType();

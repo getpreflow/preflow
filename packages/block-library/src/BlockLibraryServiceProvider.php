@@ -9,7 +9,7 @@ use Preflow\BlockLibrary\Card\TitleOrPage;
 use Preflow\Blocks\BlockConfigException;
 use Preflow\Blocks\BlockDefinition;
 use Preflow\Blocks\BlockRegistry;
-use Preflow\Blocks\BlockValueChecks;
+use Preflow\Blocks\BlockRuleSources;
 use Preflow\Blocks\BlocksConfig;
 use Preflow\Blocks\BlocksServiceProvider;
 use Preflow\Blocks\Layouts\AreaLayoutSet;
@@ -21,7 +21,6 @@ use Preflow\Data\Locales;
 use Preflow\Data\TypeFieldDefinition;
 use Preflow\Fields\EmbedProviders;
 use Preflow\Fields\RecordAddresses;
-use Preflow\Fields\RecordTitles;
 use Preflow\I18n\Translator;
 use Preflow\Media\ImageTag;
 
@@ -41,7 +40,7 @@ use Preflow\Media\ImageTag;
  * FieldsServiceProvider or MediaServiceProvider is refused at boot (checkProviders()); a site with
  * the package installed but not switched on needs neither.
  *
- * Since 0.96 it also gives the card's title its rule (Card\TitleOrPage, addCardRule()): a write
+ * Since 0.96 it also gives the card's title its rule (Card\TitleOrPage, through BlockRuleSources): a write
  * refuses a card with neither a title nor a link to a page whose title it shows.
  *
  * @since 0.92.0
@@ -74,12 +73,12 @@ final class BlockLibraryServiceProvider extends ServiceProvider
 
             return ColumnLayouts::fromConfig(is_array($config) ? $config : []);
         });
+        self::addCardRule($container);
     }
 
     public function boot(Container $container): void
     {
         $this->checkProviders($container);
-        $this->addCardRule($container);
 
         // Declared in composer.json (extra.preflow.translations); this covers apps whose Composer metadata doesn't list the package.
         if ($container->has(Translator::class)) {
@@ -125,28 +124,30 @@ final class BlockLibraryServiceProvider extends ServiceProvider
 
     /**
      * The card's rule (TitleOrPage) on its title, for every write the block value checks judge
-     * (Folio's form, imports, seeds, REST): with the site's RecordAddresses when it also answers
-     * RecordTitles (as the cards block reads a linked record's title), asked when a card is
-     * checked, and the content's default language (the block values are checked in it). For the
-     * card class wherever the site registers it (switched on, or listed in config/blocks.php
-     * 'classes'), on a site that stores records (BlockValueChecks is bound with a DataManager);
-     * a site block that replaces the card brings its own rules.
+     * (Folio's form, publishing, imports, seeds, REST), added to BlockRuleSources: read when the
+     * checks are first built, on the first write, so a request that writes nothing builds nothing
+     * for it, and the order of the providers does not matter. When a card is checked, the rule gets
+     * the site's RecordAddresses (whose RecordTitles, with its addresses, tell a linked record's
+     * title, as the cards block reads it) and the content's default language (the block values are
+     * checked in it). For the card class wherever the site registers it (switched on, or listed in
+     * config/blocks.php 'classes'); a site block that replaces the card brings its own rules.
      *
      * @since 0.96.0
      */
-    private function addCardRule(Container $container): void
+    private static function addCardRule(Container $container): void
     {
-        if (!$container->bound(BlockValueChecks::class)) {
-            return;
+        // One instance, whoever binds it first (BlocksServiceProvider binds it the same way).
+        if (!$container->bound(BlockRuleSources::class)) {
+            $container->instance(BlockRuleSources::class, new BlockRuleSources());
         }
-        $container->get(BlockValueChecks::class)->extraRules(static function (TypeFieldDefinition $field, BlockDefinition $block) use ($container): array {
+        $container->get(BlockRuleSources::class)->add(static function (TypeFieldDefinition $field, BlockDefinition $block) use ($container): array {
             if ($block->class !== Card::class || $field->name !== 'title') {
                 return [];
             }
             $addresses = $container->bound(RecordAddresses::class) ? $container->get(RecordAddresses::class) : null;
             $locales = $container->bound(Locales::class) ? $container->get(Locales::class) : null;
 
-            return [new TitleOrPage($addresses instanceof RecordTitles ? $addresses : null, $locales instanceof Locales ? $locales->default : '')];
+            return [new TitleOrPage($addresses instanceof RecordAddresses ? $addresses : null, $locales instanceof Locales ? $locales->default : '')];
         });
     }
 

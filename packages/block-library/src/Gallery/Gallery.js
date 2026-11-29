@@ -41,22 +41,26 @@ function preflowGallery(doc) {
         /* The thumbnail's alt text; without one, the link's name ("Image 2 of 5"). */
         full.setAttribute('alt', (thumb && thumb.getAttribute('alt')) || link.getAttribute('aria-label') || '');
         /* Announced on each move (aria-live): "Image 2 of 5", in the gallery's words. A screen reader
-           announces a change of a live region already in the document, not one added with its text:
-           on the dialog's first opening the region is new, so its text is set in a later task. */
-        var status = dialog.querySelector('.pf-gallery__status');
+           announces a change of a live region it already knows, not a region that shows up with its
+           text: a closed dialog's region is not in the accessibility tree, so on opening it is
+           emptied here and filled once the dialog is open (announce()). */
         dialog.preflowStatus = (root.getAttribute('data-pf-gallery-position') || '')
             .replace(':count', String(count)).replace(':n', String(index + 1));
-        if (dialog.preflowLive) {
-            status.textContent = dialog.preflowStatus;
-        } else {
-            setTimeout(function () {
-                dialog.preflowLive = true;
-                status.textContent = dialog.preflowStatus;
-            }, 0);
-        }
+        dialog.querySelector('.pf-gallery__status').textContent = dialog.open ? dialog.preflowStatus : '';
         dialog.querySelector('button.pf-gallery__previous').hidden = count < 2;
         dialog.querySelector('button.pf-gallery__next').hidden = count < 2;
         dialog.preflowIndex = index;
+    }
+
+    /* The status of a dialog just opened, a moment after showModal(), once its live region is in the
+       accessibility tree; the latest one, if the visitor moved meanwhile. */
+    function announce(dialog) {
+        clearTimeout(dialog.preflowAnnounce);
+        dialog.preflowAnnounce = setTimeout(function () {
+            if (dialog.open) {
+                dialog.querySelector('.pf-gallery__status').textContent = dialog.preflowStatus;
+            }
+        }, 100);
     }
 
     /* The gallery's dialog, made on its first use; null in a browser without showModal(). */
@@ -139,6 +143,7 @@ function preflowGallery(doc) {
         show(root, dialog, index);
         if (!dialog.open) {
             dialog.showModal();
+            announce(dialog);
         }
         dialog.querySelector('button.pf-gallery__close').focus();
     });

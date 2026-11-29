@@ -180,13 +180,33 @@ final class GalleryBlockTest extends BlockLibraryAppTestCase
         $this->assertStringContainsString('<a class="pf-gallery__link" href="' . $url . '" data-pf-gallery-large="' . $url . '" aria-label="Image 1 of 1">', $html);
     }
 
+    #[DataProvider('engines')]
+    public function test_a_private_image_opens_its_file(string $engine): void
+    {
+        $file = $this->dir . '/secret.png';
+        imagepng(imagecreatetruecolor(2400, 1600), $file);
+        $library = $this->app()->container()->get(MediaLibrary::class);
+        $asset = $library->importFile($file, 'secret.png', null, private: true);
+        unlink($file);
+        $id = $asset->id;
+        $this->assertTrue($asset->private);
+        $this->assertSame([], $this->app()->container()->get(ImageTag::class)->sizes($asset), 'a private image has no variants');
+        $page = [['_uid' => 'g1', '_block' => 'gallery', 'images' => [$id], 'lightbox' => true]];
+
+        $html = $this->renderWith($engine, $page);
+
+        $url = $library->url($asset);
+        $this->assertStringContainsString('<a class="pf-gallery__link" href="' . $url . '" data-pf-gallery-large="' . $url . '" aria-label="Image 1 of 1">', $html);
+    }
+
     /** @return array<string, array{string, string}> */
     public static function columnSizes(): array
     {
         return [
-            '2 columns' => ['2', '(min-width: 40rem) calc((100vw - 1.5rem) / 2), 100vw'],
-            '3 columns' => ['3', '(min-width: 40rem) calc((100vw - 3rem) / 3), 100vw'],
-            '4 columns' => ['4', '(min-width: 40rem) calc((100vw - 4.5rem) / 4), 100vw'],
+            // Gallery.css: 0.75rem between columns, a column at least 8rem wide.
+            '2 columns' => ['2', '(min-width: 16.75rem) calc((100vw - 0.75rem) / 2), 100vw'],
+            '3 columns' => ['3', '(min-width: 25.5rem) calc((100vw - 1.5rem) / 3), 100vw'],
+            '4 columns' => ['4', '(min-width: 34.25rem) calc((100vw - 2.25rem) / 4), 100vw'],
         ];
     }
 

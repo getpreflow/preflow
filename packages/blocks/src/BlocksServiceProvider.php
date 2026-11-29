@@ -121,6 +121,10 @@ final class BlocksServiceProvider extends ServiceProvider
         if (!$container->bound(BlockFieldChecks::class)) {
             $container->instance(BlockFieldChecks::class, new BlockFieldChecks());
         }
+        // Packages add rules for block fields in register() or boot(); read when the value checks are first built (0.96).
+        if (!$container->bound(BlockRuleSources::class)) {
+            $container->instance(BlockRuleSources::class, new BlockRuleSources());
+        }
 
         // Built once per request (discovery reflects over every component); conflicting keys fail when it is built.
         $container->singleton(BlockRegistry::class, static function (Container $c) use ($app): BlockRegistry {
@@ -730,7 +734,8 @@ final class BlocksServiceProvider extends ServiceProvider
     /**
      * The block value checks (BlockValueChecks), with the data package run on every validated
      * write of a typed record: the values inside its block lists and, for a type with layouts, its
-     * placed areas. Folio adds its field types' block rules to the same instance.
+     * placed areas. Folio adds its field types' block rules to the same instance; a package adds
+     * its own through BlockRuleSources (0.96), read when the checks are first built.
      */
     private static function registerValueChecks(Container $container): void
     {
@@ -738,16 +743,24 @@ final class BlocksServiceProvider extends ServiceProvider
             return;
         }
         $data = $container->get(DataManager::class);
-        $container->singleton(BlockValueChecks::class, static fn (Container $c): BlockValueChecks => new BlockValueChecks(
-            $c->get(BlockRegistry::class),
-            $data->fieldKinds(),
-            $c->bound(ValidatorFactory::class) ? $c->get(ValidatorFactory::class) : new ValidatorFactory(new RuleFactory()),
-            // Bound in boot (with a type registry): resolved when the checks are first built.
-            $c->bound(PageLayouts::class) ? $c->get(PageLayouts::class) : null,
-            $data->fieldLabels(...),
-            $c->get(AreaLayoutSets::class),
-            self::blockLabels($c),
-        ));
+        $container->singleton(BlockValueChecks::class, static function (Container $c) use ($data): BlockValueChecks {
+            $checks = new BlockValueChecks(
+                $c->get(BlockRegistry::class),
+                $data->fieldKinds(),
+                $c->bound(ValidatorFactory::class) ? $c->get(ValidatorFactory::class) : new ValidatorFactory(new RuleFactory()),
+                // Bound in boot (with a type registry): resolved when the checks are first built.
+                $c->bound(PageLayouts::class) ? $c->get(PageLayouts::class) : null,
+                $data->fieldLabels(...),
+                $c->get(AreaLayoutSets::class),
+                self::blockLabels($c),
+            );
+            // The packages' block field rules (0.96), added in their register() or boot().
+            foreach ($c->get(BlockRuleSources::class)->all() as $source) {
+                $checks->extraRules($source);
+            }
+
+            return $checks;
+        });
         // Built on the first validated write, not at boot (the registry reflects over every block).
         // A nested-only block already stored is kept (0.96): the stored record is read (findIn(), as
         // the areas check below reads it) only when one would be refused.

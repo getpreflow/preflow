@@ -438,10 +438,17 @@ page's language or its type has no pages. A card that ends up without a title is
 site shows no card for an unpublished or deleted record, no link without a name and no record card
 that links nowhere. Without `RecordTitles`, a record card needs a title of its own.
 
-The card's rule (`Preflow\BlockLibrary\Card\TitleOrPage`, on its `title`) asks the same
-`RecordTitles`, in the site's default language: a card without a title of its own is saved only
-when its record has a title there. Without `RecordTitles` the rule cannot know the title, so any
-card that links to a record is saved (and shows only with a title of its own).
+The card's rule (`Preflow\BlockLibrary\Card\TitleOrPage`, on its `title`) makes the same test as
+the page: a card without a title of its own is saved only when its record has an address and a
+title. Without `RecordTitles` the rule cannot know the title, so any card that links to a record is
+saved (and shows only with a title of its own).
+
+The rule checks the default language only, as `required` does for a translatable field: a card
+whose title is written only in another language is refused, and the record must have its address
+and title in the default language.
+
+Folio's form judges the linked record as the editor sees it, by its working copy. So a card that
+links to a draft is saved, and the site leaves the card out until the record is published.
 
 ## Replacing a block
 

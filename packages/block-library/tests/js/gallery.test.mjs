@@ -142,25 +142,46 @@ test('each move is announced, and an image without alt text takes its link\'s na
     const status = dialog.querySelector('.pf-gallery__status');
 
     assert.equal(status.getAttribute('aria-live'), 'polite');
-    await settle();
+    await settle(150);
     assert.equal(status.textContent, 'Bild 1 von 2', 'the gallery\'s words with the place filled in');
     dialog.keydown('ArrowRight');
     assert.equal(status.textContent, 'Bild 2 von 2');
     assert.deepEqual(shown(dialog), ['/media/b.png', 'Bild 2 von 2'], 'no empty alt in the lightbox');
 });
 
-test('the first opening\'s status is set once the live region is in the document, so it is announced', async () => {
+test('on opening, the status is empty and filled a moment after the dialog opened, so it is announced', async () => {
     const { w, root, links } = page();
 
     links[1].click();
-    const status = dialogOf(root).querySelector('.pf-gallery__status');
+    const dialog = dialogOf(root);
+    const status = dialog.querySelector('.pf-gallery__status');
 
-    assert.ok(w.document.body.contains(status), 'the live region is in the document');
-    assert.equal(status.textContent, '', 'empty when it is added: a screen reader announces a change, not a region added with its text');
-    await settle();
-    assert.equal(status.textContent, 'Bild 2 von 3', 'its text set in a later task');
-    button(dialogOf(root), 'next').click();
+    assert.equal(dialog.open, true);
+    assert.ok(w.document.body.contains(status), 'the live region is in the open dialog');
+    assert.equal(status.textContent, '', 'empty when the dialog opens: a screen reader announces a change, not a region shown with its text');
+    await settle(150);
+    assert.equal(status.textContent, 'Bild 2 von 3', 'its text set after the dialog opened');
+    button(dialog, 'next').click();
     assert.equal(status.textContent, 'Bild 3 von 3', 'a move inside the open dialog changes the region at once');
+});
+
+test('a reopened dialog announces again, also on the same image', async () => {
+    const { root, links } = page();
+    links[0].click();
+    const dialog = dialogOf(root);
+    const status = dialog.querySelector('.pf-gallery__status');
+    await settle(150);
+    assert.equal(status.textContent, 'Bild 1 von 3');
+
+    for (const [link, text] of [[links[2], 'Bild 3 von 3'], [links[2], 'Bild 3 von 3']]) {
+        button(dialog, 'close').click();
+        await settle();
+        link.click();
+        assert.equal(dialog.open, true);
+        assert.equal(status.textContent, '', 'emptied on opening, before its text is set again');
+        await settle(150);
+        assert.equal(status.textContent, text);
+    }
 });
 
 test('the dialog loads the large variant the link names, the file without one', () => {

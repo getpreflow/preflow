@@ -20,7 +20,9 @@ use PHPUnit\Framework\TestCase;
  * composer.json extra.preflow.blocks the class BlocksServiceProvider registers when the package is
  * installed, and in extra.preflow.blocks-on-request those it registers when a site switches the
  * package on (config/blocks.php 'packages').
- * Since 0.96.0: validation 0.96.0 (Blank, the one definition of blank text); data 0.95.0, the
+ * Since 0.96.0: blocks 0.96.0 (BlockRuleSources, through which the card's rule is given);
+ * validation 0.96.0 (Blank, the one definition of blank text; Message's English for a key of
+ * another group); data 0.95.0, the
  * release blocks 0.95.0 requires, named since the card's rule reads the content locales (Locales)
  * and the block fields' definitions (TypeFieldDefinition) itself.
  */
@@ -31,7 +33,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame([
-            'preflow/blocks' => '<0.95.0',
+            'preflow/blocks' => '<0.96.0',
             'preflow/components' => '<0.91.0',
             'preflow/core' => '<0.91.0',
             'preflow/data' => '<0.95.0',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Blocks\Tests;
 
 use Preflow\Blocks\BlockValueChecks;
+use Preflow\Blocks\Tests\Fixtures\RuleSources\NoDraftTitlesProvider;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
 use Preflow\Data\TypeRegistry;
@@ -292,6 +293,32 @@ final class BlockValueChecksTest extends BlocksAppTestCase
     }
 
     /** The section and FAQ blocks (faq_item is nested-only), and a type "doc" whose two blocks fields offer none. */
+    public function test_a_packages_rule_source_listed_before_blocks_is_applied_and_page_areas_stay_checked(): void
+    {
+        $this->write('config/providers.php', "<?php\nreturn [\\" . NoDraftTitlesProvider::class . "::class, \\Preflow\\Blocks\\BlocksServiceProvider::class];\n");
+
+        $this->assertSame(
+            ['sections.' . self::A . '.title' => ['A section is not titled "Draft".']],
+            $this->errors('page', ['sections' => [self::section(self::A, ['title' => 'Draft'])]]),
+            'the source\'s rule, its English without a translator',
+        );
+        $this->assertSame(
+            ['_areas.main.' . self::A . '.title' => ['This field is required.']],
+            $this->errors('landing', ['_layout' => 'promo', '_areas' => ['hero' => [], 'main' => [self::section(self::A, ['title' => ''])]]]),
+            'the page layout areas are checked: the checks are built after every provider booted',
+        );
+    }
+
+    public function test_a_request_that_writes_nothing_builds_no_checks(): void
+    {
+        $this->write('config/providers.php', "<?php\nreturn [\\" . NoDraftTitlesProvider::class . "::class, \\Preflow\\Blocks\\BlocksServiceProvider::class];\n");
+        $container = $this->app()->container();
+
+        $this->assertTrue($container->bound(BlockValueChecks::class));
+        $this->assertFalse($container->resolved(BlockValueChecks::class), 'no value checks built at boot');
+        $this->assertFalse($container->resolved(\Preflow\Blocks\BlockRegistry::class), 'nor the block registry');
+    }
+
     private function nestedOnlyFixtures(): void
     {
         $this->write('config/blocks.php', "<?php\nreturn [\n"

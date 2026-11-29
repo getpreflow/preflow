@@ -257,6 +257,28 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertNotNull($this->app()->container()->get(DataManager::class)->findType('landing', 'l2'));
     }
 
+    public function test_card_linking_a_record_without_a_page_is_refused(): void
+    {
+        // A snippet has a title but no pages; p1 is written in German only: no page in the default language.
+        $this->writeModel('snippet', ['label' => 'Snippets', 'publishing' => true, 'fields' => ['title' => ['type' => 'string', 'validate' => ['required']]]]);
+        $this->writeModel('post', ['label' => 'Posts', 'publishing' => true, 'fields' => ['title' => ['type' => 'string', 'translatable' => true]]]);
+        $data = $this->app()->container()->get(DataManager::class);
+        $snippet = $data->getTypeRegistry()?->get('snippet');
+        $this->assertNotNull($snippet);
+        $data->saveType($this->app()->container()->get(RecordInput::class)->create($snippet, ['uuid' => 's1', 'title' => 'Opening hours']));
+        $this->publisher()->publish($data->findType('snippet', 's1') ?? throw new \RuntimeException('s1'), null);
+        $this->post('p1', ['de' => 'Hafenrundgang']);
+        $this->publisher()->publish($this->stored('p1'), null);
+        $snippetCard = ['_uid' => 'a1a1a1a1a1a1a1a1', '_block' => 'card', 'link' => ['kind' => 'record', 'target' => ['type' => 'snippet', 'id' => 's1']]];
+        $germanOnly = ['_uid' => 'a2a2a2a2a2a2a2a2', '_block' => 'card', 'link' => ['kind' => 'record', 'target' => ['type' => 'post', 'id' => 'p1']]];
+
+        $this->assertSame([
+            'sections.c1c1c1c1c1c1c1c1.cards.a1a1a1a1a1a1a1a1.title' => ['A card needs a title, or a link to a page whose title it shows.'],
+            'sections.c1c1c1c1c1c1c1c1.cards.a2a2a2a2a2a2a2a2.title' => ['A card needs a title, or a link to a page whose title it shows.'],
+        ], $this->landingErrors('l1', [$snippetCard, $germanOnly], 'en'), 'a record with a title but no page in the default language: the page would not show the card');
+        $this->assertStringNotContainsString('<li', $this->render('page.twig', '{{ blocks(page) }}', ['page' => [self::cards([$snippetCard, $germanOnly])]]), 'as the page shows neither');
+    }
+
     public function test_without_record_titles_a_card_linking_a_record_is_kept(): void
     {
         // The site's RecordAddresses answers addresses only (no RecordTitles): any record link may be a page.
