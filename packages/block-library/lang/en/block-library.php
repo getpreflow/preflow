@@ -29,6 +29,8 @@ return [
     ],
     'quote' => [
         'label' => 'Quote',
+        // Between the author and the source in the caption ("Ada Lovelace, Notes").
+        'separator' => ', ',
         'description' => 'A quotation, with who said it and where.',
         'fields' => [
             'quote' => ['label' => 'Quote'],

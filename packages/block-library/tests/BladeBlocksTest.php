@@ -9,7 +9,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /**
  * Every block of the package renders the same HTML with its Blade template as with its Twig one, in
  * the live preview (with the block marks) and on the site. A block added to the package adds a row
- * to blocks(); test_every_block_has_a_row() fails until it does.
+ * to blocks(); test_every_block_has_a_row() fails until it does (a nested block counts inside the
+ * row of the block that renders it).
  */
 final class BladeBlocksTest extends BlockLibraryAppTestCase
 {
@@ -55,7 +56,7 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
     {
         $rows = [];
         foreach (self::blocks() as [$page]) {
-            $rows[] = $page[0]['_block'];
+            array_push($rows, ...self::blockKeys($page));
         }
         foreach (self::libraryBlocks() as $class) {
             $key = (new \ReflectionClass($class))->getAttributes(\Preflow\Blocks\Block::class)[0]->newInstance()->key;
@@ -80,5 +81,24 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
             $html,
             'one cell per placed column with its width, nested blocks rendered and marked; the dropped column never renders',
         );
+    }
+
+    /**
+     * Every "_block" in $value, nested ones too (a FAQ item inside its FAQ, a column's blocks), so a
+     * nested, data-only block counts by the row of the block that renders it.
+     *
+     * @return list<string>
+     */
+    private static function blockKeys(mixed $value): array
+    {
+        if (!is_array($value)) {
+            return [];
+        }
+        $keys = isset($value['_block']) && is_string($value['_block']) ? [$value['_block']] : [];
+        foreach ($value as $item) {
+            array_push($keys, ...self::blockKeys($item));
+        }
+
+        return $keys;
     }
 }

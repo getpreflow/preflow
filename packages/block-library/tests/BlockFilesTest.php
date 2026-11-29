@@ -7,10 +7,12 @@ namespace Preflow\BlockLibrary\Tests;
 use PHPUnit\Framework\TestCase;
 use Preflow\BlockLibrary\BlockStyles;
 use Preflow\Blocks\Block;
+use Preflow\Components\Component;
 
 /**
  * The conventions every block of the package keeps, so a site restyles all of them the same way:
- * one folder per block with its PHP, Twig, Blade and CSS file; CSS classes pf-<key> (with "-" for
+ * one folder per block with its PHP, Twig, Blade and CSS file (a nested, data-only block: its PHP
+ * file only); CSS classes pf-<key> (with "-" for
  * "_"); the shared custom properties --pf-block-* (BlockStyles::SHARED) read with their one
  * default; a block's own properties --pf-<key>-*, each named in the file's opening comment; no
  * style attributes, no !important.
@@ -38,14 +40,26 @@ final class BlockFilesTest extends TestCase
         $key = (new \ReflectionClass($class))->getAttributes(Block::class)[0]->newInstance()->key;
         $name = 'pf-' . str_replace('_', '-', $key);
 
+        $this->assertSame(basename(dirname($file)), basename($base), 'the folder is named as the class');
+        if (!is_subclass_of($class, Component::class)) {
+            // A nested, data-only block (#[Block(nested: true)], such as a FAQ item): its parent's
+            // template renders it, so it has neither templates nor CSS of its own.
+            foreach (['.twig', '.blade.php', '.css'] as $extension) {
+                $this->assertFileDoesNotExist($base . $extension, $class . ' renders through its parent');
+            }
+            $this->assertTrue((new \ReflectionClass($class))->getAttributes(Block::class)[0]->newInstance()->nested, $class . ': a block without templates is offered only inside the block that renders it (nested: true)');
+
+            return;
+        }
         foreach (['.twig', '.blade.php', '.css'] as $extension) {
             $this->assertFileExists($base . $extension, 'one folder per block: ' . basename($base) . $extension);
         }
-        $this->assertSame(basename(dirname($file)), basename($base), 'the folder is named as the class');
 
         $css = (string) file_get_contents($base . '.css');
         $this->assertStringStartsWith('/*', $css, 'the file opens with a comment naming its custom properties');
         $comment = substr($css, 0, (int) strpos($css, '*/'));
+        // The rules only: what a comment shows as an example is not read.
+        $css = (string) preg_replace('~/\*.*?\*/~s', '', $css);
 
         preg_match_all('/\.(pf-[a-z0-9_-]+)/', $css, $classes);
         foreach (array_unique($classes[1]) as $selector) {

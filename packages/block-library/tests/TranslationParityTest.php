@@ -47,7 +47,8 @@ final class TranslationParityTest extends TestCase
                 }
                 array_push($named, (string) $field->label, (string) $field->help);
                 foreach ((array) ($field->config['options'] ?? []) as $option) {
-                    $named[] = is_string($option) ? $option : '';
+                    // A label, or a {label, help} option's two texts.
+                    array_push($named, ...array_map('strval', array_filter(is_array($option) ? array_values($option) : [$option], 'is_string')));
                 }
             }
         }
