@@ -53,6 +53,16 @@ final class TextBlockTest extends BlockLibraryAppTestCase
         $this->assertStringContainsString('<div class="pf-text"><p>Täglich offen.</p></div>', $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de'));
     }
 
+    public function test_blank_rich_text_renders_nothing(): void
+    {
+        foreach (['<p></p>', '<p><br></p>', '<p>&nbsp;</p>'] as $blank) {
+            $page = [['_uid' => 't1', '_block' => 'text', 'text' => $blank]];
+            $html = $this->render('blank.twig', '<main>{{ blocks(page) }}</main>{{ head() }}', ['page' => $page]);
+            $this->assertStringNotContainsString('class="pf-text"', $html, $blank);
+            $this->assertStringNotContainsString('.pf-text {', $html, $blank . ': no style for nothing');
+        }
+    }
+
     public function test_css_is_added_once_for_two_blocks(): void
     {
         $page = [

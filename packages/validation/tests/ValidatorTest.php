@@ -61,6 +61,16 @@ final class ValidatorTest extends TestCase
         $this->assertCount(1, $result->fieldErrors('name'));
     }
 
+    public function test_required_refuses_no_break_and_zero_width_spaces(): void
+    {
+        foreach ([' ', "\t\n", "\u{00A0} ", "\u{200B}", "\u{FEFF}"] as $blank) {
+            $this->assertTrue($this->validate(['name' => ['required']], ['name' => $blank])->fails(), json_encode($blank) . ' is blank');
+        }
+        foreach ([' a ', '0', "\u{00A0}a"] as $filled) {
+            $this->assertTrue($this->validate(['name' => ['required']], ['name' => $filled])->passes(), json_encode($filled) . ' is text');
+        }
+    }
+
     public function test_nullable_stops_chain_for_null_value(): void
     {
         $result = $this->validate(
