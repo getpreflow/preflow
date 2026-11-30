@@ -30,7 +30,6 @@ parameters:
         - packages/roles/src
         - packages/routing/src
         - packages/testing/src
-        - packages/testing/tests/Fixtures/HtmlSnapshots
         - packages/twig/src
         - packages/validation/src
         - packages/view/src

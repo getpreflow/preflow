@@ -440,6 +440,11 @@ return [
             'private static array $memory = [];' => 'set-up snapshots of the test process',
         ],
     ],
+    'testing/src/HtmlSnapshot.php' => [
+        'static-state' => [
+            'private static array $claims = [];' => 'which test claimed which HTML snapshot file in this test process, so two tests never share one file',
+        ],
+    ],
     'testing/src/MysqlTestDatabase.php' => [
         'static-state' => [
             'private static ?\PDO $pdo = null;' => 'the test process\'s MySQL connection',
