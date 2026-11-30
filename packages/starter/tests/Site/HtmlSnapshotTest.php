@@ -59,7 +59,7 @@ final class HtmlSnapshotTest extends TestCase
      */
     private function elementWithId(string $html, string $id): string
     {
-        $this->assertSame(1, preg_match('#<([a-z][a-z0-9]*)\b[^>]*\bid="' . preg_quote($id, '#') . '"#', $html, $open, PREG_OFFSET_CAPTURE), "no element with id $id");
+        $this->assertSame(1, preg_match('#<([a-z][a-z0-9]*)\b[^>]*(?<![\w-])id="' . preg_quote($id, '#') . '"#', $html, $open, PREG_OFFSET_CAPTURE), "no element with id $id");
         $tag = $open[1][0];
         $start = $open[0][1];
         $depth = 0;
