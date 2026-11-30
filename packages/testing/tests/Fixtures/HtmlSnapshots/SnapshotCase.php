@@ -59,4 +59,39 @@ final class SnapshotCase extends TestCase
     {
         $this->assertMatchesHtmlSnapshot('<p>' . $value . '</p>');
     }
+
+    public function test_collide_a(): void
+    {
+        $this->assertMatchesHtmlSnapshot('<p>a</p>', 'shared');
+    }
+
+    public function test_collide_b(): void
+    {
+        $this->assertMatchesHtmlSnapshot('<p>b</p>', 'shared');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function collidingDataSets(): iterable
+    {
+        yield 'page 1' => ['a'];
+        yield 'page/1' => ['b'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('collidingDataSets')]
+    public function test_colliding_data(string $value): void
+    {
+        $this->assertMatchesHtmlSnapshot('<p>' . $value . '</p>');
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('dataSets')]
+    public function test_named_data(string $value): void
+    {
+        $this->assertMatchesHtmlSnapshot('<p>' . $value . '</p>', 'part');
+    }
+
+    /** Named like the automatic name of test_page. */
+    public function test_named_like_page(): void
+    {
+        $this->assertMatchesHtmlSnapshot('<p>x</p>', 'test_page');
+    }
 }

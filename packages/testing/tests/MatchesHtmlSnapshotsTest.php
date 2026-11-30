@@ -120,6 +120,77 @@ final class MatchesHtmlSnapshotsTest extends TestCase
         $this->assertNotSame(0, $code);
         $this->assertStringContainsString('shared', $output);
         $this->assertStringContainsString('already used', $output);
+        $this->assertStringContainsString('SnapshotCase/shared.html', $output);
+    }
+
+    public function test_a_mismatch_on_a_page_with_the_debug_toolbar_says_to_render_with_debug_off(): void
+    {
+        $this->runFixture('test_page');
+        [$code, $output] = $this->runFixture('test_page', ['FIXTURE_HTML' => '<div id="preflow-debug-toolbar">12 ms</div>']);
+
+        $this->assertNotSame(0, $code);
+        $this->assertStringContainsString('The page holds the debug toolbar, whose timings change on every run: render with APP_DEBUG=0.', $output);
+
+        [, $plain] = $this->runFixture('test_page', ['FIXTURE_HTML' => '<p>changed</p>']);
+        $this->assertStringNotContainsString('debug toolbar', $plain);
+    }
+
+    public function test_data_set_names_that_reduce_to_one_file_fail_naming_both(): void
+    {
+        [$code, $output] = $this->runFixture('test_colliding_data');
+
+        $this->assertNotSame(0, $code);
+        $this->assertStringContainsString('SnapshotCase/test_colliding_data.page_1.html', $output);
+        $this->assertStringContainsString('test_colliding_data#page 1', $output);
+        $this->assertStringContainsString('test_colliding_data#page/1', $output);
+        $this->assertStringContainsString('distinct names', $output);
+    }
+
+    public function test_the_same_name_in_two_methods_fails_naming_both(): void
+    {
+        [$code, $output] = $this->runFixture('test_collide_a|test_collide_b');
+
+        $this->assertNotSame(0, $code);
+        $this->assertStringContainsString('SnapshotCase/shared.html', $output);
+        $this->assertStringContainsString('::test_collide_a/shared', $output);
+        $this->assertStringContainsString('::test_collide_b/shared', $output);
+        $this->assertStringContainsString('distinct names', $output);
+    }
+
+    public function test_a_given_name_keeps_the_data_set_in_a_provider_test(): void
+    {
+        [$code, $output] = $this->runFixture('test_named_data');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertFileExists($this->dir . '/SnapshotCase/part.with_space.html');
+        $this->assertFileExists($this->dir . '/SnapshotCase/part.a_b.html');
+    }
+
+    public function test_a_name_equal_to_another_calls_automatic_name_fails(): void
+    {
+        [$code, $output] = $this->runFixture('test_page|test_named_like_page');
+
+        $this->assertNotSame(0, $code);
+        $this->assertStringContainsString('SnapshotCase/test_page.html', $output);
+        $this->assertStringContainsString('::test_page', $output);
+        $this->assertStringContainsString('::test_named_like_page/test_page', $output);
+    }
+
+    public function test_an_unwritable_folder_names_the_folder_and_the_next_step(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can write anywhere');
+        }
+        chmod($this->dir, 0555);
+        try {
+            [$code, $output] = $this->runFixture('test_page');
+        } finally {
+            chmod($this->dir, 0775);
+        }
+
+        $this->assertNotSame(0, $code);
+        $this->assertStringContainsString('Cannot create the HTML snapshot folder', $output);
+        $this->assertStringContainsString('Check the folder\'s permissions, or override htmlSnapshotDirectory()', $output);
     }
 
     /**
@@ -134,7 +205,7 @@ final class MatchesHtmlSnapshotsTest extends TestCase
             [
                 PHP_BINARY, $vendor . '/phpunit/phpunit/phpunit', '--no-configuration', '--no-progress',
                 '--colors=never', '--do-not-cache-result', '--bootstrap', $vendor . '/autoload.php',
-                '--filter', '/::' . $filter . '( |$)/',
+                '--filter', '/::(' . $filter . ')( |$)/',
                 __DIR__ . '/Fixtures/HtmlSnapshots/SnapshotCase.php',
             ],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],

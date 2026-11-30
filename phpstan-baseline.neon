@@ -4363,12 +4363,6 @@ parameters:
 			path: packages/testing/src/AuthTestHelpers.php
 
 		-
-			message: '#^Trait Preflow\\Testing\\MatchesHtmlSnapshots is used zero times and is not analysed\.$#'
-			identifier: trait.unused
-			count: 1
-			path: packages/testing/src/MatchesHtmlSnapshots.php
-
-		-
 			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
 			identifier: method.nonObject
 			count: 2
