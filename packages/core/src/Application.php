@@ -507,6 +507,8 @@ final class Application
         $this->container->instance(\Preflow\Core\Activity\ActivityActors::class, new \Preflow\Core\Activity\ActivityActors());
         // The background work pages:work runs after the page cache's queue; a provider adds its own.
         $this->container->instance(\Preflow\Core\Work\BackgroundWorks::class, new \Preflow\Core\Work\BackgroundWorks());
+        // What sees the final response of each request from outside; a provider adds its observer.
+        $this->container->instance(\Preflow\Core\Http\ResponseObservers::class, new \Preflow\Core\Http\ResponseObservers());
 
         // Auto-discover installed packages and wire them up
         $this->bootValidators();
@@ -628,6 +630,10 @@ final class Application
             cookies: $this->container->get(\Preflow\Core\Http\CookieQueue::class),
             cors: $cors,
             hints: $this->container->get(\Preflow\Core\Http\ResponseHeaderHints::class),
+            // Only with an observer: an app without one pays nothing per request.
+            observers: $this->container->get(\Preflow\Core\Http\ResponseObservers::class)->all() !== []
+                ? $this->container->get(\Preflow\Core\Http\ResponseObservers::class)
+                : null,
             // No setsQueuedCookies: the frame-bound queue brings core's rule (since 0.82.0): a
             // request's frame that delivers sets them, a render() frame never does.
         );
