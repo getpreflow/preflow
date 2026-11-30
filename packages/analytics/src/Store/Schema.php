@@ -27,8 +27,9 @@ use Preflow\Data\RunsSql;
  * - analytics_agent_days: per day, AI family, agent kind and kind of answer, the requests.
  * - analytics_bot_days: per day and bot name, the requests.
  * - analytics_salts: the salt of each day not yet final.
- * - analytics_networks: the imported ranges, numbered per source (seq; a list may repeat a
- *   range), looked up by (source, start_hex).
+ * - analytics_networks: the imported ranges, split into disjoint segments per source and
+ *   numbered (seq), looked up by (source, start_hex); width_hex is the width of the narrowest
+ *   listed range a segment comes from, which decides between sources.
  *
  * @since 0.98.0
  */
@@ -57,7 +58,7 @@ final class Schema
             . 'agent_kind VARCHAR(16) NOT NULL, kind VARCHAR(16) NOT NULL, requests INT NOT NULL',
         'analytics_bot_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, name VARCHAR(128) NOT NULL, requests INT NOT NULL',
         'analytics_networks' => 'source VARCHAR(32) NOT NULL, seq INT NOT NULL, start_hex VARCHAR(32) NOT NULL, end_hex VARCHAR(32) NOT NULL, '
-            . 'asn BIGINT NULL, name VARCHAR(255) NOT NULL, datacenter SMALLINT NOT NULL, PRIMARY KEY (source, seq)',
+            . 'asn BIGINT NULL, name VARCHAR(255) NOT NULL, datacenter SMALLINT NOT NULL, width_hex VARCHAR(32) NOT NULL, PRIMARY KEY (source, seq)',
     ];
 
     private const array INDEXES = [

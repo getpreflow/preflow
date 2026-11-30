@@ -278,6 +278,32 @@ trait AnalyticsStoreScenarios
         $this->assertSame(['name' => 'Example Hosting', 'asn' => 64500, 'datacenter' => false], $store->network(self::ipHex('192.0.2.10')));
     }
 
+    public function test_network_lookup_is_exact_past_many_nested_ranges(): void
+    {
+        $store = $this->store();
+        $ranges = [['start_hex' => self::ipHex('10.0.0.0'), 'end_hex' => self::ipHex('10.0.255.255'), 'asn' => null, 'name' => 'Big', 'datacenter' => true]];
+        $six = [['start_hex' => self::ipHex('2001:db8::'), 'end_hex' => self::ipHex('2001:db8:ffff:ffff:ffff:ffff:ffff:ffff'), 'asn' => 64510, 'name' => 'Big Six', 'datacenter' => false]];
+        for ($i = 0; $i < 10; $i++) {
+            // Ten sibling sub-ranges at the start of the big one, each listed twice (lists repeat ranges).
+            $small = ['start_hex' => self::ipHex('10.0.' . $i . '.0'), 'end_hex' => self::ipHex('10.0.' . $i . '.15'), 'asn' => 64511, 'name' => 'Small', 'datacenter' => false];
+            $ranges[] = $small;
+            $ranges[] = $small;
+            $six[] = ['start_hex' => self::ipHex('2001:db8:' . $i . '::'), 'end_hex' => self::ipHex('2001:db8:' . $i . ':ffff:ffff:ffff:ffff:ffff'), 'asn' => null, 'name' => 'Small Six', 'datacenter' => true];
+        }
+        // Listed out of order: the import sorts.
+        $store->replaceNetworks('cloud', array_reverse([...$ranges, ...$six]));
+
+        $this->assertSame(['name' => 'Big', 'asn' => null, 'datacenter' => true], $store->network(self::ipHex('10.0.200.1')));
+        $this->assertSame(['name' => 'Big', 'asn' => null, 'datacenter' => true], $store->network(self::ipHex('10.0.9.16')), 'between the sub-ranges');
+        $this->assertSame(['name' => 'Small', 'asn' => 64511, 'datacenter' => true], $store->network(self::ipHex('10.0.9.15')), 'narrowest names it; datacenter from any');
+        $this->assertSame(['name' => 'Small', 'asn' => 64511, 'datacenter' => true], $store->network(self::ipHex('10.0.0.0')));
+        $this->assertSame(['name' => 'Big', 'asn' => null, 'datacenter' => true], $store->network(self::ipHex('10.0.255.255')));
+        $this->assertNull($store->network(self::ipHex('10.1.0.0')));
+        $this->assertSame(['name' => 'Big Six', 'asn' => 64510, 'datacenter' => false], $store->network(self::ipHex('2001:db8:ff00::1')));
+        $this->assertSame(['name' => 'Small Six', 'asn' => 64510, 'datacenter' => true], $store->network(self::ipHex('2001:db8:9::1')));
+        $this->assertNull($store->network(self::ipHex('2001:db9::')));
+    }
+
     public function test_pages_agents_bots_and_not_found_read_totals(): void
     {
         $store = $this->store();

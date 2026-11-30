@@ -67,7 +67,9 @@ interface AnalyticsStore
     /**
      * Replaces the ranges imported from $source with $ranges. A range is ['start_hex' => …,
      * 'end_hex' => …, 'asn' => ?int, 'name' => string, 'datacenter' => bool], its bounds the
-     * 32 hex characters of the 16-byte address (IPv4 as v4-mapped). Returns the ranges stored.
+     * 32 hex characters of the 16-byte address (IPv4 as v4-mapped). Ranges may overlap and repeat:
+     * they are stored as disjoint segments, each named by the narrowest range covering it.
+     * Returns the segments stored.
      *
      * @param iterable<array{start_hex: string, end_hex: string, asn: ?int, name: string, datacenter: bool}> $ranges
      */

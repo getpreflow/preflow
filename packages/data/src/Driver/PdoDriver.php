@@ -12,7 +12,7 @@ use Preflow\Data\ResultSet;
 use Preflow\Data\UniqueViolation;
 use Preflow\Data\VersionedStorage;
 
-abstract class PdoDriver implements VersionedStorage, ExclusiveWrites, AggregatingStorage, \Preflow\Data\ConditionalMeasures, \Preflow\Data\BulkDeletes, \Preflow\Data\Savepoints, \Preflow\Data\ConditionalUpdates, \Preflow\Data\DescribesColumns, \Preflow\Data\PdoConnection, \Preflow\Data\Transactions, \Preflow\Data\AtomicCounters, \Preflow\Data\UniqueIndexes, \Preflow\Data\InsertsNew, \Preflow\Data\SelectsColumns, \Preflow\Data\SelectsSubqueries, \Preflow\Data\StatesIdKinds, \Preflow\Data\RemembersColumns, \Preflow\Data\ConditionalWrites
+abstract class PdoDriver implements VersionedStorage, ExclusiveWrites, AggregatingStorage, \Preflow\Data\ConditionalMeasures, \Preflow\Data\BulkDeletes, \Preflow\Data\Savepoints, \Preflow\Data\ConditionalUpdates, \Preflow\Data\DescribesColumns, \Preflow\Data\PdoConnection, \Preflow\Data\Transactions, \Preflow\Data\QuietQueries, \Preflow\Data\AtomicCounters, \Preflow\Data\UniqueIndexes, \Preflow\Data\InsertsNew, \Preflow\Data\SelectsColumns, \Preflow\Data\SelectsSubqueries, \Preflow\Data\StatesIdKinds, \Preflow\Data\RemembersColumns, \Preflow\Data\ConditionalWrites
 {
     private ?\PDO $connection = null;
 
@@ -92,7 +92,7 @@ abstract class PdoDriver implements VersionedStorage, ExclusiveWrites, Aggregati
     {
         $start = hrtime(true);
         $stmt->execute($this->prepareBindings($bindings));
-        if ($this->collector !== null) {
+        if ($this->collector !== null && !$this->quiet) {
             $durationMs = (hrtime(true) - $start) / 1_000_000;
             $this->collector->logQuery($sql, $bindings, $durationMs);
         }
@@ -801,6 +801,24 @@ abstract class PdoDriver implements VersionedStorage, ExclusiveWrites, Aggregati
         return (int) $this->read($table, $read, [$id])->fetchColumn();
     }
 
+    /** Whether queries are kept out of the debug collector (quietly()). */
+    private bool $quiet = false;
+
+    /**
+     * Runs $work without logging its queries to the debug collector; logging resumes after it,
+     * also when it throws. @since 0.98.0
+     */
+    public function quietly(\Closure $work): mixed
+    {
+        $was = $this->quiet;
+        $this->quiet = true;
+        try {
+            return $work();
+        } finally {
+            $this->quiet = $was;
+        }
+    }
+
     public function rawQuery(string $sql, array $bindings = []): array
     {
         $stmt = $this->pdo->prepare($sql);
@@ -829,7 +847,9 @@ abstract class PdoDriver implements VersionedStorage, ExclusiveWrites, Aggregati
         }
         $start = hrtime(true);
         $stmt->execute();
-        $this->collector?->logQuery($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
+        if (!$this->quiet) {
+            $this->collector?->logQuery($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
+        }
 
         return $stmt->rowCount();
     }

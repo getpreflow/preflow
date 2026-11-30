@@ -10,6 +10,7 @@ use Preflow\Analytics\DayTotals;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\PageRow;
 use Preflow\Data\ExclusiveWrites;
+use Preflow\Data\QuietQueries;
 use Preflow\Data\RunsSql;
 use Preflow\Data\Transactions;
 
@@ -26,7 +27,12 @@ use Preflow\Data\Transactions;
  * from the raw rows, so a rebuilt day equals what was counted on the way.
  *
  * The IP never reaches this class: the visitor arrives hashed, the network as its name and ASN,
- * and network() takes the address as hex and never puts it in a message.
+ * and network() takes the address as hex, never puts it in a message and looks it up through
+ * QuietQueries where the storage has it, so the debug toolbar's query log never holds it.
+ *
+ * Networks: replaceNetworks() stages a list, then stores it split into disjoint segments
+ * (DisjointRanges), so network() reads one row per source and is exact however the list nests
+ * or repeats its ranges.
  *
  * @since 0.98.0
  */
@@ -38,8 +44,10 @@ final class SqlAnalyticsStore implements AnalyticsStore
     /** How close two requests of a visitor are to belong to one visit, in seconds. */
     private const int VISIT_GAP = 1800;
 
-    /** Ranges read per source when looking an address up (nested cloud ranges). */
-    private const int NETWORK_CANDIDATES = 8;
+    /** The source a list is staged under while it is split into disjoint segments. */
+    private const string STAGING = '~import:';
+
+    private const array NETWORK_COLUMNS = ['source', 'seq', 'start_hex', 'end_hex', 'asn', 'name', 'datacenter', 'width_hex'];
 
     /** @var list<string>|null the network sources imported, read once */
     private ?array $sources = null;
@@ -202,30 +210,45 @@ final class SqlAnalyticsStore implements AnalyticsStore
 
     public function replaceNetworks(string $source, iterable $ranges): int
     {
-        if ($source === '' || strlen($source) > 32) {
-            throw new \InvalidArgumentException('A network source is named in 1 to 32 characters.');
+        if ($source === '' || strlen($source) > 24) {
+            throw new \InvalidArgumentException('A network source is named in 1 to 24 characters.');
         }
-        $run = function () use ($source, $ranges): int {
-            $this->db->execute('DELETE FROM analytics_networks WHERE source = ?', [$source]);
-            $columns = ['source', 'seq', 'start_hex', 'end_hex', 'asn', 'name', 'datacenter'];
+        $staging = self::STAGING . $source;
+        $run = function () use ($source, $staging, $ranges): int {
+            // 1. The list as given, under a staging source.
+            $this->db->execute('DELETE FROM analytics_networks WHERE source = ? OR source = ?', [$source, $staging]);
             $batch = [];
-            $count = 0;
+            $seq = 0;
             foreach ($ranges as $range) {
                 $start = strtolower($range['start_hex']);
                 $end = strtolower($range['end_hex']);
-                if (!self::isHex($start) || !self::isHex($end) || $start > $end) {
-                    throw new \InvalidArgumentException("Network range {$count} of {$source}: start_hex and end_hex are 32 hex characters, start first.");
+                if (!self::isHex($start) || !self::isHex($end) || strcmp($start, $end) > 0) {
+                    throw new \InvalidArgumentException("Network range {$seq} of {$source}: start_hex and end_hex are 32 hex characters, start first.");
                 }
-                $batch[] = [$source, $count, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0];
-                $count++;
+                $batch[] = [$staging, $seq++, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0, DisjointRanges::width($start, $end)];
                 if (count($batch) === self::BATCH) {
-                    $this->insertRows('analytics_networks', $columns, $batch);
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
                     $batch = [];
                 }
             }
             if ($batch !== []) {
-                $this->insertRows('analytics_networks', $columns, $batch);
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
             }
+            // 2. Read back in order and stored as disjoint segments, so a lookup reads one row.
+            $count = 0;
+            $batch = [];
+            foreach (DisjointRanges::split($this->stagedInOrder($staging)) as $segment) {
+                $batch[] = [$source, $count++, $segment['start_hex'], $segment['end_hex'], $segment['asn'], $segment['name'], $segment['datacenter'] ? 1 : 0, $segment['width_hex']];
+                if (count($batch) === self::BATCH) {
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                    $batch = [];
+                }
+            }
+            if ($batch !== []) {
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+            }
+            $this->db->execute('DELETE FROM analytics_networks WHERE source = ?', [$staging]);
+
             $sources = array_values(array_diff($this->sources(), [$source]));
             if ($count > 0) {
                 $sources[] = $source;
@@ -240,29 +263,62 @@ final class SqlAnalyticsStore implements AnalyticsStore
         return $this->db instanceof Transactions ? $this->db->transaction($run) : $run();
     }
 
+    /**
+     * The staged ranges ordered by start, read a batch at a time.
+     *
+     * @return \Generator<int, array{start_hex: string, end_hex: string, asn: ?int, name: string, datacenter: bool}>
+     */
+    private function stagedInOrder(string $staging): \Generator
+    {
+        $start = '';
+        $seq = -1;
+        do {
+            $rows = $this->db->rawQuery(
+                'SELECT seq, start_hex, end_hex, asn, name, datacenter FROM analytics_networks
+                 WHERE source = ? AND (start_hex > ? OR (start_hex = ? AND seq > ?)) ORDER BY start_hex, seq LIMIT ' . self::BATCH,
+                [$staging, $start, $start, $seq],
+            );
+            foreach ($rows as $row) {
+                $start = (string) $row['start_hex'];
+                $seq = (int) $row['seq'];
+                yield [
+                    'start_hex' => $start,
+                    'end_hex' => (string) $row['end_hex'],
+                    'asn' => $row['asn'] === null ? null : (int) $row['asn'],
+                    'name' => (string) $row['name'],
+                    'datacenter' => (int) $row['datacenter'] === 1,
+                ];
+            }
+        } while (count($rows) === self::BATCH);
+    }
+
     public function network(string $ipHex): ?array
     {
         $ip = strtolower($ipHex);
         if (!self::isHex($ip)) {
             throw new \InvalidArgumentException('network() takes an address as 32 hex characters.');
         }
-        $holding = [];
-        foreach ($this->sources() as $source) {
-            $rows = $this->db->rawQuery(
-                'SELECT start_hex, end_hex, asn, name, datacenter FROM analytics_networks WHERE source = ? AND start_hex <= ? ORDER BY start_hex DESC LIMIT ' . self::NETWORK_CANDIDATES,
-                [$source, $ip],
-            );
-            foreach ($rows as $row) {
-                if ((string) $row['end_hex'] >= $ip) {
-                    $holding[] = $row;
+        // The address must never reach a query log (the debug toolbar): look it up quietly.
+        $lookup = function () use ($ip): array {
+            $holding = [];
+            foreach ($this->sources() as $source) {
+                $rows = $this->db->rawQuery(
+                    'SELECT start_hex, end_hex, asn, name, datacenter, width_hex FROM analytics_networks WHERE source = ? AND start_hex <= ? ORDER BY start_hex DESC LIMIT 1',
+                    [$source, $ip],
+                );
+                if ($rows !== [] && strcmp((string) $rows[0]['end_hex'], $ip) >= 0) {
+                    $holding[] = $rows[0];
                 }
             }
-        }
+
+            return $holding;
+        };
+        $holding = $this->db instanceof QuietQueries ? $this->db->quietly($lookup) : $lookup();
         if ($holding === []) {
             return null;
         }
-        // Narrowest first: of ranges that hold the address, the later start and the earlier end.
-        usort($holding, static fn (array $a, array $b): int => [(string) $b['start_hex'], (string) $a['end_hex']] <=> [(string) $a['start_hex'], (string) $b['end_hex']]);
+        // Sources are disjoint each; across sources the narrowest original range names it.
+        usort($holding, static fn (array $a, array $b): int => strcmp((string) $a['width_hex'], (string) $b['width_hex']));
         $asn = null;
         $datacenter = false;
         foreach ($holding as $row) {
