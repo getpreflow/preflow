@@ -525,6 +525,19 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **HTML snapshots (v0.97.0):** a test can keep a component's rendered HTML in a file and fail when the HTML changes. An addition to `preflow/testing`; nothing existing changes.
+  - **Why:** a component's markup is checked with a few `assertStringContainsString()` calls, so a change somewhere else in the output goes unseen. The last open item of "Testing utilities" was this; error pages (0.66) and the action helper (`WebApplication::componentAction()`, 0.86) were already done.
+  - **Added (testing):**
+    - `Preflow\Testing\MatchesHtmlSnapshots`: a test class uses the trait and calls `$this->assertMatchesHtmlSnapshot($html, ?string $name = null)`. The first run writes the file and passes; later runs compare. `htmlSnapshotDirectory()` and `htmlSnapshotReplacements()` are protected and can be overridden.
+    - The file is `__snapshots__/<test class>/<test method>.html` next to the test file (`[.<data set>]` and `-2`, `-3` for more calls in one test; a `$name` replaces the method part).
+    - `UPDATE_SNAPSHOTS=1` writes the new HTML and accepts it. With `CI` set, a missing file fails, with a message that says to run the test locally and commit the file.
+    - `Preflow\Testing\HtmlSnapshot::normalize()` and `HtmlSnapshot::REPLACEMENTS`: line endings and the trailing newline are made equal, and what changes on every request is replaced by a placeholder (CSRF token, component token, `_state[...]` values, CSP nonces including those in the htmx-config meta, the `?v=` asset hash). Component ids stay, because they are the same on every run. The HTML is not reformatted.
+    - The starter has `tests/Site/HtmlSnapshotTest.php`: the home page across two boots, and the JobSearch component's element only.
+  - **Advice:** snapshot a component or a part of the page, not a whole page. A page holds inlined runtime JavaScript, so its file fails on every runtime upgrade, and a test that renders with `APP_DEBUG` on captures the debug toolbar's timings. In the docs and messages the files are called "HTML snapshots", never "snapshots" alone: that word already means the set-up snapshots of fast suites.
+  - **Upgrading:** nothing to do. Opt in with the trait in a test class.
+  - **Stability record of the release** (from the task reports). All of it is *on top*, an addition nobody has to adopt:
+    - **on top:** `Preflow\Testing\MatchesHtmlSnapshots`, `Preflow\Testing\HtmlSnapshot`, the `UPDATE_SNAPSHOTS` environment variable, the starter's `HtmlSnapshotTest`. No interface changed, and `preflow/testing` requires nothing new.
+    - **Removed from "Lower Priority":** "Error page customization" and "Testing utilities". "Blade adapter testing" stays.
 - **Follow-ups of 0.95 (v0.96.0, released 2026-11-29):** a small release that closes the follow-ups the last folio-breadth release left open. No new feature; five behaviours change.
   - **Why:** 0.95 shipped with a few edges: a required field accepted a text of only spaces, a rich-text editor's empty shell passed as content, a stored block could not be saved again once it became nested-only, two packages declaring one block class could bring back an excepted block, and a card could link nowhere.
   - **Fixed (validation):**
@@ -2423,15 +2436,9 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
 
 ## Lower Priority
 
-- **Error page customization** — app-level 404/500 templates. None exists in core (renderers: Dev, Prod, Json), and
-  preflow.dev's errors guide shows a middleware to render your own 404, which is a workaround: per the owner's rule,
-  give apps a supported way and replace that section of the guide
 - **Blade adapter testing** — stress test the Blade adapter like Twig was tested. Partly done: Blade runs
   `TemplateEngineContract` since 0.64; still missing a test of every template function and directive in Blade, like
   Twig's `PreflowExtensionTest`
-- **Testing utilities** — component render assertions, HTMX action dispatch helpers, snapshot testing. Partly done:
-  `ComponentTestCase::renderComponent()` and `TestResponse` asserts exist; still missing an HTMX action dispatch helper
-  and snapshot testing
 
 ---
 

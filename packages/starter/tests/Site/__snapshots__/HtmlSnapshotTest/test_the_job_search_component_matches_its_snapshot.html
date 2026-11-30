@@ -1,0 +1,258 @@
+<section id="JobSearch-b862ad6a" class="job-search-b862ad"><input type="hidden" id="preflow-state--JobSearch-b862ad6a" name="_state[JobSearch-b862ad6a]" form="preflow-no-form" value="{{state}}"><form class="job-search__form" method="get" action="/jobs"
+    hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:replace" hx-vals="{&quot;_values&quot;:&quot;{}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-trigger="change, submit" hx-disinherit="hx-target hx-swap hx-include hx-sync hx-trigger">
+    <label class="job-search__label" for="JobSearch-b862ad6a-q">Search jobs</label>
+    <input class="job-search__q" id="JobSearch-b862ad6a-q" type="search" name="q" value=""
+        placeholder="Title or keyword" maxlength="100" autocomplete="off"
+        hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:replace" hx-vals="{&quot;_values&quot;:&quot;{}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-trigger="input delay:300ms" hx-disinherit="hx-target hx-swap hx-include hx-sync hx-trigger">
+
+    <div class="job-search__filters">
+        <fieldset id="FilterChips-3a4992db-place" class="filter-chips-3a4992"><legend class="filter-chips__legend">Place</legend>
+<label class="filter-chips__chip">
+    <input class="filter-chips__input" type="radio" name="place" value="" checked>
+    <span class="filter-chips__text">Any</span>
+</label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="place" value="Amsterdam">
+        <span class="filter-chips__text">Amsterdam</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="place" value="Berlin">
+        <span class="filter-chips__text">Berlin</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="place" value="Lisbon">
+        <span class="filter-chips__text">Lisbon</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="place" value="London">
+        <span class="filter-chips__text">London</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="place" value="Vienna">
+        <span class="filter-chips__text">Vienna</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="place" value="Zurich">
+        <span class="filter-chips__text">Zurich</span>
+    </label>
+
+</fieldset>
+        <fieldset id="FilterChips-3a4992db-type" class="filter-chips-3a4992"><legend class="filter-chips__legend">Type</legend>
+<label class="filter-chips__chip">
+    <input class="filter-chips__input" type="radio" name="type" value="" checked>
+    <span class="filter-chips__text">Any</span>
+</label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="type" value="full_time">
+        <span class="filter-chips__text">Full time</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="type" value="part_time">
+        <span class="filter-chips__text">Part time</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="type" value="contract">
+        <span class="filter-chips__text">Contract</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="type" value="internship">
+        <span class="filter-chips__text">Internship</span>
+    </label>
+
+</fieldset>
+        <fieldset id="FilterChips-3a4992db-remote" class="filter-chips-3a4992"><legend class="filter-chips__legend">Remote</legend>
+<label class="filter-chips__chip">
+    <input class="filter-chips__input" type="radio" name="remote" value="">
+    <span class="filter-chips__text">Any</span>
+</label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="remote" value="no">
+        <span class="filter-chips__text">On site</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="remote" value="hybrid">
+        <span class="filter-chips__text">Hybrid</span>
+    </label>
+    <label class="filter-chips__chip">
+        <input class="filter-chips__input" type="radio" name="remote" value="full" checked>
+        <span class="filter-chips__text">Remote</span>
+    </label>
+
+</fieldset>
+        <fieldset id="ViewToggle-e677e136" class="view-toggle-e677e1"><legend class="view-toggle__legend">View</legend>
+    <label class="view-toggle__option">
+        <input class="view-toggle__input" type="radio" name="view" value="cards" checked>
+        <span class="view-toggle__text">Cards</span>
+    </label>
+    <label class="view-toggle__option">
+        <input class="view-toggle__input" type="radio" name="view" value="list">
+        <span class="view-toggle__text">List</span>
+    </label>
+
+</fieldset>
+    </div>
+
+    <noscript><button class="job-search__submit" type="submit">Search</button></noscript>
+
+    <div id="JobSearch-b862ad6a-results" class="job-search__results">        <div id="JobResults-144c7f2a" class="job-results-144c7f"><p class="job-results__count" role="status">14 jobs</p>
+    <div class="job-grid">
+                    <article id="JobCard-3e8ca0af-751c950100a973a3b79396a9dced3427" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/systems-engineer">Systems Engineer</a>
+</h3>
+<p class="job-card__company">
+    Northwind Labs &middot; London</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Contract</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            55,000 &ndash; 75,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-dbb836e1074e3271152bb6a4d4e01d5a" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/customer-support-agent">Customer Support Agent</a>
+</h3>
+<p class="job-card__company">
+    Kestrel Studio &middot; Lisbon</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Part time</span>
+    <span class="job-card__tag">Remote</span>    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-782fa59586f012609c8e476cb0dee275" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/php-developer">PHP Developer</a>
+</h3>
+<p class="job-card__company">
+    Brightside Analytics &middot; Amsterdam</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Full time</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            75,000 &ndash; 87,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-1c5125e52e9fc8cb9e9cdb14078ece5a" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/operations-analyst">Operations Analyst</a>
+</h3>
+<p class="job-card__company">
+    Kestrel Studio &middot; Amsterdam</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Contract</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            65,000 &ndash; 85,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-416fabe7ecca2bf5c78ecdd43df203a3" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/game-developer">Game Developer</a>
+</h3>
+<p class="job-card__company">
+    Brightside Analytics &middot; Vienna</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Part time</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            27,000 &ndash; 43,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-42354f59d81190d1bd9e52d96ce58592" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/ux-researcher">UX Researcher</a>
+</h3>
+<p class="job-card__company">
+    Brightside Analytics &middot; Zurich</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Contract</span>
+    <span class="job-card__tag">Remote</span>    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-2722290891d6368fe5a39affce6ecf52" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/security-engineer">Security Engineer</a>
+</h3>
+<p class="job-card__company">
+    Tagus Robotics &middot; Berlin</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Part time</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            33,000 &ndash; 49,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-b20fd3d9f74ddb1f068317a684509238" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/product-manager">Product Manager</a>
+</h3>
+<p class="job-card__company">
+    Danube Works &middot; London</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Full time</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            from 85,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-6aa1fd86777e8d28bc2c87be5d610cb2" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/data-engineer">Data Engineer</a>
+</h3>
+<p class="job-card__company">
+    Tagus Robotics &middot; London</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Contract</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            60,000 &ndash; 80,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-562bdf73c5a37c4c714fb380d5111296" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/mobile-developer">Mobile Developer</a>
+</h3>
+<p class="job-card__company">
+    Danube Works &middot; Lisbon</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Part time</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            from 24,000
+                    </span>
+    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-3f842635e9fd8312f9862a0ba4ec6d6b" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/technical-writer">Technical Writer</a>
+</h3>
+<p class="job-card__company">
+    Alpine Freight Co &middot; Amsterdam</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Full time</span>
+    <span class="job-card__tag">Remote</span>    </p>
+
+</article>
+                    <article id="JobCard-3e8ca0af-3381b45c7292ee1a7e1d8d7ac35da371" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/data-analyst">Data Analyst</a>
+</h3>
+<p class="job-card__company">
+    Danube Works &middot; Amsterdam</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Contract</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            from 70,000
+                    </span>
+    </p>
+
+</article>
+            </div>
+
+</div>
+        <div id="Pager-86197b19" class="pager-86197b">    <nav class="pager__nav" aria-label="Pages">
+                <span class="pager__where">Page 1 of 2</span>
+                    <a class="pager__link" href="/jobs?remote=full&amp;page=2" rel="next"
+                hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML show:#JobSearch-b862ad6a-results:top" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:queue all" hx-vals="{&quot;_values&quot;:&quot;{\&quot;page\&quot;:2}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-disinherit="hx-target hx-swap hx-include hx-sync">Next &rarr;</a>
+            </nav>
+
+</div>
+    </div></form>
+
+</section>

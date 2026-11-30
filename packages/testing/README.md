@@ -484,6 +484,57 @@ from: a visitor's GET of the home page (`http://localhost/` with the locale `en`
 purpose `Test`, on a `FrozenClock` at `2026-01-01T00:00:00Z`. Derive what a test needs from it
 (`->in('de')->workingCopies()`) and run code under it with `Contexts::run()`.
 
+## HTML snapshots (0.97)
+
+`assertMatchesHtmlSnapshot($html)` compares a page's HTML with an HTML file committed next to the test. (These are not the set-up snapshots of the fast suites below.)
+
+```php
+use Preflow\Testing\ComponentTestCase;
+use Preflow\Testing\MatchesHtmlSnapshots;
+
+final class TallyTest extends ComponentTestCase
+{
+    use MatchesHtmlSnapshots;
+
+    public function test_tally_renders_as_before(): void
+    {
+        $this->assertMatchesHtmlSnapshot($this->renderComponent(Tally::class, ['count' => 3]));
+    }
+}
+```
+
+Snapshot a component or a part of the page, not a whole page: a whole page holds inlined runtime JavaScript and changes on every runtime upgrade. To snapshot a part of a page, cut it out by its id and compare that (the starter's `tests/Site/HtmlSnapshotTest.php` does this for the job search). Render with `APP_DEBUG=0`: the debug toolbar holds timings that change on every run, and a mismatch on a page that holds it says so.
+
+**What it compares.** Both sides are normalized: line endings become `\n`, the text ends in exactly one `\n`, and the per-request values are replaced by placeholders. The HTML is not reformatted otherwise: what the render prints is what the file holds. A mismatch fails with a diff, the file's path and the next step.
+
+**The file.** `<dir of the test file>/__snapshots__/<test class>/<test method>[.<data set>][-<n>].html`. The data set name keeps only `A-Za-z0-9_-` (other runs become `_`). A second call in one test gets `-2`, a third `-3`. `assertMatchesHtmlSnapshot($html, 'name')` uses `name` (reduced the same way) in place of the method and the number, and keeps the data set: `<name>[.<data set>].html`. The same name twice in one test fails. So does any second claim on one file in a test run, for example data set names `page 1` and `page/1`, or one name in two methods: the failure names the file and both tests, and the next step is to give the calls distinct names. Override `htmlSnapshotDirectory()` to keep the folders elsewhere. Commit the files: they are the expected output.
+
+**The two environment variables.**
+
+- A missing file is written on the first local run, and the test passes. With `CI` set (non-empty, not `0` or `false`) it fails instead, naming the file, so a forgotten file never passes on the build server.
+- `UPDATE_SNAPSHOTS=1` rewrites the file with the new HTML and passes, also under `CI`. Run it, read the diff in git, commit it.
+
+**Placeholders.** These values change on every request, so they are replaced before comparing and before writing:
+
+| Placeholder | Replaces |
+|---|---|
+| `{{csrf}}` | the value of a hidden `_csrf_token` input and the content of a csrf meta tag |
+| `{{token}}` | the component token: a `_component_token` input or hx-vals key, and `token=` in a query string |
+| `{{state}}` | the value of each `_state[<componentId>]` carrier input (the component id stays) |
+| `{{nonce}}` | the CSP nonce in `nonce="..."`, and the nonces in the JSON of the htmx-config meta tag |
+| `{{hash}}` | the hex hash in an asset URL `?v=...` |
+
+The attributes may be written with `"` or `'`. The list is `HtmlSnapshot::REPLACEMENTS`. For values of your own (a date, a random id) override `htmlSnapshotReplacements()` with `pattern => replacement`; they run after the built-in ones, an invalid pattern fails naming it, and a pattern that hits a PCRE limit says so (snapshot a smaller part of the page):
+
+```php
+protected function htmlSnapshotReplacements(): array
+{
+    return ['/data-order="\d+"/' => 'data-order="{{order}}"'];
+}
+```
+
+`HtmlSnapshot::normalize($html, $replacements)` gives the same text without asserting.
+
 ## Fast suites
 
 Most of a site's test time goes into set-up, not into testing: migrate, seed, build a database. `Preflow\Testing\Fast` runs
