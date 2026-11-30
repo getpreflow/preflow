@@ -26,7 +26,7 @@ final class HtmlSnapshot
      *   query value in a component endpoint URL: `{{token}}`;
      * - the value of each `_state[<componentId>]` carrier input: `{{state}}`. The component id
      *   stays, it is deterministic;
-     * - the CSP nonce of every `nonce="…"`: `{{nonce}}`;
+     * - the CSP nonce of every `nonce="…"` and of a `"…Nonce":"…"` JSON key (the htmx-config meta): `{{nonce}}`;
      * - the 8 to 64 hex characters after `?v=` in an asset URL: `{{hash}}`.
      *
      * @var array<string, string>
@@ -45,6 +45,8 @@ final class HtmlSnapshot
         // <input … name="_state[<componentId>]" … value="…">
         '/(<input\b(?=[^>]*\bname="_state\[[^"\]]*\]")[^>]*?\bvalue=")[^"]*(")/' => '${1}{{state}}${2}',
         '/(?<![\w-])nonce="[^"]*"/' => 'nonce="{{nonce}}"',
+        // "inlineScriptNonce":"…" and "inlineStyleNonce":"…" in the htmx-config meta's JSON
+        '/(' . self::Q . '\w*Nonce' . self::Q . ':' . self::Q . ')' . self::VALUE . '(' . self::Q . ')/' => '${1}{{nonce}}${2}',
         '/\?v=[0-9a-f]{8,64}(?![0-9A-Za-z])/' => '?v={{hash}}',
     ];
 

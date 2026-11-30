@@ -35,6 +35,18 @@ final class HtmlSnapshotTest extends TestCase
         }
     }
 
+    public function test_the_nonce_in_the_htmx_config_json_is_replaced(): void
+    {
+        $out = HtmlSnapshot::normalize(<<<'HTML'
+            <meta name="htmx-config" content='{"inlineScriptNonce":"Ab+c/d==","inlineStyleNonce":"Ab+c/d=="}'>
+            <meta name="htmx-config" content="{&quot;inlineScriptNonce&quot;:&quot;Ab+c/d==&quot;}">
+            HTML);
+
+        $this->assertStringContainsString('{"inlineScriptNonce":"{{nonce}}","inlineStyleNonce":"{{nonce}}"}', $out);
+        $this->assertStringContainsString('{&quot;inlineScriptNonce&quot;:&quot;{{nonce}}&quot;}', $out);
+        $this->assertStringNotContainsString('Ab+c/d', $out);
+    }
+
     public function test_site_replacements_apply_after_the_built_ins(): void
     {
         $out = HtmlSnapshot::normalize(
