@@ -165,6 +165,8 @@ This runs PHPUnit with four parts:
 - `Api`: the REST API.
 - `ApiOnly`: `tests/ApiOnlyTest.php`, which runs the `Api` suite on a copy without the frontend.
 
+The starter ships HTML snapshot files (`tests/Site/__snapshots__`). After changing the home page or the job search, run the tests once with `UPDATE_SNAPSHOTS=1`, read the diff and commit the files.
+
 Run one part with `vendor/bin/phpunit --testsuite Api`. Every test boots the real app on a temporary copy with its own SQLite file, so `storage/data` is never touched. The copy links to the project's `vendor/`, so the packages you install (and the field types, blocks, translations and commands they bring) are there in tests too. Making that link needs the right to create symbolic links: on Windows, turn on Developer Mode (or run the tests in WSL).
 
 `composer.json` sets `php-http/discovery` to `false` under `config.allow-plugins`. `preflow/ai` passes its own HTTP client, so the plugin is not needed; left on, it would rewrite your `composer.json`, and an older Composer stops a non-interactive install on a plugin nobody has decided.
