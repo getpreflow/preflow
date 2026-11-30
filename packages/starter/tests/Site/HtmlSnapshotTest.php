@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Site;
 
+use App\Components\JobSearch\JobSearch;
 use PHPUnit\Framework\TestCase;
 use Preflow\Testing\HtmlSnapshot;
 use Preflow\Testing\MatchesHtmlSnapshots;
@@ -43,10 +44,32 @@ final class HtmlSnapshotTest extends TestCase
 
     public function test_the_job_search_component_matches_its_snapshot(): void
     {
-        // /jobs holds the JobSearch component: its state carrier and its component token are in the HTML.
-        $html = $this->get('/jobs?remote=full')->assertOk()->body();
+        // /jobs holds the JobSearch component: its state carrier and its component token are in its HTML.
+        $page = $this->get('/jobs?remote=full')->assertOk()->body();
+        $id = $this->container()->make(JobSearch::class)->getComponentId();
+        $html = $this->elementWithId($page, $id);
 
-        $this->assertStringContainsString('_state[', $html);
+        $this->assertStringContainsString('_state[' . $id . ']', $html);
         $this->assertMatchesHtmlSnapshot($html);
+    }
+
+    /**
+     * The element that has id $id, cut from $html as printed (not parsed and written again): from
+     * its opening tag to its matching closing tag.
+     */
+    private function elementWithId(string $html, string $id): string
+    {
+        $this->assertSame(1, preg_match('#<([a-z][a-z0-9]*)\b[^>]*\bid="' . preg_quote($id, '#') . '"#', $html, $open, PREG_OFFSET_CAPTURE), "no element with id $id");
+        $tag = $open[1][0];
+        $start = $open[0][1];
+        $depth = 0;
+        preg_match_all('#<(/?)' . $tag . '\b[^>]*>#', $html, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE, $start);
+        foreach ($tags as $match) {
+            $depth += $match[1][0] === '/' ? -1 : 1;
+            if ($depth === 0) {
+                return substr($html, $start, $match[0][1] + strlen($match[0][0]) - $start);
+            }
+        }
+        $this->fail("element with id $id is not closed");
     }
 }
