@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-11-29 (v0.96.0)
+> Last updated: 2026-11-30 (v0.97.0)
 
 ## Current State
 
-**v0.96.0** — 12495 tests, 29 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.97.0** — 12522 tests, 29 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,7 +525,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
-- **HTML snapshots (v0.97.0):** a test can keep a component's rendered HTML in a file and fail when the HTML changes. An addition to `preflow/testing`; nothing existing changes.
+- **HTML snapshots (v0.97.0, released 2026-11-30):** a test can keep a component's rendered HTML in a file and fail when the HTML changes. An addition to `preflow/testing`; nothing existing changes.
   - **Why:** a component's markup is checked with a few `assertStringContainsString()` calls, so a change somewhere else in the output goes unseen. The last open item of "Testing utilities" was this; error pages (0.66) and the action helper (`WebApplication::componentAction()`, 0.86) were already done.
   - **Added (testing):**
     - `Preflow\Testing\MatchesHtmlSnapshots`: a test class uses the trait and calls `$this->assertMatchesHtmlSnapshot($html, ?string $name = null)`. The first run writes the file and passes; later runs compare. `htmlSnapshotDirectory()` and `htmlSnapshotReplacements()` are protected and can be overridden.
