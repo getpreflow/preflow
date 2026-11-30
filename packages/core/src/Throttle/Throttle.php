@@ -7,6 +7,7 @@ namespace Preflow\Core\Throttle;
 use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\WritePolicy;
 use Preflow\Core\Context\Writes;
+use Preflow\Core\Http\ClientIp;
 use Preflow\Data\CounterReset;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
@@ -106,8 +107,8 @@ final class Throttle
     public function client(ServerRequestInterface $request): string
     {
         $this->assertKey();
-        $ip = $request->getServerParams()['REMOTE_ADDR'] ?? null;
-        $ip = is_string($ip) && $ip !== '' ? self::network($ip) : 'unknown';
+        $ip = ClientIp::of($request);
+        $ip = $ip !== null ? ClientIp::network($ip) : 'unknown';
 
         return hash_hmac('sha256', $ip, $this->key . '|' . gmdate('Y-m-d', ($this->clock)()));
     }
@@ -142,20 +143,6 @@ final class Throttle
         if (!$this->hasKey()) {
             throw new \RuntimeException('Throttle needs APP_KEY (app.key) to be set; the default key would make client hashes reversible.');
         }
-    }
-
-    /** "2001:db8:1:2::/64" for an IPv6 address, the dotted address for IPv4; anything else as given. */
-    private static function network(string $ip): string
-    {
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
-            return $ip;
-        }
-        $packed = (string) inet_pton($ip);
-        if (str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff")) {
-            return (string) inet_ntop(substr($packed, 12));
-        }
-
-        return inet_ntop(substr($packed, 0, 8) . str_repeat("\0", 8)) . '/64';
     }
 
     public function tooMany(string $purpose, string $client, int $max, int $windowSeconds): bool

@@ -505,6 +505,8 @@ final class Application
         $this->container->singleton(\Preflow\Core\Activity\ActivityLog::class, static fn (): \Preflow\Core\Activity\ActivityLog => new \Preflow\Core\Activity\NullActivityLog());
         // The labels of the markers written as an event's person where no person acted ("member-deletion").
         $this->container->instance(\Preflow\Core\Activity\ActivityActors::class, new \Preflow\Core\Activity\ActivityActors());
+        // The background work pages:work runs after the page cache's queue; a provider adds its own.
+        $this->container->instance(\Preflow\Core\Work\BackgroundWorks::class, new \Preflow\Core\Work\BackgroundWorks());
 
         // Auto-discover installed packages and wire them up
         $this->bootValidators();
@@ -1726,13 +1728,7 @@ final class Application
 
     private function createSqliteDriver(array $config, ?DebugCollector $collector = null): \Preflow\Data\Driver\SqliteDriver
     {
-        $path = $config['path'] ?? $this->basePath('storage/data/app.sqlite');
-        $dbDir = dirname($path);
-        if (!is_dir($dbDir)) {
-            mkdir($dbDir, 0755, true);
-        }
-        $dsn = str_starts_with($path, 'sqlite:') ? $path : 'sqlite:' . $path;
-        $driver = new \Preflow\Data\Driver\SqliteDriver(static fn (): \PDO => \PDO::connect($dsn), $collector);
+        $driver = \Preflow\Data\Driver\SqliteFile::driver($config['path'] ?? $this->basePath('storage/data/app.sqlite'), $collector);
         $this->container->singleton(\PDO::class, static fn (): \PDO => $driver->pdo());
         return $driver;
     }
