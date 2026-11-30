@@ -1,0 +1,347 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Analytics\Tests\Store;
+
+use Preflow\Analytics\AgentRow;
+use Preflow\Analytics\BotRow;
+use Preflow\Analytics\DayTotals;
+use Preflow\Analytics\Hit;
+use Preflow\Analytics\PageRow;
+use Preflow\Analytics\Store\Schema;
+use Preflow\Analytics\Store\SqlAnalyticsStore;
+use Preflow\Data\RunsSql;
+
+/**
+ * The store's behaviour, run on SQLite (SqlAnalyticsStoreTest) and on MySQL
+ * (SqlAnalyticsStoreMysqlTest). A using class gives db(): a storage with no analytics tables
+ * ($fresh), or the same one again.
+ */
+trait AnalyticsStoreScenarios
+{
+    abstract protected function db(bool $fresh = true): RunsSql;
+
+    private const string DAY = '2026-11-30';
+
+    /** 2026-11-30 10:00:00 UTC */
+    private const int T0 = 1796032800;
+
+    private function store(bool $fresh = true): SqlAnalyticsStore
+    {
+        $db = $this->db($fresh);
+        Schema::ensure($db);
+
+        return new SqlAnalyticsStore($db);
+    }
+
+    /** @param array<string, mixed> $with */
+    private function hit(array $with = []): Hit
+    {
+        $class = $with['class'] ?? 'visitor';
+
+        return new Hit(
+            day: $with['day'] ?? self::DAY,
+            at: $with['at'] ?? self::T0,
+            host: $with['host'] ?? 'example.test',
+            path: $with['path'] ?? '/',
+            query: $with['query'] ?? '',
+            kind: $with['kind'] ?? 'html',
+            visitor: $with['visitor'] ?? str_repeat('a', 32),
+            class: $class,
+            family: $with['family'] ?? null,
+            agentKind: $with['agentKind'] ?? null,
+            botName: $with['botName'] ?? null,
+            signals: $with['signals'] ?? [],
+            userAgent: $with['userAgent'] ?? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
+            referrer: $with['referrer'] ?? null,
+            network: $with['network'] ?? null,
+            asn: $with['asn'] ?? null,
+            browser: $with['browser'] ?? ($class === 'visitor' ? 'Safari' : null),
+            os: $with['os'] ?? ($class === 'visitor' ? 'Mac' : null),
+            device: $with['device'] ?? ($class === 'visitor' ? 'desktop' : null),
+        );
+    }
+
+    private static function visitor(string $c): string
+    {
+        return str_repeat($c, 32);
+    }
+
+    private static function ipHex(string $ip): string
+    {
+        $packed = (string) inet_pton($ip);
+        if (strlen($packed) === 4) {
+            $packed = str_repeat("\0", 10) . "\xff\xff" . $packed;
+        }
+
+        return bin2hex($packed);
+    }
+
+    /** A day of mixed traffic: visitors, AI agents, bots, a suspected client and two not-found pages. */
+    private function recordMixedDay(SqlAnalyticsStore $store): void
+    {
+        $a = self::visitor('a');
+        $b = self::visitor('b');
+        // Visitor a: two visits (/, /about, then / again after an hour), and a 404.
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0, 'path' => '/']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 60, 'path' => '/about']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 4000, 'path' => '/']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 4010, 'path' => '/missing', 'kind' => 'not_found']));
+        // Visitor b: one visit on / and a Markdown page, and the same 404.
+        $store->record($this->hit(['visitor' => $b, 'at' => self::T0 + 100, 'path' => '/']));
+        $store->record($this->hit(['visitor' => $b, 'at' => self::T0 + 110, 'path' => '/docs', 'kind' => 'markdown']));
+        $store->record($this->hit(['visitor' => $b, 'at' => self::T0 + 120, 'path' => '/missing', 'kind' => 'not_found']));
+        // AI: OpenAI crawler fetches two pages and llms.txt; Anthropic fetches one page for a user.
+        $ai = ['class' => 'ai', 'family' => 'OpenAI', 'agentKind' => 'crawler', 'visitor' => self::visitor('c'), 'signals' => ['ai:GPTBot'], 'userAgent' => 'GPTBot/1.2'];
+        $store->record($this->hit([...$ai, 'at' => self::T0 + 200, 'path' => '/']));
+        $store->record($this->hit([...$ai, 'at' => self::T0 + 201, 'path' => '/about']));
+        $store->record($this->hit([...$ai, 'at' => self::T0 + 202, 'path' => '/llms.txt', 'kind' => 'llms']));
+        $store->record($this->hit([...$ai, 'at' => self::T0 + 203, 'path' => '/gone', 'kind' => 'not_found']));
+        $store->record($this->hit(['class' => 'ai', 'family' => 'Anthropic', 'agentKind' => 'user', 'visitor' => self::visitor('d'), 'at' => self::T0 + 300, 'path' => '/docs', 'kind' => 'markdown', 'signals' => ['ai:Claude-User'], 'userAgent' => 'Claude-User/1.0']));
+        // Bots: Googlebot three times, Bingbot once, one without a user agent.
+        foreach ([0, 1, 2] as $i) {
+            $store->record($this->hit(['class' => 'bot', 'botName' => 'Googlebot', 'visitor' => self::visitor('e'), 'at' => self::T0 + 400 + $i, 'path' => '/p' . $i, 'signals' => ['dd:Googlebot']]));
+        }
+        $store->record($this->hit(['class' => 'bot', 'botName' => 'Bingbot', 'visitor' => self::visitor('f'), 'at' => self::T0 + 500, 'path' => '/', 'kind' => 'feed', 'signals' => ['dd:Bingbot']]));
+        $store->record($this->hit(['class' => 'bot', 'visitor' => self::visitor('9'), 'at' => self::T0 + 510, 'path' => '/', 'signals' => ['ua:empty'], 'userAgent' => '']));
+        // Suspected: a curl client.
+        $store->record($this->hit(['class' => 'suspected', 'visitor' => self::visitor('0'), 'at' => self::T0 + 600, 'path' => '/', 'signals' => ['ua:lib', 'hdr:no-lang'], 'userAgent' => 'curl/8.4.0']));
+    }
+
+    /** @return array<string, mixed> everything the store reads for a day, as arrays */
+    private function readAll(SqlAnalyticsStore $store, string $day = self::DAY): array
+    {
+        $out = [
+            'days' => array_map(static fn (DayTotals $d): array => $d->toArray(), $store->days($day, $day)),
+            'agents' => array_map(static fn (AgentRow $r): array => $r->toArray(), $store->agents($day, $day)),
+            'bots' => array_map(static fn (BotRow $r): array => $r->toArray(), $store->bots($day, $day, 50)),
+            'not_found' => array_map(static fn (PageRow $r): array => $r->toArray(), $store->notFound($day, $day, 50)),
+        ];
+        foreach (['visitor', 'ai', 'bot', 'suspected'] as $class) {
+            $out['pages_' . $class] = array_map(static fn (PageRow $r): array => $r->toArray(), $store->pages($day, $day, $class, null, 50, 0));
+        }
+
+        return $out;
+    }
+
+    public function test_salt_is_created_once_per_day_and_reread(): void
+    {
+        $store = $this->store();
+        $salt = $store->salt(self::DAY);
+
+        $this->assertSame(32, strlen($salt), '32 random bytes');
+        $this->assertSame($salt, $store->salt(self::DAY));
+        // Another process (a second store on the same storage) finds the stored salt instead of making one.
+        $other = new SqlAnalyticsStore($this->db(false));
+        $this->assertSame($salt, $other->salt(self::DAY));
+        $this->assertNotSame($salt, $store->salt('2026-12-01'));
+        $this->assertSame(1, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_salts WHERE day = ?', [self::DAY])[0]['n']);
+    }
+
+    public function test_visit_numbers_follow_the_30_minute_rule(): void
+    {
+        $store = $this->store();
+
+        $this->assertSame(1, $store->record($this->hit(['at' => self::T0])));
+        $this->assertSame(1, $store->record($this->hit(['at' => self::T0 + 1799, 'path' => '/a'])));
+        $this->assertSame(2, $store->record($this->hit(['at' => self::T0 + 3600, 'path' => '/b'])));
+        $this->assertSame(2, $store->record($this->hit(['at' => self::T0 + 5400, 'path' => '/c'])), 'exactly 1800 s later continues the visit');
+        $this->assertSame(1, $store->record($this->hit(['at' => self::T0 + 3601, 'visitor' => self::visitor('b')])), 'another visitor starts at 1');
+        $this->assertSame(1, $store->record($this->hit(['at' => self::T0 + 90000, 'day' => '2026-12-01'])), 'a new day starts at 1');
+
+        $day = $store->days(self::DAY, self::DAY)[0];
+        $this->assertSame(2, $day->visitors['visitor']);
+        $this->assertSame(3, $day->visits['visitor']);
+        $this->assertSame(5, $day->pageViews['visitor']);
+    }
+
+    public function test_provisional_totals_match_a_rebuild(): void
+    {
+        $store = $this->store();
+        $this->recordMixedDay($store);
+        $provisional = $this->readAll($store);
+
+        $day = $store->days(self::DAY, self::DAY)[0];
+        $this->assertFalse($day->final);
+        $this->assertSame(['visitor' => 2, 'ai' => 2, 'bot' => 3, 'suspected' => 1], $day->visitors);
+        $this->assertSame(['visitor' => 3, 'ai' => 2, 'bot' => 3, 'suspected' => 1], $day->visits);
+        $this->assertSame(['visitor' => 5, 'ai' => 4, 'bot' => 5, 'suspected' => 1], $day->pageViews);
+        $this->assertSame(2, $day->notFound, 'not-found answers to visitors, never page views');
+
+        $store->rebuild(self::DAY);
+
+        $this->assertSame($provisional, $this->readAll($store));
+        $this->assertFalse($store->days(self::DAY, self::DAY)[0]->final, 'a rebuild keeps the day provisional');
+    }
+
+    public function test_finalise_marks_final_and_deletes_the_salt(): void
+    {
+        $store = $this->store();
+        $store->salt('2026-11-29');
+        $store->record($this->hit(['day' => '2026-11-29', 'at' => self::T0 - 86400]));
+        $store->salt(self::DAY);
+        $store->record($this->hit());
+        $store->record($this->hit(['day' => '2026-12-01', 'at' => self::T0 + 86400]));
+
+        $this->assertSame(['2026-11-29', self::DAY], $store->openDays('2026-12-01'));
+        $this->assertSame(['2026-11-29'], $store->openDays(self::DAY), 'strictly before');
+
+        $store->finalise('2026-11-29');
+
+        $this->assertSame([self::DAY], $store->openDays('2026-12-01'));
+        $days = $store->days('2026-11-29', '2026-12-01');
+        $this->assertSame(['2026-11-29', self::DAY, '2026-12-01'], array_map(static fn (DayTotals $d): string => $d->day, $days));
+        $this->assertSame([true, false, false], array_map(static fn (DayTotals $d): bool => $d->final, $days));
+        $this->assertSame(1, $days[0]->pageViews['visitor']);
+        $salts = $this->db(false)->rawQuery('SELECT day FROM analytics_salts ORDER BY day');
+        $this->assertSame([self::DAY], array_column($salts, 'day'), 'the final day has no salt left');
+    }
+
+    public function test_rebuild_with_a_reclassifier_moves_rows_between_classes_and_keeps_final(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['visitor' => self::visitor('a'), 'userAgent' => 'Mozilla/5.0 Normal']));
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'userAgent' => 'Mozilla/5.0 NewlyListedBot/1.0', 'path' => '/x']));
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'userAgent' => 'Mozilla/5.0 NewlyListedBot/1.0', 'path' => '/y', 'at' => self::T0 + 5]));
+        $store->finalise(self::DAY);
+        $seen = [];
+
+        $store->rebuild(self::DAY, static function (array $row) use (&$seen): array {
+            $seen[] = $row;
+            if (str_contains($row['userAgent'], 'NewlyListedBot')) {
+                return ['class' => 'bot', 'family' => null, 'agentKind' => null, 'botName' => 'NewlyListedBot', 'signals' => ['ua:newlylistedbot']];
+            }
+
+            return ['class' => $row['class'], 'family' => $row['family'], 'agentKind' => $row['agentKind'], 'botName' => $row['botName'], 'signals' => $row['signals']];
+        });
+
+        $this->assertCount(3, $seen);
+        $this->assertSame(['visitor', 'visitor', 'visitor'], array_column($seen, 'class'));
+        $this->assertSame([], $seen[0]['signals']);
+        $day = $store->days(self::DAY, self::DAY)[0];
+        $this->assertTrue($day->final, 'a final day stays final');
+        $this->assertSame(['visitor' => 1, 'ai' => 0, 'bot' => 1, 'suspected' => 0], $day->visitors);
+        $this->assertSame(['visitor' => 1, 'ai' => 0, 'bot' => 2, 'suspected' => 0], $day->pageViews);
+        $this->assertSame([['name' => 'NewlyListedBot', 'requests' => 2]], array_map(static fn (BotRow $r): array => $r->toArray(), $store->bots(self::DAY, self::DAY, 10)));
+        $this->assertSame(['/'], array_map(static fn (PageRow $r): string => $r->path, $store->pages(self::DAY, self::DAY, 'visitor', null, 10, 0)));
+        // The new class is stored on the raw rows: a plain rebuild keeps it.
+        $store->rebuild(self::DAY);
+        $this->assertSame(['visitor' => 1, 'ai' => 0, 'bot' => 2, 'suspected' => 0], $store->days(self::DAY, self::DAY)[0]->pageViews);
+        $this->assertSame([], $store->openDays('2026-12-31'));
+    }
+
+    public function test_prune_removes_raw_rows_only(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['day' => '2026-11-28', 'at' => self::T0 - 2 * 86400]));
+        $store->record($this->hit(['day' => '2026-11-28', 'at' => self::T0 - 2 * 86400 + 10, 'path' => '/a']));
+        $store->record($this->hit(['day' => '2026-11-29', 'at' => self::T0 - 86400]));
+        $store->record($this->hit());
+        $store->finalise('2026-11-28');
+        $store->finalise('2026-11-29');
+
+        $this->assertSame(3, $store->pruneRawRows(self::DAY));
+
+        $this->assertFalse($store->hasRawRows('2026-11-28'));
+        $this->assertFalse($store->hasRawRows('2026-11-29'));
+        $this->assertTrue($store->hasRawRows(self::DAY));
+        $days = $store->days('2026-11-28', self::DAY);
+        $this->assertSame([2, 1, 1], array_map(static fn (DayTotals $d): int => $d->pageViews['visitor'], $days), 'day totals are kept');
+        $this->assertCount(2, $store->pages('2026-11-28', '2026-11-28', 'visitor', null, 10, 0), 'page totals are kept');
+        $this->assertSame(0, $store->pruneRawRows(self::DAY));
+    }
+
+    public function test_network_lookup_finds_v4_and_v6_ranges(): void
+    {
+        $store = $this->store();
+        $this->assertNull($store->network(self::ipHex('192.0.2.10')), 'no lists imported');
+
+        $this->assertSame(3, $store->replaceNetworks('asn', [
+            ['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64500, 'name' => 'Example Hosting', 'datacenter' => false],
+            ['start_hex' => self::ipHex('198.51.100.0'), 'end_hex' => self::ipHex('198.51.100.255'), 'asn' => 64501, 'name' => 'Example Telecom', 'datacenter' => false],
+            ['start_hex' => self::ipHex('2001:db8::'), 'end_hex' => self::ipHex('2001:db8:ffff:ffff:ffff:ffff:ffff:ffff'), 'asn' => 64502, 'name' => 'Example Six', 'datacenter' => true],
+        ]));
+        $this->assertSame(1, $store->replaceNetworks('cloud', (static function (): \Generator {
+            yield ['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.127'), 'asn' => null, 'name' => 'Example Cloud', 'datacenter' => true];
+        })()));
+
+        $this->assertSame(['name' => 'Example Cloud', 'asn' => 64500, 'datacenter' => true], $store->network(self::ipHex('192.0.2.10')), 'the narrowest range names it; the ASN comes from the range that has one');
+        $this->assertSame(['name' => 'Example Hosting', 'asn' => 64500, 'datacenter' => false], $store->network(self::ipHex('192.0.2.200')));
+        $this->assertSame(['name' => 'Example Telecom', 'asn' => 64501, 'datacenter' => false], $store->network(self::ipHex('198.51.100.255')), 'the end is inside');
+        $this->assertSame(['name' => 'Example Six', 'asn' => 64502, 'datacenter' => true], $store->network(self::ipHex('2001:db8:1234::1')));
+        $this->assertNull($store->network(self::ipHex('203.0.113.1')));
+        $this->assertNull($store->network(self::ipHex('2001:db9::1')));
+
+        // A new import replaces that source's ranges only.
+        $this->assertSame(0, $store->replaceNetworks('cloud', []));
+        $this->assertSame(['name' => 'Example Hosting', 'asn' => 64500, 'datacenter' => false], $store->network(self::ipHex('192.0.2.10')));
+    }
+
+    public function test_pages_agents_bots_and_not_found_read_totals(): void
+    {
+        $store = $this->store();
+        $this->recordMixedDay($store);
+        // A second day adds to the period.
+        $store->record($this->hit(['day' => '2026-12-01', 'at' => self::T0 + 86400, 'path' => '/about', 'visitor' => self::visitor('a')]));
+        $store->record($this->hit(['day' => '2026-12-01', 'at' => self::T0 + 86400, 'path' => '/about', 'visitor' => self::visitor('b')]));
+        $store->record($this->hit(['day' => '2026-12-01', 'at' => self::T0 + 86401, 'path' => '/about', 'visitor' => self::visitor('b')]));
+
+        $pages = array_map(static fn (PageRow $r): array => $r->toArray(), $store->pages(self::DAY, '2026-12-01', 'visitor', null, 10, 0));
+        $this->assertSame([
+            ['host' => 'example.test', 'path' => '/about', 'views' => 4, 'visitors' => 3],
+            ['host' => 'example.test', 'path' => '/', 'views' => 3, 'visitors' => 2],
+            ['host' => 'example.test', 'path' => '/docs', 'views' => 1, 'visitors' => 1],
+        ], $pages, 'a period\'s visitors of a page are its daily visitors added up');
+        $this->assertSame(['/', '/docs'], array_map(static fn (PageRow $r): string => $r->path, $store->pages(self::DAY, '2026-12-01', 'visitor', null, 2, 1)), 'limit and offset');
+        $this->assertSame(['/', '/about', '/llms.txt'], array_map(static fn (PageRow $r): string => $r->path, $store->pages(self::DAY, self::DAY, 'ai', 'OpenAI', 10, 0)), 'one family; ties by path');
+        $this->assertSame(['/docs'], array_map(static fn (PageRow $r): string => $r->path, $store->pages(self::DAY, self::DAY, 'ai', 'Anthropic', 10, 0)));
+        $this->assertSame(4, count($store->pages(self::DAY, self::DAY, 'ai', null, 10, 0)));
+
+        $this->assertSame([
+            ['family' => 'OpenAI', 'kind' => 'crawler', 'requests' => 4, 'by_kind' => ['html' => 2, 'markdown' => 0, 'llms' => 1, 'feed' => 0, 'other' => 1]],
+            ['family' => 'Anthropic', 'kind' => 'user', 'requests' => 1, 'by_kind' => ['html' => 0, 'markdown' => 1, 'llms' => 0, 'feed' => 0, 'other' => 0]],
+        ], array_map(static fn (AgentRow $r): array => $r->toArray(), $store->agents(self::DAY, '2026-12-01')));
+
+        $this->assertSame([
+            ['name' => 'Googlebot', 'requests' => 3],
+            ['name' => '', 'requests' => 1],
+            ['name' => 'Bingbot', 'requests' => 1],
+        ], array_map(static fn (BotRow $r): array => $r->toArray(), $store->bots(self::DAY, '2026-12-01', 10)));
+        $this->assertCount(1, $store->bots(self::DAY, self::DAY, 1));
+
+        $this->assertSame(
+            [['host' => 'example.test', 'path' => '/missing', 'views' => 2, 'visitors' => 2]],
+            array_map(static fn (PageRow $r): array => $r->toArray(), $store->notFound(self::DAY, '2026-12-01', 10)),
+            'visitors\' not-found pages only',
+        );
+
+        $days = $store->days(self::DAY, '2026-12-01');
+        $this->assertSame([
+            'day' => '2026-12-01',
+            'final' => false,
+            'visitors' => ['visitor' => 2, 'ai' => 0, 'bot' => 0, 'suspected' => 0],
+            'visits' => ['visitor' => 2, 'ai' => 0, 'bot' => 0, 'suspected' => 0],
+            'page_views' => ['visitor' => 3, 'ai' => 0, 'bot' => 0, 'suspected' => 0],
+            'not_found' => 0,
+        ], $days[1]->toArray());
+        $this->assertSame([], $store->days('2026-11-01', '2026-11-29'));
+    }
+
+    public function test_schema_ensure_is_idempotent(): void
+    {
+        $db = $this->db();
+        $store = new SqlAnalyticsStore($db);
+        $this->assertFalse($store->ready());
+
+        Schema::ensure($db);
+        $store->record($this->hit());
+        Schema::ensure($db);
+        Schema::ensure($this->db(false));
+
+        $this->assertTrue($store->ready());
+        $this->assertSame(1, (int) $db->rawQuery("SELECT value FROM analytics_meta WHERE name = 'schema_version'")[0]['value']);
+        $this->assertSame(1, $store->days(self::DAY, self::DAY)[0]->pageViews['visitor'], 'nothing was reset');
+    }
+}
+

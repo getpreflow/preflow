@@ -37,6 +37,7 @@ jobs:
           - { local: 'packages/blocks', remote: 'blocks' }
           - { local: 'packages/block-library', remote: 'block-library' }
           - { local: 'packages/codes', remote: 'codes' }
+          - { local: 'packages/analytics', remote: 'analytics' }
           - { local: 'packages/fields', remote: 'fields' }
           - { local: 'packages/media', remote: 'media' }
           - { local: 'packages/members', remote: 'members' }

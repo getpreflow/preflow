@@ -13,12 +13,14 @@
         "chillerlan/php-qrcode": "^5.0",
         "illuminate/filesystem": "^12.56",
         "illuminate/view": "^12.56",
+        "matomo/device-detector": "^6.4",
         "mpdf/mpdf": "^8.2",
         "nyholm/psr7-server": "^1.1",
         "openspout/openspout": "^4",
         "phpstan/phpstan": "^2",
         "phpunit/phpunit": "^11.0",
         "preflow/ai": "@dev",
+        "preflow/analytics": "@dev",
         "preflow/auth": "@dev",
         "preflow/blade": "@dev",
         "preflow/block-library": "@dev",
@@ -166,6 +168,11 @@
         },
         {
             "type": "path",
+            "url": "packages/analytics",
+            "options": { "symlink": true }
+        },
+        {
+            "type": "path",
             "url": "packages/fields",
             "options": { "symlink": true }
         },
@@ -192,6 +199,7 @@
             "Preflow\\Tools\\Phpstan\\": "tools/phpstan/",
             "Tests\\": "packages/skeleton/tests/",
             "Preflow\\Ai\\Tests\\": "packages/ai/tests/",
+            "Preflow\\Analytics\\Tests\\": "packages/analytics/tests/",
             "Preflow\\Auth\\Tests\\": "packages/auth/tests/",
             "Preflow\\BlockLibrary\\Tests\\": "packages/block-library/tests/",
             "Preflow\\Blocks\\Tests\\": "packages/blocks/tests/",
