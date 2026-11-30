@@ -170,6 +170,12 @@ return [
             '$work->run(max(0.0, $deadline - microtime(true)));' => 'the background work gets what is left of the budget: measures elapsed time or a deadline; a frozen context clock must not apply',
         ],
     ],
+    'analytics/src/Work/FinaliseDays.php' => [
+        'clock' => [
+            '$deadline = hrtime(true) + (int) ($budgetSeconds * 1e9);' => 'the background work\'s budget from pages:work: measures elapsed time or a deadline; a frozen context clock must not apply',
+            'if (hrtime(true) >= $deadline) {' => 'the background work\'s budget from pages:work: measures elapsed time or a deadline; a frozen context clock must not apply',
+        ],
+    ],
     'devtools/src/Command/ThrottlePruneCommand.php' => [
         'clock' => [
             '$clock = $this->clock ?? static fn (): float => microtime(true);' => 'the command\'s run-time budget (--every repeats until it is spent): measures elapsed time or a deadline; a frozen context clock must not apply',

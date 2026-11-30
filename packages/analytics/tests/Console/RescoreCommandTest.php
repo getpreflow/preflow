@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Analytics\Tests\Console;
+
+use Preflow\Analytics\Console\RescoreCommand;
+use Preflow\Analytics\DayTotals;
+use Preflow\Analytics\Lists\NetworkLists;
+use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\SqlAnalyticsStore;
+use Preflow\Analytics\Tests\AnalyticsAppTestCase;
+use Preflow\Analytics\Work\FinaliseDays;
+use Preflow\Core\Application;
+
+/** analytics:rescore classes the raw rows of past days again and rebuilds their totals. */
+final class RescoreCommandTest extends AnalyticsAppTestCase
+{
+    private const string AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 NewAgent/1.0';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3]);
+    }
+
+    public function test_rescore_moves_a_row_after_a_list_change_and_keeps_final(): void
+    {
+        $this->migrate();
+        $store = $this->app()->container()->get(AnalyticsStore::class);
+        // A hosting network no list marks as a datacenter (yet).
+        $store->replaceNetworks('test', [[
+            'start_hex' => NetworkLists::hex('192.0.2.0'),
+            'end_hex' => NetworkLists::hex('192.0.2.255'),
+            'asn' => 64500,
+            'name' => 'Example Hosting',
+            'datacenter' => false,
+        ]]);
+        $this->hitAt('2026-11-27 10:00:00', '192.0.2.4');
+        $this->hitAt('2026-11-27 11:00:00', '198.51.100.7', self::AGENT);
+        $this->atTime('2026-11-28 12:00:00', fn () => $this->app()->container()->get(FinaliseDays::class)->run(10.0));
+        $before = $this->day('2026-11-27');
+        $this->assertTrue($before->final);
+        $this->assertSame(['visitor' => 2, 'ai' => 0, 'bot' => 0, 'suspected' => 0], $before->visitors);
+
+        // The site adds the network's name to its datacenter names and the agent to its AI agents.
+        $this->analytics([
+            'enabled' => true,
+            'timezone' => 'Europe/Zurich',
+            'retention_days' => 3,
+            'datacenter_names' => ['Example Hosting'],
+            'ai_agents' => ['NewAgent' => ['family' => 'New', 'kind' => 'user']],
+        ]);
+        [$code, $out] = $this->rescore(['2026-11-27']);
+
+        $this->assertSame(0, $code, $out);
+        $after = $this->day('2026-11-27');
+        $this->assertTrue($after->final, 'a final day stays final');
+        $this->assertSame(['visitor' => 0, 'ai' => 1, 'bot' => 0, 'suspected' => 1], $after->visitors);
+        $this->assertStringContainsString('2026-11-27', $out);
+        $this->assertMatchesRegularExpression('/visitor 2 → 0/', $out);
+        $this->assertMatchesRegularExpression('/suspected 0 → 1/', $out);
+        $this->assertMatchesRegularExpression('/ai 0 → 1/', $out);
+        $signals = array_column($this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery("SELECT signals FROM analytics_hits WHERE class = 'suspected'"), 'signals');
+        $this->assertSame(['["net:dc:Example Hosting"]'], $signals, 'the headers came back from the stored signals: none missing');
+    }
+
+    public function test_rescore_refuses_a_pruned_day(): void
+    {
+        $this->migrate();
+        $this->hitAt('2026-11-20 12:00:00');
+        $this->hitAt('2026-11-27 12:00:00');
+        // Finalised, and the raw rows of 2026-11-20 are pruned (kept three days).
+        $this->atTime('2026-11-28 12:00:00', fn () => $this->app()->container()->get(FinaliseDays::class)->run(10.0));
+        $this->assertFalse($this->app()->container()->get(AnalyticsStore::class)->hasRawRows('2026-11-20'));
+
+        [$code, $out] = $this->rescore(['2026-11-20', '2026-11-27']);
+
+        $this->assertSame(1, $code, $out);
+        $this->assertStringContainsString('2026-11-20', $out);
+        $this->assertStringContainsString('no raw rows', $out);
+        $this->assertSame(1, $this->day('2026-11-20')->visitors['visitor'], 'its totals stay as they are');
+        $this->assertTrue($this->day('2026-11-20')->final);
+
+        [$code, $out] = $this->rescore(['27.11.2026']);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('analytics:rescore <from> [<to>]', $out);
+    }
+
+    private function day(string $day): DayTotals
+    {
+        $days = $this->app()->container()->get(AnalyticsStore::class)->days($day, $day);
+        $this->assertCount(1, $days);
+
+        return $days[0];
+    }
+
+    /**
+     * Runs the command on a fresh app (the current config/analytics.php).
+     *
+     * @param list<string> $args
+     * @return array{int, string}
+     */
+    private function rescore(array $args): array
+    {
+        $dir = $this->dir;
+        $command = new RescoreCommand(static function () use ($dir): Application {
+            $app = Application::create($dir);
+            $app->boot();
+
+            return $app;
+        });
+        ob_start();
+        try {
+            $code = $command->execute($args);
+        } finally {
+            $out = (string) ob_get_clean();
+        }
+
+        return [$code, $out];
+    }
+}

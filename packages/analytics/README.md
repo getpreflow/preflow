@@ -63,6 +63,25 @@ empty user agent), `suspected` (an outdated or forged browser, a datacenter netw
 `Accept` or `Accept-Language`, an HTTP library), else `visitor`. The reasons are kept with each
 request as short signals (`ai:GPTBot`, `dd:Googlebot`, `hdr:no-lang`, …).
 
+## Days, lists and re-scoring
+
+A day is the date in the analytics timezone. Its totals grow as requests come in. Two hours
+after the day ends, `pages:work` finalises it: the totals are rebuilt from the raw rows, the day
+is marked final and its salt is deleted. `pages:work` also deletes raw rows older than
+`retention_days`, but never those of a day that is still open. Run `pages:work` from cron every
+minute (see `preflow/devtools`).
+
+- `preflow analytics:lists` downloads the network lists into `lists_dir` and imports them:
+  DB-IP's free ASN list (monthly) and the AWS, Google Cloud, Oracle and DigitalOcean ranges. A
+  network is a datacenter when it comes from a cloud list or its name matches a datacenter name
+  (the shipped list plus `datacenter_names`). A source that fails keeps its last import. Run it
+  monthly.
+- `preflow analytics:rescore <from> [<to>]` classes the raw rows of those days again with the
+  current lists and rules, then rebuilds their totals. A final day stays final. A day whose raw
+  rows were pruned is refused. The IP is never stored, so a row keeps the network it had: it
+  becomes a datacenter only when its stored network name matches a datacenter name now.
+- `preflow analytics:prune` deletes old raw rows now, by the same rule as `pages:work`.
+
 ## Configuration
 
 | Key | Default | |

@@ -12,6 +12,7 @@ use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\NullAnalyticsStore;
 use Preflow\Analytics\Store\Schema;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
+use Preflow\Analytics\Work\FinaliseDays;
 use Preflow\Auth\Access\PermissionRegistry;
 use Preflow\Core\Application;
 use Preflow\Core\Container\Container;
@@ -20,6 +21,7 @@ use Preflow\Core\Context\Site;
 use Preflow\Core\Http\Api\ApiConfig;
 use Preflow\Core\Http\NonPublicPaths;
 use Preflow\Core\Http\ResponseObservers;
+use Preflow\Core\Work\BackgroundWorks;
 use Preflow\Data\DataManager;
 use Preflow\Data\Driver\SqliteFile;
 use Preflow\Data\Migration\MigrationRegistry;
@@ -34,7 +36,9 @@ use Preflow\Data\RunsSql;
  * table is registered, nothing runs per request.
  *
  * On, AnalyticsObserver sees every response and hands what it counts to the Recorder, which
- * stores it after the response has gone out (Classifier classes it).
+ * stores it after the response has gone out (Classifier classes it). FinaliseDays joins
+ * pages:work's background work: it finalises the days whose end plus two hours has passed and
+ * prunes the raw rows past retention_days.
  *
  * The store is SqlAnalyticsStore on the storage `storage` names: a storage of
  * config/data.php that runs SQL, or, for 'analytics' when no storage has that name, the package's
@@ -72,6 +76,11 @@ final class AnalyticsServiceProvider extends ServiceProvider
             static fn () => Schema::ensure($container->get(SqlAnalyticsStore::class)->db()),
             sqlOnly: false,
         );
+        $container->singleton(FinaliseDays::class, static fn (Container $c): FinaliseDays => new FinaliseDays(
+            $c->get(AnalyticsStore::class),
+            self::timezone($c, $config),
+            $config->retentionDays,
+        ));
         $container->singleton(Classifier::class, static fn (): Classifier => new Classifier(new AiAgents($config->aiAgents)));
         $container->singleton(Recorder::class, static fn (Container $c): Recorder => new Recorder(
             store: $c->get(AnalyticsStore::class),
@@ -105,6 +114,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 app: $container->get(Application::class),
                 recorder: static fn (): Recorder => $container->get(Recorder::class),
             ));
+            $container->get(BackgroundWorks::class)->add($container->get(FinaliseDays::class));
         }
     }
 

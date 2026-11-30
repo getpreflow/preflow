@@ -23,6 +23,15 @@
         "preflow/devtools": "<0.26",
         "preflow/routing": "<0.59"
     },
+    "extra": {
+        "preflow": {
+            "commands": [
+                "Preflow\\Analytics\\Console\\ListsCommand",
+                "Preflow\\Analytics\\Console\\PruneCommand",
+                "Preflow\\Analytics\\Console\\RescoreCommand"
+            ]
+        }
+    },
     "autoload": {
         "psr-4": {
             "Preflow\\Analytics\\": "src/"

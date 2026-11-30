@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Preflow\Analytics\Counting\Recorder;
 use Preflow\Core\Application;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\FrozenClock;
 use Preflow\Data\Migration\MigrationRegistry;
+use Preflow\Testing\ContextFactory;
 
 /**
  * A temp app with the analytics provider on SQLite (no Folio). config/analytics.php is written
@@ -82,5 +86,41 @@ abstract class AnalyticsAppTestCase extends TestCase
         $steps = $this->app()->container()->get(MigrationRegistry::class)->steps();
         $this->assertArrayHasKey('analytics.tables', $steps);
         $steps['analytics.tables']();
+    }
+
+    protected const string BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+    /** Records a browser's page view at $local (a time in Europe/Zurich) through the app's Recorder. */
+    protected function hitAt(string $local, string $ip = '198.51.100.7', string $userAgent = self::BROWSER, ?Application $app = null): void
+    {
+        ($app ?? $this->app())->container()->get(Recorder::class)->record([
+            'ip' => $ip,
+            'userAgent' => $userAgent,
+            'accept' => 'text/html',
+            'acceptLanguage' => 'de-CH',
+            'host' => 'example.test',
+            'path' => '/',
+            'query' => '',
+            'referrer' => null,
+            'kind' => 'html',
+            'at' => self::zurich($local)->getTimestamp(),
+        ]);
+    }
+
+    /**
+     * Runs $fn with the clock frozen at $local (a time in Europe/Zurich).
+     *
+     * @template T
+     * @param \Closure(): T $fn
+     * @return T
+     */
+    protected function atTime(string $local, \Closure $fn): mixed
+    {
+        return Contexts::run(ContextFactory::forTest()->withClock(new FrozenClock(self::zurich($local))), $fn);
+    }
+
+    protected static function zurich(string $local): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($local, new \DateTimeZone('Europe/Zurich'));
     }
 }
