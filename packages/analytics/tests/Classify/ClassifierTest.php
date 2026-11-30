@@ -102,23 +102,43 @@ final class ClassifierTest extends TestCase
         $this->assertNull($c->botName, 'a bot without a name');
     }
 
-    public function test_ported_user_agent_rules_are_bots(): void
+    public function test_ported_bot_rules_are_bots(): void
     {
+        // Clients that name themselves as bots or tools.
         $cases = [
             'headless' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36',
             'phantomjs' => 'Mozilla/5.0 (Unknown; Linux x86_64) AppleWebKit/538.1 (KHTML, like Gecko) PhantomJS/2.1.1 Safari/538.1',
             'email' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 contact@example.test',
-            'chrome-no-safari' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0',
-            'old-ie' => 'Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 6.1)',
-            'old-windows' => 'Mozilla/5.0 (Windows NT 5.1; rv:52.0) Gecko/20100101 Firefox/52.0',
-            'ios-13-2-3' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1',
-            'client-hints-as-ua' => '"Chromium";v="131", "Not_A Brand";v="24"',
+            'chat-preview' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 chatlyio/1.0',
+            'monitor' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Checkly/1.0',
         ];
         foreach ($cases as $rule => $ua) {
             $c = $this->classify($ua);
             $this->assertSame('bot', $c->class, $rule);
             $this->assertContains('ua:' . $rule, $c->signals, $rule);
         }
+        $this->assertSame('Checkly', $this->classify($cases['monitor'])->botName);
+    }
+
+    public function test_outdated_or_forged_browsers_are_suspected(): void
+    {
+        $cases = [
+            'old-ie' => 'Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 6.1)',
+            'old-windows' => 'Mozilla/5.0 (Windows NT 5.1; rv:52.0) Gecko/20100101 Firefox/52.0',
+            'old-macos' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/11.1.2 Safari/605.1.15',
+            'opera-mini' => 'Opera/9.80 (J2ME/MIDP; Opera Mini/9.80 (S60; SymbOS; Opera Mobi/23.348; U; en) Presto/2.5.25 Version/10.54',
+            'ios-13-2-3' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1',
+            'chrome-no-safari' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0',
+            'client-hints-as-ua' => '"Chromium";v="131", "Not_A Brand";v="24"',
+        ];
+        foreach ($cases as $rule => $ua) {
+            $c = $this->classify($ua);
+            $this->assertSame('suspected', $c->class, $rule);
+            $this->assertContains('ua:' . $rule, $c->signals, $rule);
+            $this->assertNull($c->botName, $rule);
+        }
+        // A bot rule still wins over a browser rule, and DeviceDetector's bot over both.
+        $this->assertSame('bot', $this->classify('Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 6.1) HeadlessChrome/1.0')->class);
     }
 
     public function test_curl_is_suspected(): void

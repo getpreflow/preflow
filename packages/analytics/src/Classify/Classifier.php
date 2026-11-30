@@ -12,9 +12,10 @@ use DeviceDetector\DeviceDetector;
  *
  * 1. ai: the user agent holds a token of AiAgents (signal ai:<token>), or DeviceDetector puts it
  *    in one of its AI categories (family "Other AI", kind crawler; signal dd:<name>);
- * 2. bot: DeviceDetector names a bot (dd:<name>), a UserAgentRules rule matches (ua:<rule>), or
- *    the user agent is empty (ua:empty);
- * 3. suspected: the network is a datacenter (net:dc:<name>), Accept-Language is missing
+ * 2. bot: DeviceDetector names a bot (dd:<name>), a bot rule of UserAgentRules matches (a client
+ *    that names itself as a bot or tool, ua:<rule>), or the user agent is empty (ua:empty);
+ * 3. suspected: a suspected rule of UserAgentRules matches (an outdated or forged browser,
+ *    ua:<rule>), the network is a datacenter (net:dc:<name>), Accept-Language is missing
  *    (hdr:no-lang), Accept is missing (hdr:no-accept), or the user agent is implausible: shorter
  *    than 20 characters, or an HTTP library such as curl that DeviceDetector did not name as a
  *    bot (ua:lib);
@@ -82,13 +83,14 @@ final class Classifier
         if ($userAgent === '') {
             $signals[] = 'ua:empty';
         }
-        if ($class === null && ($bot !== null || $rule !== null || $userAgent === '')) {
+        $botRule = $rule !== null && $rule['class'] === 'bot';
+        if ($class === null && ($bot !== null || $botRule || $userAgent === '')) {
             $class = 'bot';
-            $name = $botName ?? $rule['name'] ?? null;
+            $name = $botName ?? ($botRule ? $rule['name'] : null);
         }
 
         // 3. suspected
-        $suspected = false;
+        $suspected = $rule !== null && $rule['class'] === 'suspected';
         if ($network !== null && $network['datacenter']) {
             $signals[] = 'net:dc:' . $network['name'];
             $suspected = true;

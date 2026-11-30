@@ -58,7 +58,8 @@ never waits for it, and if it fails the page is unchanged (one warning is logged
   only when it is another site.
 
 Each request is classed, the first match winning: `ai` (a declared AI agent), `bot` (a known
-bot, an automated browser, an empty user agent), `suspected` (a datacenter network, a missing
+bot, a client that names itself as a bot or tool such as an automated browser or a monitor, an
+empty user agent), `suspected` (an outdated or forged browser, a datacenter network, a missing
 `Accept` or `Accept-Language`, an HTTP library), else `visitor`. The reasons are kept with each
 request as short signals (`ai:GPTBot`, `dd:Googlebot`, `hdr:no-lang`, …).
 

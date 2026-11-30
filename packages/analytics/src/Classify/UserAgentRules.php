@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Classify;
 
 /**
- * User agents that are bots although DeviceDetector does not name them: automated browsers,
- * monitoring services, malformed or made-up user agents, and browsers and systems so old that
- * the requests that still carry them are scripts. Each rule has a short name, stored as the
- * signal ua:<name>.
+ * User agents DeviceDetector does not name as bots, each rule with a short name (stored as the
+ * signal ua:<name>) and a class:
+ *
+ * - bot: the client names itself as a bot or tool (an automated browser, a monitoring service,
+ *   a chat link preview, a contact address in the user agent);
+ * - suspected: an outdated or forged browser (old Internet Explorer, Windows, macOS or Opera,
+ *   a Chrome user agent missing what every Chrome sends, client hints sent as the user agent, …):
+ *   often a script, but it does not say so.
  *
  * Only the user agent is read, so a re-score of the stored rows gives the same answer.
  *
@@ -23,35 +27,51 @@ final readonly class UserAgentRules
     ];
 
     /**
-     * The first rule the user agent matches, as the rule's name and the bot's name (the monitor's
-     * own name for a monitor, else the rule's); null when none does.
+     * The first rule the user agent matches, bot rules before suspected ones: the rule's name,
+     * the bot's name (the monitor's own name for a monitor, else the rule's; null for a
+     * suspected rule) and the class; null when none does.
      *
      * @param bool $mobileApp DeviceDetector read the user agent as a mobile app (an in-app
      *                        browser sends KHTML without Safari)
-     * @return array{rule: string, name: string}|null
+     * @return array{rule: string, name: ?string, class: 'bot'|'suspected'}|null
      */
     public function match(string $userAgent, bool $mobileApp = false): ?array
     {
         foreach (self::MONITORS as $monitor) {
             if (stripos($userAgent, $monitor) !== false) {
-                return ['rule' => 'monitor', 'name' => $monitor];
+                return ['rule' => 'monitor', 'name' => $monitor, 'class' => 'bot'];
             }
         }
-        $rule = $this->rule($userAgent, $mobileApp);
+        $bot = self::botRule($userAgent);
+        if ($bot !== null) {
+            return ['rule' => $bot, 'name' => $bot, 'class' => 'bot'];
+        }
+        $suspected = self::suspectedRule($userAgent, $mobileApp);
 
-        return $rule === null ? null : ['rule' => $rule, 'name' => $rule];
+        return $suspected === null ? null : ['rule' => $suspected, 'name' => null, 'class' => 'suspected'];
     }
 
-    private function rule(string $ua, bool $mobileApp): ?string
+    /** Clients that name themselves as bots or tools. */
+    private static function botRule(string $ua): ?string
     {
         return match (true) {
             // Automated browsers.
             str_contains($ua, 'HeadlessChrome') => 'headless',
             str_contains($ua, 'PhantomJS') => 'phantomjs',
-            // Client hints ("Brand";v="1") sent as the user agent: a misconfigured script.
-            preg_match('/^"[^"]+";v="\d+"/', $ua) === 1 => 'client-hints-as-ua',
             // A contact address in the user agent: a self-made crawler.
             preg_match('/@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/', $ua) === 1 => 'email',
+            // Chat apps fetching a link preview.
+            str_contains($ua, 'chatlyio') || str_contains($ua, 'Slackbot') => 'chat-preview',
+            default => null,
+        };
+    }
+
+    /** Outdated or forged browsers. */
+    private static function suspectedRule(string $ua, bool $mobileApp): ?string
+    {
+        return match (true) {
+            // Client hints ("Brand";v="1") sent as the user agent: a misconfigured script.
+            preg_match('/^"[^"]+";v="\d+"/', $ua) === 1 => 'client-hints-as-ua',
             // Chrome without the Safari/537.36 every Chrome sends.
             str_contains($ua, 'Chrome/') && !str_contains($ua, 'Safari/537.36') => 'chrome-no-safari',
             // A bare Chrome user agent with no system in it.
@@ -74,7 +94,6 @@ final readonly class UserAgentRules
             // KHTML without Chrome or Safari (Konqueror's kin), except an in-app browser on iOS.
             str_contains($ua, 'KHTML') && !str_contains($ua, 'Chrome') && !str_contains($ua, 'Safari')
                 && !$mobileApp && !self::iosWebView($ua) => 'khtml',
-            str_contains($ua, 'chatlyio') || str_contains($ua, 'Slackbot') => 'chat-preview',
             default => null,
         };
     }
