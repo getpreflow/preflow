@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Preflow\Analytics;
 
+use Preflow\Analytics\Classify\AiAgents;
+use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Counting\AnalyticsObserver;
+use Preflow\Analytics\Counting\Recorder;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\NullAnalyticsStore;
 use Preflow\Analytics\Store\Schema;
@@ -12,6 +16,10 @@ use Preflow\Auth\Access\PermissionRegistry;
 use Preflow\Core\Application;
 use Preflow\Core\Container\Container;
 use Preflow\Core\Container\ServiceProvider;
+use Preflow\Core\Context\Site;
+use Preflow\Core\Http\Api\ApiConfig;
+use Preflow\Core\Http\NonPublicPaths;
+use Preflow\Core\Http\ResponseObservers;
 use Preflow\Data\DataManager;
 use Preflow\Data\Driver\SqliteFile;
 use Preflow\Data\Migration\MigrationRegistry;
@@ -25,7 +33,10 @@ use Preflow\Data\RunsSql;
  * Off (the default) it binds NullAnalyticsStore and does nothing else: no storage is opened, no
  * table is registered, nothing runs per request.
  *
- * On, the store is SqlAnalyticsStore on the storage `storage` names: a storage of
+ * On, AnalyticsObserver sees every response and hands what it counts to the Recorder, which
+ * stores it after the response has gone out (Classifier classes it).
+ *
+ * The store is SqlAnalyticsStore on the storage `storage` names: a storage of
  * config/data.php that runs SQL, or, for 'analytics' when no storage has that name, the package's
  * own SQLite file storage/analytics/analytics.sqlite. Any other name fails at boot, naming it.
  * `preflow migrate` makes the tables (the step "analytics.tables", on any site storage).
@@ -61,13 +72,53 @@ final class AnalyticsServiceProvider extends ServiceProvider
             static fn () => Schema::ensure($container->get(SqlAnalyticsStore::class)->db()),
             sqlOnly: false,
         );
+        $container->singleton(Classifier::class, static fn (): Classifier => new Classifier(new AiAgents($config->aiAgents)));
+        $container->singleton(Recorder::class, static fn (Container $c): Recorder => new Recorder(
+            store: $c->get(AnalyticsStore::class),
+            classifier: $c->get(Classifier::class),
+            config: $config,
+            siteUrl: $c->get(Site::class)->origin,
+            timezone: self::timezone($c, $config),
+            warn: static function (string $message) use ($c): void {
+                if (interface_exists(\Psr\Log\LoggerInterface::class) && $c->has(\Psr\Log\LoggerInterface::class)) {
+                    $c->get(\Psr\Log\LoggerInterface::class)->warning($message);
+                } else {
+                    error_log($message);
+                }
+            },
+            auth: class_exists(\Preflow\Auth\AuthManager::class) && $c->bound(\Preflow\Auth\AuthManager::class) ? $c->get(\Preflow\Auth\AuthManager::class) : null,
+            access: class_exists(\Preflow\Auth\Access\Access::class) && $c->bound(\Preflow\Auth\Access\Access::class) ? $c->get(\Preflow\Auth\Access\Access::class) : null,
+        ));
     }
 
     public function boot(Container $container): void
     {
         if ($container->get(AnalyticsConfig::class)->enabled) {
-            // Resolve the storage now, so a wrong `storage` fails at boot, not on the first count.
+            // Resolve the storage and the timezone now, so a wrong one fails at boot, not on the first count.
             $container->get(AnalyticsStore::class);
+            $config = $container->get(AnalyticsConfig::class);
+            self::timezone($container, $config);
+            $container->get(ResponseObservers::class)->add(new AnalyticsObserver(
+                config: $config,
+                nonPublic: $container->get(NonPublicPaths::class),
+                api: $container->get(ApiConfig::class),
+                app: $container->get(Application::class),
+                recorder: static fn (): Recorder => $container->get(Recorder::class),
+            ));
+        }
+    }
+
+    /** analytics.timezone, else app.timezone, else PHP's. */
+    private static function timezone(Container $container, AnalyticsConfig $config): \DateTimeZone
+    {
+        $name = $config->timezone ?? $container->get(Application::class)->config()->get('app.timezone');
+        if (!is_string($name) || $name === '') {
+            return new \DateTimeZone(date_default_timezone_get());
+        }
+        try {
+            return new \DateTimeZone($name);
+        } catch (\Exception) {
+            throw new \InvalidArgumentException(sprintf('config/analytics.php timezone (or app.timezone) "%s" is not a timezone name.', $name));
         }
     }
 

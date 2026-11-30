@@ -41,6 +41,27 @@ A name that is not a storage of `config/data.php` running SQL fails at boot, nam
 The store is the interface `Preflow\Analytics\Store\AnalyticsStore`; `SqlAnalyticsStore` is its
 SQL implementation and `NullAnalyticsStore` the one used while analytics is off.
 
+## What is counted
+
+Each request the site answers is looked at once, whoever answered it: a page, the page cache,
+a Markdown view or `/llms.txt`. The work runs after the response has gone out, so a visitor
+never waits for it, and if it fails the page is unchanged (one warning is logged).
+
+- Counted: a `GET` answered `200` with HTML (`html`), Markdown (`markdown`), `/llms.txt` or
+  `/llms-full.txt` (`llms`), or an RSS, Atom or JSON feed (`feed`). A `GET` answered `404` with
+  HTML is counted as `not_found`, apart from page views.
+- Not counted: other methods, the admin and other non-public paths, the API prefixes,
+  `exclude_paths` (a prefix covers whole path segments), and signed-in staff who hold
+  `analytics.view` (everyone signed in with `exclude_signed_in`).
+- Of the query string only `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`,
+  `utm_term`, `ref` and `query_allowlist` are kept. A referrer is kept as host and path, and
+  only when it is another site.
+
+Each request is classed, the first match winning: `ai` (a declared AI agent), `bot` (a known
+bot, an automated browser, an empty user agent), `suspected` (a datacenter network, a missing
+`Accept` or `Accept-Language`, an HTTP library), else `visitor`. The reasons are kept with each
+request as short signals (`ai:GPTBot`, `dd:Googlebot`, `hdr:no-lang`, …).
+
 ## Configuration
 
 | Key | Default | |

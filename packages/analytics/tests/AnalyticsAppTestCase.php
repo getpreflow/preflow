@@ -65,9 +65,15 @@ abstract class AnalyticsAppTestCase extends TestCase
             return $this->app;
         }
         $app = Application::create($this->dir);
+        $this->beforeBoot($app);
         $app->boot();
 
         return $this->app = $app;
+    }
+
+    /** A test's own providers, middleware and settings, before the app boots. */
+    protected function beforeBoot(Application $app): void
+    {
     }
 
     /** Runs the package's migration step, as `preflow migrate` does. */
