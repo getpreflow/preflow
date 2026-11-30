@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Preflow Jobs</title>
+    <style nonce="{{nonce}}">.job-card-3e8ca0{&{border:1px solid var(--line);border-radius:.5rem;padding:1rem;background:var(--card)}.job-card__title{font-size:1.05rem;line-height:1.3}.job-card__link{color:var(--text);text-decoration:none}.job-card__link:hover{color:var(--accent);text-decoration:underline}.job-card__company{color:var(--muted);font-size:.9rem;margin-top:.25rem}.job-card__meta{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:.6rem;font-size:.85rem}.job-card__tag{border:1px solid var(--line);border-radius:999px;padding:.05rem .6rem;color:var(--muted)}.job-card__salary{color:var(--muted)}&[data-view="list"]{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .75rem;padding:.5rem .75rem;border-width:0 0 1px;border-radius:0;background:none}&[data-view="list"] .job-card__title{font-size:1rem}&[data-view="list"] .job-card__company{margin-top:0}&[data-view="list"] .job-card__meta{margin:0 0 0 auto;font-size:.8rem}}.latest-jobs-32e250{.latest-jobs__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.75rem}.latest-jobs__empty{color:var(--muted)}}.intro__lead{color:var(--muted);margin-top:.5rem}.intro__links{margin:1rem 0 0 1.25rem}.intro__links li{margin-top:.25rem}.section-title{margin-top:2rem;margin-bottom:.75rem;font-size:1.2rem}.all-jobs{margin-top:1rem}.error-demo-fallback{display:flex;gap:1rem;align-items:flex-start;padding:1.25rem;margin-top:2rem;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:.5rem}.error-demo-fallback .error-demo-icon{font-size:1.5rem;line-height:1}.error-demo-fallback strong{display:block;margin-bottom:.25rem}.error-demo-fallback p{color:var(--muted);font-size:.875rem}:root{color-scheme:light dark;--bg:#ffffff;--text:#1f2933;--muted:#616e7c;--line:#e4e7eb;--accent:#0b6bcb;--card:#f9fafb;--warn-bg:#fff8f0;--warn-line:#f0c040}@media (prefers-color-scheme:dark){:root{--bg:#12161b;--text:#e4e7eb;--muted:#9aa5b1;--line:#2d343c;--accent:#6cb2f5;--card:#181d23;--warn-bg:#2a2416;--warn-line:#7a6320}}*{box-sizing:border-box;margin:0;padding:0}body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}.site-header{padding:1rem;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1.5rem}.site-nav{display:flex;gap:1.25rem}.site-nav a{text-decoration:none}.site-nav a:hover{text-decoration:underline}.site-brand{color:var(--text);font-weight:700;text-decoration:none}.site-main{flex:1;width:100%;max-width:52rem;margin:0 auto;padding:1.5rem 1rem}.site-footer{padding:1rem;text-align:center;color:var(--muted);font-size:.875rem;border-top:1px solid var(--line)}a{color:var(--accent)}h1{font-size:1.75rem;line-height:1.25}code{font-size:.9em}</style>
+<meta name="robots" content="max-image-preview:large">
+<meta name="description" content="A small job board built with Preflow: browse jobs, post jobs as an employer, or read them from the JSON API.">
+<meta property="og:site_name" content="Preflow Jobs">
+<meta property="og:title" content="Preflow Jobs">
+<meta property="og:description" content="A small job board built with Preflow: browse jobs, post jobs as an employer, or read them from the JSON API.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="http://localhost:8080/">
+<meta property="og:locale" content="en">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"http://localhost:8080/#website","url":"http://localhost:8080/","name":"Preflow Jobs","inLanguage":"en"},{"@type":"WebPage","@id":"http://localhost:8080/#webpage","url":"http://localhost:8080/","name":"Preflow Jobs","description":"A small job board built with Preflow: browse jobs, post jobs as an employer, or read them from the JSON API.","inLanguage":"en","isPartOf":{"@id":"http://localhost:8080/#website"}}]}</script>
+</head>
+<body>
+    <header class="site-header">
+        <a href="/" class="site-brand">Preflow Jobs</a>
+        <nav class="site-nav">
+            <a href="/jobs">Jobs</a>
+            <a href="/employer">Employers</a>
+            <a href="/api/jobs">API</a>
+        </nav>
+    </header>
+
+    <main class="site-main">
+        
+<section class="intro">
+    <h1>Preflow Jobs</h1>
+    <p class="intro__lead">A small job board to read, run and copy. These pages are server-rendered Twig, the job cards are components, and the same jobs are also served as JSON.</p>
+    <ul class="intro__links">
+        <li><a href="/jobs">Browse and search jobs</a>: the public site.</li>
+        <li><a href="/employer">Employer area</a>: sign in as <code>employer@example.com</code> to post jobs.</li>
+        <li><a href="/api/jobs">JSON API</a>: the same jobs for other programs.</li>
+    </ul>
+</section>
+
+<h2 class="section-title">Latest jobs</h2>
+<section id="LatestJobs-32e25060" class="latest-jobs-32e250"><div class="latest-jobs__grid">
+            <article id="JobCard-3e8ca0af-34195c9229f4b183bb264572de96437d" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/sales-engineer">Sales Engineer</a>
+</h3>
+<p class="job-card__company">
+    Tagus Robotics &middot; Amsterdam</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Part time</span>
+    <span class="job-card__tag">Hybrid</span>    </p>
+
+</article>
+            <article id="JobCard-3e8ca0af-abcd7236a8bd08230d91175b0888d189" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/release-manager">Release Manager</a>
+</h3>
+<p class="job-card__company">
+    Danube Works &middot; Vienna</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Contract</span>
+    <span class="job-card__tag">Hybrid</span>                    <span class="job-card__salary">EUR
+            from 70,000
+                    </span>
+    </p>
+
+</article>
+            <article id="JobCard-3e8ca0af-64b80d5c3a616a535208e487bcc60e5b" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/data-science-intern">Data Science Intern</a>
+</h3>
+<p class="job-card__company">
+    Alpine Freight Co &middot; Zurich</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Internship</span>
+    <span class="job-card__tag">Hybrid</span>                    <span class="job-card__salary">EUR
+            20,000 &ndash; 32,000
+                    </span>
+    </p>
+
+</article>
+            <article id="JobCard-3e8ca0af-985c8a9feef75fd2bacf061ad276e335" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/frontend-lead">Frontend Lead</a>
+</h3>
+<p class="job-card__company">
+    Lumen Harbor &middot; Berlin</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Full time</span>
+                        <span class="job-card__salary">EUR
+            45,000 &ndash; 53,000
+                    </span>
+    </p>
+
+</article>
+            <article id="JobCard-3e8ca0af-751c950100a973a3b79396a9dced3427" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/systems-engineer">Systems Engineer</a>
+</h3>
+<p class="job-card__company">
+    Northwind Labs &middot; London</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Contract</span>
+    <span class="job-card__tag">Remote</span>                    <span class="job-card__salary">EUR
+            55,000 &ndash; 75,000
+                    </span>
+    </p>
+
+</article>
+            <article id="JobCard-3e8ca0af-dbb836e1074e3271152bb6a4d4e01d5a" class="job-card-3e8ca0" data-view="cards"><h3 class="job-card__title">
+    <a class="job-card__link" href="/jobs/customer-support-agent">Customer Support Agent</a>
+</h3>
+<p class="job-card__company">
+    Kestrel Studio &middot; Lisbon</p>
+<p class="job-card__meta">
+    <span class="job-card__tag">Part time</span>
+    <span class="job-card__tag">Remote</span>    </p>
+
+</article>
+    </div>
+
+</section>
+<p class="all-jobs"><a href="/jobs">All jobs &rarr;</a></p>
+
+<div class="error-demo-fallback">
+    <span class="error-demo-icon">&#9888;</span>
+    <div>
+        <strong>Error Boundary: this is a preview</strong>
+        <p>Every component sits inside an error boundary. If its code throws, only that
+        component is replaced by its <code>fallback()</code>, like this box, and the rest of
+        the page keeps rendering. In development, set <code>APP_DEBUG=2</code> to see the
+        full error panel instead.</p>
+    </div>
+</div>
+
+    </main>
+
+    <footer class="site-footer">Built with Preflow</footer>
+</body>
+</html>
