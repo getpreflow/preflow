@@ -8,6 +8,7 @@ use Preflow\Analytics\AnalyticsConfig;
 use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\DayIsFinal;
 use Preflow\Auth\Access\Access;
 use Preflow\Auth\AuthManager;
 use Preflow\Core\Http\ClientIp;
@@ -21,7 +22,8 @@ use Preflow\Core\Http\ClientIp;
  * 2. works out the day (the date in the analytics timezone), the day's visitor hash
  *    (hash_hmac of the client's network and user agent, keyed with the day's salt and the site's
  *    origin, never the request's host), the network the address belongs to and the class;
- * 3. stores it (AnalyticsStore::record()).
+ * 3. stores it (AnalyticsStore::record()). A request timed on a day that is already final is
+ *    skipped quietly (DayIsFinal): final totals never change.
  *
  * The address is used here and dropped: only the hash and the network's name and ASN are stored.
  * Nothing it does can reach the response: when the store has no tables yet it skips, warning
@@ -99,6 +101,9 @@ final class Recorder
                 os: $class->os,
                 device: $class->device,
             ));
+        } catch (DayIsFinal) {
+            // A request timed on a day already final (a slow request, a clock step back): its
+            // totals never change again, so it is not counted. Not a failure, nothing to log.
         } catch (\Throwable $e) {
             ($this->warn)(sprintf('Analytics could not count a request (%s); the response was not affected.', $e::class));
         }

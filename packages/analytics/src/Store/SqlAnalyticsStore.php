@@ -73,6 +73,9 @@ final class SqlAnalyticsStore implements AnalyticsStore
         if ($stored !== null) {
             return $stored;
         }
+        if ($this->isFinal($day)) {
+            throw new DayIsFinal($day);
+        }
         $bindings = [$day, bin2hex(random_bytes(32))];
         $dialect = $this->db->dialect();
         $sql = $dialect->insertOrUpdateSql('analytics_salts', ['day', 'salt'], 'day', [
@@ -91,6 +94,13 @@ final class SqlAnalyticsStore implements AnalyticsStore
             }
         }
 
+        // finalise() may have run between the check and the insert: its salt must not come back.
+        if ($this->isFinal($day)) {
+            $this->db->execute('DELETE FROM analytics_salts WHERE day = ?', [$day]);
+
+            throw new DayIsFinal($day);
+        }
+
         return $this->storedSalt($day) ?? throw new \RuntimeException("The analytics salt of {$day} could not be stored.");
     }
 
@@ -99,6 +109,10 @@ final class SqlAnalyticsStore implements AnalyticsStore
         $this->check($hit);
 
         return $this->locked(function () use ($hit): int {
+            // Under the same lock as finalise(), so a hit never lands on a day being finalised.
+            if ($this->isFinal($hit->day)) {
+                throw new DayIsFinal($hit->day);
+            }
             $pageKey = self::pageKey($hit->host, $hit->path);
             $family = self::cut($hit->family ?? '', 64);
             $previous = $this->db->rawQuery(
@@ -182,6 +196,11 @@ final class SqlAnalyticsStore implements AnalyticsStore
             }
             $this->db->execute('DELETE FROM analytics_salts WHERE day = ?', [$day]);
         });
+    }
+
+    public function forgetSaltsBefore(string $before): int
+    {
+        return $this->db->execute('DELETE FROM analytics_salts WHERE day < ?', [$before]);
     }
 
     public function rebuild(string $day, ?\Closure $reclassify = null): void
@@ -571,6 +590,11 @@ final class SqlAnalyticsStore implements AnalyticsStore
     private function exists(string $where, array $bindings): bool
     {
         return $this->db->rawQuery("SELECT 1 AS hit FROM analytics_hits WHERE {$where} LIMIT 1", $bindings) !== [];
+    }
+
+    private function isFinal(string $day): bool
+    {
+        return $this->db->rawQuery('SELECT 1 AS final FROM analytics_days WHERE day = ? AND is_final = 1', [$day]) !== [];
     }
 
     private function storedSalt(string $day): ?string

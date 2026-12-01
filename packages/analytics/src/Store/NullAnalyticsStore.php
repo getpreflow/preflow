@@ -38,6 +38,11 @@ final class NullAnalyticsStore implements AnalyticsStore
     {
     }
 
+    public function forgetSaltsBefore(string $before): int
+    {
+        return 0;
+    }
+
     public function rebuild(string $day, ?\Closure $reclassify = null): void
     {
     }

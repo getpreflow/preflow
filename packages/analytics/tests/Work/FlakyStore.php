@@ -7,10 +7,10 @@ namespace Preflow\Analytics\Tests\Work;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\Store\AnalyticsStore;
 
-/** Another store, except that finalising the day $broken throws. */
+/** Another store, except that finalising the day $broken throws (and pruning, with $pruneFails). */
 final class FlakyStore implements AnalyticsStore
 {
-    public function __construct(private readonly AnalyticsStore $inner, private readonly string $broken)
+    public function __construct(private readonly AnalyticsStore $inner, private readonly string $broken, private readonly bool $pruneFails = false)
     {
     }
 
@@ -42,6 +42,11 @@ final class FlakyStore implements AnalyticsStore
         return $this->inner->openDays($finalBefore);
     }
 
+    public function forgetSaltsBefore(string $before): int
+    {
+        return $this->inner->forgetSaltsBefore($before);
+    }
+
     public function rebuild(string $day, ?\Closure $reclassify = null): void
     {
         $this->inner->rebuild($day, $reclassify);
@@ -54,6 +59,9 @@ final class FlakyStore implements AnalyticsStore
 
     public function pruneRawRows(string $before): int
     {
+        if ($this->pruneFails) {
+            throw new \RuntimeException('disk I/O error');
+        }
         return $this->inner->pruneRawRows($before);
     }
 

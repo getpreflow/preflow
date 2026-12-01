@@ -12,9 +12,14 @@ use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Analytics\Tests\AnalyticsAppTestCase;
 use Preflow\Analytics\Work\FinaliseDays;
 use Preflow\Core\Application;
+use Preflow\Core\Container\Container;
+use Preflow\Core\Container\ServiceProvider;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\FrozenClock;
 use Preflow\Core\Work\BackgroundWork;
 use Preflow\Core\Work\BackgroundWorks;
 use Preflow\DevTools\Command\PagesWorkCommand;
+use Preflow\Testing\ContextFactory;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 
@@ -52,6 +57,73 @@ final class FinaliseDaysTest extends AnalyticsAppTestCase
         $this->assertFalse($days['2026-11-28']->final, 'today stays open');
         $this->assertSame(['2026-11-28'], $this->salts(), 'the finalised day\'s salt is gone');
         $this->assertSame('analytics.finalise', $this->work()->name());
+    }
+
+    public function test_a_hit_on_a_final_day_changes_nothing_and_stays_quiet(): void
+    {
+        $this->migrate();
+        $this->hitAt('2026-11-27 12:00:00');
+        $this->atTime('2026-11-28 03:00:00', fn () => $this->work()->run(10.0));
+        $before = $this->days('2026-11-27', '2026-11-27')['2026-11-27'];
+        $this->assertTrue($before->final);
+
+        // A request whose time falls on the final day (a slow request, a clock step back).
+        $this->hitAt('2026-11-27 23:00:00', '198.51.100.99');
+
+        $after = $this->days('2026-11-27', '2026-11-27')['2026-11-27'];
+        $this->assertEquals($before, $after, 'final totals never change');
+        $this->assertSame([], $this->salts(), 'no salt for a final day comes back');
+        $this->assertSame([], $this->warnings(), 'skipped quietly, not as a failure');
+    }
+
+    public function test_each_run_deletes_salts_left_before_its_cut_off(): void
+    {
+        $this->migrate();
+        // A salt made for a request that then failed before it was stored: no day row, never finalised.
+        $this->app()->container()->get(AnalyticsStore::class)->salt('2026-11-26');
+        $this->hitAt('2026-11-28 12:00:00');
+
+        $this->atTime('2026-11-28 12:00:00', fn () => $this->work()->run(10.0));
+
+        $this->assertSame(['2026-11-28'], $this->salts(), 'the orphaned salt before the cut-off is gone; today\'s stays');
+    }
+
+    public function test_the_grace_is_two_real_hours_across_a_dst_change(): void
+    {
+        // Santiago jumps from 2026-09-06 00:00 (-04) to 01:00 (-03): 2026-09-05 ends at 04:00 UTC,
+        // so it is final two real hours later, at 03:00 -03, not at 02:00 -03 on the wall clock.
+        $this->analytics(['enabled' => true, 'timezone' => 'America/Santiago', 'retention_days' => 3]);
+        $this->migrate();
+        $this->hitAt('2026-09-05 18:00:00'); // 12:00 in Santiago
+        $santiago = new \DateTimeZone('America/Santiago');
+        $at = static fn (string $local, \Closure $fn): mixed => Contexts::run(
+            ContextFactory::forTest()->withClock(new FrozenClock(new \DateTimeImmutable($local, $santiago))),
+            $fn,
+        );
+
+        $at('2026-09-06 02:59:59', fn () => $this->work()->run(10.0));
+        $this->assertFalse($this->days('2026-09-05', '2026-09-05')['2026-09-05']->final, 'only 1 h 59 min 59 s after the day ended');
+
+        $at('2026-09-06 03:00:00', fn () => $this->work()->run(10.0));
+        $this->assertTrue($this->days('2026-09-05', '2026-09-05')['2026-09-05']->final, 'two real hours after the day ended');
+    }
+
+    public function test_a_failing_prune_keeps_the_failed_days_in_the_message(): void
+    {
+        $this->migrate();
+        foreach (['2026-11-25', '2026-11-26'] as $day) {
+            $this->hitAt($day . ' 12:00:00');
+        }
+        $work = new FinaliseDays(new FlakyStore($this->app()->container()->get(AnalyticsStore::class), '2026-11-26', pruneFails: true), new \DateTimeZone('Europe/Zurich'), 3);
+
+        try {
+            $this->atTime('2026-11-28 12:00:00', fn () => $work->run(10.0));
+            $this->fail('run() throws once at the end');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('2026-11-26', $e->getMessage(), 'the failed day is still named');
+            $this->assertStringContainsString('disk I/O error', $e->getMessage(), 'and so is the failed prune');
+        }
+        $this->assertTrue($this->days('2026-11-25', '2026-11-25')['2026-11-25']->final);
     }
 
     public function test_one_failing_day_does_not_block_the_others(): void
@@ -151,6 +223,40 @@ final class FinaliseDaysTest extends AnalyticsAppTestCase
         }
 
         return $out;
+    }
+
+    private ?AbstractLogger $logger = null;
+
+    protected function beforeBoot(Application $app): void
+    {
+        $this->logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $warnings = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                if (in_array($level, ['warning', 'error', 'critical', 'alert', 'emergency'], true)) {
+                    $this->warnings[] = (string) $message;
+                }
+            }
+        };
+        $app->registerProvider(new class ($this->logger) extends ServiceProvider {
+            public function __construct(private readonly LoggerInterface $logger)
+            {
+            }
+
+            public function register(Container $container): void
+            {
+                $container->instance(LoggerInterface::class, $this->logger);
+            }
+        });
+    }
+
+    /** @return list<string> */
+    private function warnings(): array
+    {
+        /** @phpstan-ignore property.notFound */
+        return $this->logger?->warnings ?? [];
     }
 
     /** @return list<string> */

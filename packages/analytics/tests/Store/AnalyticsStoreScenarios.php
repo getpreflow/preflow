@@ -9,6 +9,7 @@ use Preflow\Analytics\BotRow;
 use Preflow\Analytics\DayTotals;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\PageRow;
+use Preflow\Analytics\Store\DayIsFinal;
 use Preflow\Analytics\Store\Schema;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Data\RunsSql;
@@ -196,6 +197,42 @@ trait AnalyticsStoreScenarios
         $this->assertSame(1, $days[0]->pageViews['visitor']);
         $salts = $this->db(false)->rawQuery('SELECT day FROM analytics_salts ORDER BY day');
         $this->assertSame([self::DAY], array_column($salts, 'day'), 'the final day has no salt left');
+    }
+
+    public function test_a_final_day_takes_no_more_hits_and_makes_no_salt(): void
+    {
+        $store = $this->store();
+        $store->salt(self::DAY);
+        $store->record($this->hit());
+        $store->finalise(self::DAY);
+        $before = $this->readAll($store);
+
+        try {
+            $store->record($this->hit(['at' => self::T0 + 60, 'path' => '/late', 'visitor' => self::visitor('b')]));
+            $this->fail('record() refuses a final day');
+        } catch (DayIsFinal) {
+        }
+        try {
+            $store->salt(self::DAY);
+            $this->fail('salt() refuses a final day');
+        } catch (DayIsFinal) {
+        }
+
+        $this->assertSame($before, $this->readAll($store), 'final totals never change');
+        $this->assertSame([], $this->db(false)->rawQuery('SELECT day FROM analytics_salts'), 'no salt comes back');
+        $this->assertSame(1, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_hits')[0]['n']);
+    }
+
+    public function test_forget_salts_before_deletes_the_earlier_days_salts(): void
+    {
+        $store = $this->store();
+        foreach (['2026-11-27', '2026-11-28', self::DAY, '2026-12-01'] as $day) {
+            $store->salt($day);
+        }
+
+        $this->assertSame(2, $store->forgetSaltsBefore('2026-11-29'));
+
+        $this->assertSame([self::DAY, '2026-12-01'], array_column($this->db(false)->rawQuery('SELECT day FROM analytics_salts ORDER BY day'), 'day'));
     }
 
     public function test_rebuild_with_a_reclassifier_moves_rows_between_classes_and_keeps_final(): void

@@ -32,6 +32,8 @@ interface AnalyticsStore
     /**
      * The day's salt (32 random bytes), made on the day's first call. When two processes make it
      * at once, both get the one stored first. Deleted when the day is finalised.
+     *
+     * @throws DayIsFinal when the day is final: its salt never comes back
      */
     public function salt(string $day): string;
 
@@ -39,6 +41,8 @@ interface AnalyticsStore
      * Stores the request and updates its day's provisional totals. Returns its visit number: the
      * visitor's previous request that day at most 1800 s earlier continues that visit, otherwise
      * it is the visitor's next visit (1, 2, …).
+     *
+     * @throws DayIsFinal when the hit's day is final: nothing is stored
      */
     public function record(Hit $hit): int;
 
@@ -47,6 +51,12 @@ interface AnalyticsStore
 
     /** Rebuilds the day's totals from its raw rows, marks it final and deletes its salt. */
     public function finalise(string $day): void;
+
+    /**
+     * Deletes the salts of every day before $before, final or not (a salt made for a request that
+     * then failed has no day to finalise it). Returns the salts deleted.
+     */
+    public function forgetSaltsBefore(string $before): int;
 
     /**
      * Rebuilds the day's totals from its raw rows; a final day stays final. With $reclassify,

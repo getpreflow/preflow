@@ -11,12 +11,17 @@ use Preflow\Core\Work\BackgroundWork;
 /**
  * The background work analytics adds to pages:work (only while analytics is on):
  *
- * 1. finalises each open day whose end plus two hours (GRACE) has passed in the analytics
- *    timezone, oldest first: its totals are rebuilt from the raw rows, it is marked final and its
- *    salt is deleted. It stops once the budget is spent; the rest waits for the next run. A day
- *    that fails is passed over (the next run tries it again), the later days still finalise, and
- *    run() throws at the end naming each failed day, so pages:work prints and logs it;
- * 2. prunes the raw rows older than retention_days (prune()), which analytics:prune also runs.
+ * 1. finalises each open day whose end plus two hours (GRACE, real seconds, whatever DST does)
+ *    has passed in the analytics timezone, oldest first: its totals are rebuilt from the raw
+ *    rows, it is marked final and its salt is deleted. It stops once the budget is spent; the
+ *    rest waits for the next run. A day that fails is passed over (the next run tries it again)
+ *    and the later days still finalise;
+ * 2. deletes every salt of the days before that cut-off, also one left by a request that failed
+ *    before it was stored;
+ * 3. prunes the raw rows older than retention_days (prune()), which analytics:prune also runs.
+ *
+ * Each step runs even when an earlier one failed; run() then throws once at the end, naming each
+ * failed day and step, so pages:work prints and logs it.
  *
  * The time is Contexts::clock()'s; the budget is measured with the process's own timer.
  *
@@ -43,8 +48,10 @@ final class FinaliseDays implements BackgroundWork
     {
         $deadline = hrtime(true) + (int) ($budgetSeconds * 1e9);
         $now = Contexts::clock()->now();
-        // A day has ended GRACE seconds ago when it lies before the date GRACE seconds ago.
-        $finalBefore = $now->modify('-' . self::GRACE . ' seconds')->setTimezone($this->timezone)->format('Y-m-d');
+        // A day has ended GRACE seconds ago when it lies before the date GRACE seconds ago. Real
+        // seconds, not the wall clock: a DST change in between must not shorten or stretch it.
+        $graceAgo = (new \DateTimeImmutable('@' . ($now->getTimestamp() - self::GRACE)))->setTimezone($this->timezone);
+        $finalBefore = $graceAgo->format('Y-m-d');
         $failed = [];
         foreach ($this->store->openDays($finalBefore) as $day) {
             if (hrtime(true) >= $deadline) {
@@ -56,7 +63,18 @@ final class FinaliseDays implements BackgroundWork
                 $failed[] = sprintf('%s (%s: %s)', $day, $e::class, $e->getMessage());
             }
         }
-        $this->prune($now);
+        // Salts before the cut-off go too, also those of days never finalised (a salt made for a
+        // request that then failed before it was stored has no day row).
+        try {
+            $this->store->forgetSaltsBefore($finalBefore);
+        } catch (\Throwable $e) {
+            $failed[] = sprintf('the salts before %s (%s: %s)', $finalBefore, $e::class, $e->getMessage());
+        }
+        try {
+            $this->prune($now);
+        } catch (\Throwable $e) {
+            $failed[] = sprintf('the raw-row prune (%s: %s)', $e::class, $e->getMessage());
+        }
         if ($failed !== []) {
             throw new \RuntimeException('Analytics could not finalise ' . implode(', ', $failed) . '; the next run tries again.');
         }

@@ -25,6 +25,11 @@ final class FailingStore implements AnalyticsStore
         throw new \RuntimeException('database is locked while writing ' . $hit->visitor);
     }
 
+    public function forgetSaltsBefore(string $before): int
+    {
+        return 0;
+    }
+
     public function openDays(string $finalBefore): array
     {
         return [];
