@@ -72,11 +72,15 @@ final class Schema
         'analytics_networks_start' => 'analytics_networks (source, start_hex)',
     ];
 
-    /** Creates the tables and indexes unless the stored schema_version is current. */
-    public static function ensure(RunsSql $db): void
+    /**
+     * Creates the tables and indexes unless the stored schema_version is current.
+     *
+     * @return bool true when it created or upgraded them, false when they were current
+     */
+    public static function ensure(RunsSql $db): bool
     {
         if (self::version($db) >= self::VERSION) {
-            return;
+            return false;
         }
         foreach (self::TABLES as $table => $columns) {
             $db->execute("CREATE TABLE IF NOT EXISTS {$table} ({$columns})");
@@ -88,6 +92,8 @@ final class Schema
         if ($updated === 0 && self::version($db) < self::VERSION) {
             $db->execute('INSERT INTO analytics_meta (name, value) VALUES (?, ?)', ['schema_version', (string) self::VERSION]);
         }
+
+        return true;
     }
 
     /** The stored schema version; 0 when the tables are not there. */

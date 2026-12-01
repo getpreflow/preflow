@@ -28,6 +28,16 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->assertSame([], $null->days('2026-11-01', '2026-11-30'));
     }
 
+    /** `preflow migrate` prints the lines a step returns, so the step returns a list, never null. */
+    public function test_the_migrate_step_returns_its_lines(): void
+    {
+        $this->analytics(['enabled' => true]);
+        $step = $this->app()->container()->get(MigrationRegistry::class)->steps()['analytics.tables'];
+
+        $this->assertSame(['created the analytics tables (schema 1)'], $step());
+        $this->assertSame([], $step(), 'current tables: nothing to say');
+    }
+
     public function test_default_storage_is_its_own_sqlite_file(): void
     {
         $this->analytics(['enabled' => true]);

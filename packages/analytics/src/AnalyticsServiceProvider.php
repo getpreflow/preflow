@@ -87,7 +87,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $container->singleton(AnalyticsStore::class, static fn (Container $c): AnalyticsStore => $c->get(SqlAnalyticsStore::class));
         $container->get(MigrationRegistry::class)->afterMigrate(
             'analytics.tables',
-            static fn () => Schema::ensure($container->get(SqlAnalyticsStore::class)->db()),
+            // migrate prints the lines a step returns: one when the tables were made, none when current.
+            static fn (): array => Schema::ensure($container->get(SqlAnalyticsStore::class)->db())
+                ? ['created the analytics tables (schema ' . Schema::VERSION . ')']
+                : [],
             sqlOnly: false,
         );
         $container->singleton(FinaliseDays::class, static fn (Container $c): FinaliseDays => new FinaliseDays(
