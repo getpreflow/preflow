@@ -3307,20 +3307,20 @@
             "dist": {
                 "type": "path",
                 "url": "packages/analytics",
-                "reference": "175abff8fcd25d76c9221badee6f38f54d590fec"
+                "reference": "3e881b66077ac284a4b7805fd2866c9bba922caf"
             },
             "require": {
                 "matomo/device-detector": "^6.4",
                 "php": ">=8.4",
                 "preflow/core": "^0.98.0 || @dev",
                 "preflow/data": "^0.98.0 || @dev",
-                "preflow/devtools": "^0.26 || @dev",
+                "preflow/devtools": "^0.98.0 || @dev",
                 "preflow/routing": "^0.59 || @dev"
             },
             "conflict": {
                 "preflow/core": "<0.98.0",
                 "preflow/data": "<0.98.0",
-                "preflow/devtools": "<0.26",
+                "preflow/devtools": "<0.98.0",
                 "preflow/routing": "<0.59"
             },
             "require-dev": {
@@ -3330,6 +3330,15 @@
                 "preflow/auth": "Leaves out signed-in staff who hold analytics.view (and everyone signed in with exclude_signed_in) and serves the stats over REST"
             },
             "type": "library",
+            "extra": {
+                "preflow": {
+                    "commands": [
+                        "Preflow\\Analytics\\Console\\ListsCommand",
+                        "Preflow\\Analytics\\Console\\PruneCommand",
+                        "Preflow\\Analytics\\Console\\RescoreCommand"
+                    ]
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "Preflow\\Analytics\\": "src/"

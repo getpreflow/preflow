@@ -8,7 +8,7 @@
         "matomo/device-detector": "^6.4",
         "preflow/core": "^0.98.0 || @dev",
         "preflow/data": "^0.98.0 || @dev",
-        "preflow/devtools": "^0.26 || @dev",
+        "preflow/devtools": "^0.98.0 || @dev",
         "preflow/routing": "^0.59 || @dev"
     },
     "require-dev": {
@@ -20,7 +20,7 @@
     "conflict": {
         "preflow/core": "<0.98.0",
         "preflow/data": "<0.98.0",
-        "preflow/devtools": "<0.26",
+        "preflow/devtools": "<0.98.0",
         "preflow/routing": "<0.59"
     },
     "extra": {
