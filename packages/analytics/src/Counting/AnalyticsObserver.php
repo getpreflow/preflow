@@ -23,7 +23,8 @@ use Psr\Http\Message\ServerRequestInterface;
  * answered 404 with text/html (not_found: counted apart, never a page view). Whoever answered
  * counts the same: a route, the page cache, GEO. Never counted: other methods and answers, the
  * paths of NonPublicPaths (admin, the component endpoint, …), the API prefixes and
- * exclude_paths. A prefix covers whole path segments: /intern covers /intern/x, not /internal.
+ * exclude_paths. A prefix covers whole path segments: /intern covers /intern/x, not /internal;
+ * it is trimmed and gets its leading slash, so "intern/" means /intern too.
  *
  * What the Recorder needs is copied into a plain array: the client's address, the user agent,
  * Accept and Accept-Language, the host, the path, the allowlisted query parameters (utm_*, ref
@@ -106,8 +107,9 @@ final readonly class AnalyticsObserver implements ResponseObserver
             return true;
         }
         foreach ([...$this->api->prefixes, ...$this->config->excludePaths] as $prefix) {
-            $prefix = rtrim($prefix, '/');
-            if ($prefix !== '' && ($path === $prefix || str_starts_with($path, $prefix . '/'))) {
+            // ' intern/' and 'intern' mean /intern, as a site writes them in its config.
+            $prefix = '/' . trim(trim($prefix), '/');
+            if ($prefix !== '/' && ($path === $prefix || str_starts_with($path, $prefix . '/'))) {
                 return true;
             }
         }

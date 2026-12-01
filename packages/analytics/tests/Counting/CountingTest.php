@@ -87,7 +87,7 @@ final class CountingTest extends AnalyticsAppTestCase
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 $path = $request->getUri()->getPath();
-                foreach (['/admin', '/api', '/--component', '/intern', '/form'] as $prefix) {
+                foreach (['/admin', '/api', '/v1', '/drafts', '/--component', '/intern', '/form'] as $prefix) {
                     if ($path === $prefix || str_starts_with($path, $prefix . '/') || ($prefix === '/intern' && $path === '/internal')) {
                         return new Response(200, ['Content-Type' => 'text/html; charset=utf-8'], '<p>answered</p>');
                     }
@@ -190,6 +190,21 @@ final class CountingTest extends AnalyticsAppTestCase
         $this->get('/internal');
         $this->get('/about');
         $this->assertSame(['/internal', '/about'], array_column($this->hits(), 'path'));
+        $this->assertSame([], $this->warnings());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_prefixes_without_a_leading_slash_or_with_spaces_still_exclude(): void
+    {
+        $this->write('config/api.php', "<?php\nreturn ['prefixes' => ['v1']];\n");
+        $this->counting(['exclude_paths' => [' intern/ ', "\tdrafts"]]);
+
+        foreach (['/v1/games', '/intern', '/intern/notes', '/drafts/x'] as $path) {
+            $this->assertSame(200, $this->get($path)->getStatusCode(), $path);
+        }
+        $this->get('/internal');
+
+        $this->assertSame(['/internal'], array_column($this->hits(), 'path'));
         $this->assertSame([], $this->warnings());
     }
 
