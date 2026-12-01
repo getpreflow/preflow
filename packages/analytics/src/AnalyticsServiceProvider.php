@@ -88,9 +88,27 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $container->get(MigrationRegistry::class)->afterMigrate(
             'analytics.tables',
             // migrate prints the lines a step returns: one when the tables were made, none when current.
-            static fn (): array => Schema::ensure($container->get(SqlAnalyticsStore::class)->db())
-                ? ['created the analytics tables (schema ' . Schema::VERSION . ')']
-                : [],
+            static function () use ($container): array {
+                $store = $container->get(SqlAnalyticsStore::class);
+                if (!Schema::ensure($store->db())) {
+                    return [];
+                }
+                $lines = ['created the analytics tables (schema ' . Schema::VERSION . ')'];
+                // Final days from before schema 2 have no entry, exit or device totals yet: rebuild
+                // those whose raw rows are still kept. Older days stay without them.
+                $filled = 0;
+                foreach ($store->db()->rawQuery('SELECT day FROM analytics_days WHERE is_final = 1 ORDER BY day') as $row) {
+                    if ($store->hasRawRows((string) $row['day'])) {
+                        $store->rebuild((string) $row['day']);
+                        $filled++;
+                    }
+                }
+                if ($filled > 0) {
+                    $lines[] = "filled entry, exit and device totals for {$filled} days";
+                }
+
+                return $lines;
+            },
             sqlOnly: false,
         );
         $container->singleton(FinaliseDays::class, static fn (Container $c): FinaliseDays => new FinaliseDays(

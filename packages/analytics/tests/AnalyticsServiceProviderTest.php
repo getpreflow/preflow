@@ -34,8 +34,35 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->analytics(['enabled' => true]);
         $step = $this->app()->container()->get(MigrationRegistry::class)->steps()['analytics.tables'];
 
-        $this->assertSame(['created the analytics tables (schema 1)'], $step());
+        $this->assertSame(['created the analytics tables (schema 2)'], $step());
         $this->assertSame([], $step(), 'current tables: nothing to say');
+    }
+
+    public function test_the_upgrade_fills_past_final_days(): void
+    {
+        $this->analytics(['enabled' => true]);
+        $step = $this->app()->container()->get(MigrationRegistry::class)->steps()['analytics.tables'];
+        $step();
+        $store = $this->app()->container()->get(SqlAnalyticsStore::class);
+        $db = $store->db();
+        $this->hitAt('2026-11-20 10:00:00');
+        $this->hitAt('2026-11-21 10:00:00');
+        $store->finalise('2026-11-20');
+        $store->finalise('2026-11-21');
+        $store->pruneRawRows('2026-11-21');
+        // Back to schema 1: the new tables are gone.
+        $db->execute('DROP TABLE analytics_visit_page_days');
+        $db->execute('DROP TABLE analytics_device_days');
+        $db->execute('UPDATE analytics_meta SET value = ? WHERE name = ?', ['1', 'schema_version']);
+
+        $this->assertSame(
+            ['created the analytics tables (schema 2)', 'filled entry, exit and device totals for 1 days'],
+            $step(),
+            'only the final day that still has raw rows is rebuilt',
+        );
+        $this->assertSame(2, (int) $db->rawQuery('SELECT COUNT(*) AS n FROM analytics_visit_page_days WHERE day = ?', ['2026-11-21'])[0]['n'], 'an entry and an exit row');
+        $this->assertSame(0, (int) $db->rawQuery('SELECT COUNT(*) AS n FROM analytics_visit_page_days WHERE day = ?', ['2026-11-20'])[0]['n'], 'no raw rows, nothing to fill');
+        $this->assertSame([], $step());
     }
 
     public function test_default_storage_is_its_own_sqlite_file(): void

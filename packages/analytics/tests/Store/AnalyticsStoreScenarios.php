@@ -58,9 +58,9 @@ trait AnalyticsStoreScenarios
             referrer: $with['referrer'] ?? null,
             network: $with['network'] ?? null,
             asn: $with['asn'] ?? null,
-            browser: $with['browser'] ?? ($class === 'visitor' ? 'Safari' : null),
-            os: $with['os'] ?? ($class === 'visitor' ? 'Mac' : null),
-            device: $with['device'] ?? ($class === 'visitor' ? 'desktop' : null),
+            browser: array_key_exists('browser', $with) ? $with['browser'] : ($class === 'visitor' ? 'Safari' : null),
+            os: array_key_exists('os', $with) ? $with['os'] : ($class === 'visitor' ? 'Mac' : null),
+            device: array_key_exists('device', $with) ? $with['device'] : ($class === 'visitor' ? 'desktop' : null),
         );
     }
 
@@ -403,8 +403,134 @@ trait AnalyticsStoreScenarios
         Schema::ensure($this->db(false));
 
         $this->assertTrue($store->ready());
-        $this->assertSame(1, (int) $db->rawQuery("SELECT value FROM analytics_meta WHERE name = 'schema_version'")[0]['value']);
+        $this->assertSame(Schema::VERSION, (int) $db->rawQuery("SELECT value FROM analytics_meta WHERE name = 'schema_version'")[0]['value']);
         $this->assertSame(1, $store->days(self::DAY, self::DAY)[0]->pageViews['visitor'], 'nothing was reset');
     }
-}
 
+    /** @param list<array{path: string, visits: int}> $expected */
+    private function assertPages(array $expected, array $rows): void
+    {
+        $this->assertSame($expected, array_map(static fn (array $r): array => ['path' => $r['path'], 'visits' => $r['visits']], $rows));
+    }
+
+    private function recordJourneys(SqlAnalyticsStore $store, string $day = self::DAY, int $at = self::T0): void
+    {
+        $a = self::visitor('a');
+        $store->record($this->hit(['day' => $day, 'visitor' => $a, 'at' => $at, 'path' => '/']));
+        $store->record($this->hit(['day' => $day, 'visitor' => $a, 'at' => $at + 10, 'path' => '/a']));
+        $store->record($this->hit(['day' => $day, 'visitor' => $a, 'at' => $at + 20, 'path' => '/b']));
+        $store->record($this->hit(['day' => $day, 'visitor' => self::visitor('b'), 'at' => $at + 30, 'path' => '/a']));
+    }
+
+    public function test_entry_and_exit_pages_of_an_open_day(): void
+    {
+        $store = $this->store();
+        $this->recordJourneys($store);
+
+        $this->assertPages([['path' => '/', 'visits' => 1], ['path' => '/a', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'entry', 10, 0));
+        $this->assertPages([['path' => '/a', 'visits' => 1], ['path' => '/b', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'exit', 10, 0));
+        $this->assertSame('example.test', $store->visitPages(self::DAY, self::DAY, 'entry', 1, 0)[0]['host']);
+        $this->assertPages([['path' => '/a', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'entry', 1, 1));
+    }
+
+    public function test_a_second_visit_has_its_own_entry(): void
+    {
+        $store = $this->store();
+        $a = self::visitor('a');
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0, 'path' => '/one']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 1801 + 10, 'path' => '/two']));
+
+        $this->assertPages([['path' => '/one', 'visits' => 1], ['path' => '/two', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'entry', 10, 0));
+        $this->assertPages([['path' => '/one', 'visits' => 1], ['path' => '/two', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'exit', 10, 0));
+    }
+
+    public function test_bots_and_not_found_are_left_out(): void
+    {
+        $store = $this->store();
+        $this->recordJourneys($store);
+        $pages = $store->visitPages(self::DAY, self::DAY, 'entry', 10, 0);
+        $exits = $store->visitPages(self::DAY, self::DAY, 'exit', 10, 0);
+        $devices = $store->devices(self::DAY, self::DAY, 'device', 10);
+
+        $store->record($this->hit(['class' => 'ai', 'family' => 'OpenAI', 'agentKind' => 'crawler', 'visitor' => self::visitor('c'), 'at' => self::T0 + 40, 'path' => '/ai', 'device' => 'robot']));
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'at' => self::T0 + 50, 'path' => '/gone', 'kind' => 'not_found']));
+        $store->record($this->hit(['visitor' => self::visitor('d'), 'at' => self::T0 + 60, 'path' => '/lost', 'kind' => 'not_found', 'device' => 'tablet']));
+
+        $this->assertSame($pages, $store->visitPages(self::DAY, self::DAY, 'entry', 10, 0));
+        $this->assertSame($exits, $store->visitPages(self::DAY, self::DAY, 'exit', 10, 0));
+        $this->assertSame($devices, $store->devices(self::DAY, self::DAY, 'device', 10));
+    }
+
+    public function test_devices_count_distinct_visitors_and_unknown(): void
+    {
+        $store = $this->store();
+        $a = self::visitor('a');
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0, 'device' => 'smartphone', 'browser' => 'Safari', 'os' => 'iOS']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 5, 'path' => '/x', 'device' => 'smartphone', 'browser' => 'Safari', 'os' => 'iOS']));
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'at' => self::T0 + 9, 'device' => null, 'browser' => null, 'os' => null]));
+
+        $expected = [['name' => 'smartphone', 'visitors' => 1], ['name' => 'unknown', 'visitors' => 1]];
+        $this->assertSame($expected, $store->devices(self::DAY, self::DAY, 'device', 10));
+        $this->assertSame([['name' => 'Safari', 'visitors' => 1], ['name' => 'unknown', 'visitors' => 1]], $store->devices(self::DAY, self::DAY, 'browser', 10));
+        $this->assertSame([['name' => 'iOS', 'visitors' => 1], ['name' => 'unknown', 'visitors' => 1]], $store->devices(self::DAY, self::DAY, 'os', 10));
+        $this->assertSame([['name' => 'smartphone', 'visitors' => 1]], $store->devices(self::DAY, self::DAY, 'device', 1));
+    }
+
+    public function test_a_final_day_reads_its_totals_after_the_raw_rows_are_pruned(): void
+    {
+        $store = $this->store();
+        $this->recordJourneys($store);
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'at' => self::T0 + 40, 'path' => '/z', 'device' => 'tablet']));
+        $open = [
+            $store->visitPages(self::DAY, self::DAY, 'entry', 10, 0),
+            $store->visitPages(self::DAY, self::DAY, 'exit', 10, 0),
+            $store->devices(self::DAY, self::DAY, 'device', 10),
+        ];
+
+        $store->finalise(self::DAY);
+        $this->assertGreaterThan(0, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_visit_page_days')[0]['n']);
+        $store->pruneRawRows('2026-12-01');
+
+        $this->assertSame([], $this->db(false)->rawQuery('SELECT 1 FROM analytics_hits'));
+        $this->assertSame($open, [
+            $store->visitPages(self::DAY, self::DAY, 'entry', 10, 0),
+            $store->visitPages(self::DAY, self::DAY, 'exit', 10, 0),
+            $store->devices(self::DAY, self::DAY, 'device', 10),
+        ]);
+        $this->assertNotSame([], $open[0]);
+    }
+
+    public function test_a_period_adds_final_and_open_days(): void
+    {
+        $store = $this->store();
+        $this->recordJourneys($store);
+        $store->finalise(self::DAY);
+        $this->recordJourneys($store, '2026-12-01', self::T0 + 86400);
+
+        $this->assertPages([['path' => '/', 'visits' => 2], ['path' => '/a', 'visits' => 2]], $store->visitPages(self::DAY, '2026-12-01', 'entry', 10, 0));
+        $this->assertPages([['path' => '/a', 'visits' => 2], ['path' => '/b', 'visits' => 2]], $store->visitPages(self::DAY, '2026-12-01', 'exit', 10, 0));
+        $this->assertSame([['name' => 'desktop', 'visitors' => 4]], $store->devices(self::DAY, '2026-12-01', 'device', 10));
+        $this->assertPages([['path' => '/', 'visits' => 1], ['path' => '/a', 'visits' => 1]], $store->visitPages('2026-12-01', '2026-12-01', 'entry', 10, 0));
+    }
+
+    public function test_schema_1_upgrades_to_2(): void
+    {
+        $db = $this->db();
+        $version1 = [
+            'analytics_meta' => 'name VARCHAR(64) NOT NULL PRIMARY KEY, value VARCHAR(255) NOT NULL',
+            'analytics_days' => 'day VARCHAR(10) NOT NULL PRIMARY KEY, is_final SMALLINT NOT NULL, not_found INT NOT NULL',
+        ];
+        foreach ($version1 as $table => $columns) {
+            $db->execute("CREATE TABLE {$table} ({$columns})");
+        }
+        $db->execute('INSERT INTO analytics_meta (name, value) VALUES (?, ?)', ['schema_version', '1']);
+
+        $this->assertSame(1, Schema::version($db));
+        $this->assertTrue(Schema::ensure($db));
+        $this->assertFalse(Schema::ensure($db));
+        $this->assertSame(2, Schema::version($db));
+        $this->assertSame([], $db->rawQuery('SELECT * FROM analytics_visit_page_days'));
+        $this->assertSame([], $db->rawQuery('SELECT * FROM analytics_device_days'));
+        $this->assertSame([], (new SqlAnalyticsStore($db))->visitPages(self::DAY, self::DAY, 'entry', 10, 0));
+    }
+}

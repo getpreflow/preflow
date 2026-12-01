@@ -26,6 +26,8 @@ use Preflow\Data\RunsSql;
  * - analytics_not_found_days: per day and page, the visitors' not-found answers.
  * - analytics_agent_days: per day, AI family, agent kind and kind of answer, the requests.
  * - analytics_bot_days: per day and bot name, the requests.
+ * - analytics_visit_page_days: per day and role (entry or exit), the visits that began or ended on a page (schema 2).
+ * - analytics_device_days: per day and dimension (device, browser, os), the visitors per name (schema 2).
  * - analytics_salts: the salt of each day not yet final.
  * - analytics_networks: the imported ranges, split into disjoint segments per source and
  *   numbered (seq), looked up by (source, start_hex); width_hex is the width of the narrowest
@@ -35,7 +37,7 @@ use Preflow\Data\RunsSql;
  */
 final class Schema
 {
-    public const int VERSION = 1;
+    public const int VERSION = 2;
 
     private const array TABLES = [
         'analytics_meta' => 'name VARCHAR(64) NOT NULL PRIMARY KEY, value VARCHAR(255) NOT NULL',
@@ -57,6 +59,10 @@ final class Schema
         'analytics_agent_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, family VARCHAR(64) NOT NULL, '
             . 'agent_kind VARCHAR(16) NOT NULL, kind VARCHAR(16) NOT NULL, requests INT NOT NULL',
         'analytics_bot_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, name VARCHAR(128) NOT NULL, requests INT NOT NULL',
+        'analytics_visit_page_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, role VARCHAR(8) NOT NULL, '
+            . 'page_key VARCHAR(32) NOT NULL, host VARCHAR(255) NOT NULL, path TEXT NOT NULL, visits INT NOT NULL',
+        'analytics_device_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, dimension VARCHAR(8) NOT NULL, '
+            . 'name VARCHAR(64) NOT NULL, visitors INT NOT NULL',
         'analytics_networks' => 'source VARCHAR(32) NOT NULL, seq INT NOT NULL, start_hex VARCHAR(32) NOT NULL, end_hex VARCHAR(32) NOT NULL, '
             . 'asn BIGINT NULL, name VARCHAR(255) NOT NULL, datacenter SMALLINT NOT NULL, width_hex VARCHAR(32) NOT NULL, PRIMARY KEY (source, seq)',
     ];
@@ -69,6 +75,8 @@ final class Schema
         'analytics_not_found_days_day' => 'analytics_not_found_days (day)',
         'analytics_agent_days_day' => 'analytics_agent_days (day)',
         'analytics_bot_days_day' => 'analytics_bot_days (day)',
+        'analytics_visit_page_days_day' => 'analytics_visit_page_days (day, role)',
+        'analytics_device_days_day' => 'analytics_device_days (day, dimension)',
         'analytics_networks_start' => 'analytics_networks (source, start_hex)',
     ];
 

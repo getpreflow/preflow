@@ -12,7 +12,7 @@ use Preflow\Analytics\Hit;
  *
  * @since 0.98.0
  */
-final class NullAnalyticsStore implements AnalyticsStore
+final class NullAnalyticsStore implements AnalyticsStore, VisitStats
 {
     public function ready(): bool
     {
@@ -88,6 +88,16 @@ final class NullAnalyticsStore implements AnalyticsStore
     }
 
     public function notFound(string $from, string $to, int $limit): array
+    {
+        return [];
+    }
+
+    public function visitPages(string $from, string $to, string $role, int $limit, int $offset): array
+    {
+        return [];
+    }
+
+    public function devices(string $from, string $to, string $dimension, int $limit): array
     {
         return [];
     }
