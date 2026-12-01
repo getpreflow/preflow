@@ -505,6 +505,10 @@ final class Application
         $this->container->singleton(\Preflow\Core\Activity\ActivityLog::class, static fn (): \Preflow\Core\Activity\ActivityLog => new \Preflow\Core\Activity\NullActivityLog());
         // The labels of the markers written as an event's person where no person acted ("member-deletion").
         $this->container->instance(\Preflow\Core\Activity\ActivityActors::class, new \Preflow\Core\Activity\ActivityActors());
+        // The background work pages:work runs after the page cache's queue; a provider adds its own.
+        $this->container->instance(\Preflow\Core\Work\BackgroundWorks::class, new \Preflow\Core\Work\BackgroundWorks());
+        // What sees the final response of each request from outside; a provider adds its observer.
+        $this->container->instance(\Preflow\Core\Http\ResponseObservers::class, new \Preflow\Core\Http\ResponseObservers());
 
         // Auto-discover installed packages and wire them up
         $this->bootValidators();
@@ -626,6 +630,10 @@ final class Application
             cookies: $this->container->get(\Preflow\Core\Http\CookieQueue::class),
             cors: $cors,
             hints: $this->container->get(\Preflow\Core\Http\ResponseHeaderHints::class),
+            // Only with an observer: an app without one pays nothing per request.
+            observers: $this->container->get(\Preflow\Core\Http\ResponseObservers::class)->all() !== []
+                ? $this->container->get(\Preflow\Core\Http\ResponseObservers::class)
+                : null,
             // No setsQueuedCookies: the frame-bound queue brings core's rule (since 0.82.0): a
             // request's frame that delivers sets them, a render() frame never does.
         );
@@ -1726,13 +1734,7 @@ final class Application
 
     private function createSqliteDriver(array $config, ?DebugCollector $collector = null): \Preflow\Data\Driver\SqliteDriver
     {
-        $path = $config['path'] ?? $this->basePath('storage/data/app.sqlite');
-        $dbDir = dirname($path);
-        if (!is_dir($dbDir)) {
-            mkdir($dbDir, 0755, true);
-        }
-        $dsn = str_starts_with($path, 'sqlite:') ? $path : 'sqlite:' . $path;
-        $driver = new \Preflow\Data\Driver\SqliteDriver(static fn (): \PDO => \PDO::connect($dsn), $collector);
+        $driver = \Preflow\Data\Driver\SqliteFile::driver($config['path'] ?? $this->basePath('storage/data/app.sqlite'), $collector);
         $this->container->singleton(\PDO::class, static fn (): \PDO => $driver->pdo());
         return $driver;
     }

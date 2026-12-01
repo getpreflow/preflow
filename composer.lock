@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e4de44d3e602a3709711c5d4d6448d22",
+    "content-hash": "bbe97f5b899ce2527a2e3a967e17d2bf",
     "packages": [
         {
             "name": "matthiasmullie/minify",
@@ -1583,6 +1583,76 @@
             "time": "2025-07-25T09:04:22+00:00"
         },
         {
+            "name": "matomo/device-detector",
+            "version": "6.5.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/matomo-org/device-detector.git",
+                "reference": "e83ce7a97f05d8ee3e1eee7ea77a73b3bdfebd9a"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/matomo-org/device-detector/zipball/e83ce7a97f05d8ee3e1eee7ea77a73b3bdfebd9a",
+                "reference": "e83ce7a97f05d8ee3e1eee7ea77a73b3bdfebd9a",
+                "shasum": ""
+            },
+            "require": {
+                "mustangostang/spyc": "*",
+                "php": "^7.2|^8.0"
+            },
+            "replace": {
+                "piwik/device-detector": "self.version"
+            },
+            "require-dev": {
+                "matthiasmullie/scrapbook": "^1.4.7",
+                "mayflower/mo4-coding-standard": "^v9.0.0",
+                "phpstan/phpstan": "^1.10.44",
+                "phpunit/phpunit": "^8.5.2 || ^9 || ^10 || ^11 || ^12 || ^13",
+                "psr/cache": "^1.0.1 || ^2.0 || ^3.0",
+                "psr/simple-cache": "^1.0.1 || ^2.0 || ^3.0",
+                "slevomat/coding-standard": "<8.16.0",
+                "symfony/yaml": "^5.4 || ^6.4 || ^7.4 || ^8.0"
+            },
+            "suggest": {
+                "ext-yaml": "Necessary for using the Pecl YAML parser"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "DeviceDetector\\": ""
+                },
+                "exclude-from-classmap": [
+                    "Tests/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "LGPL-3.0-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "The Matomo Team",
+                    "email": "hello@matomo.org",
+                    "homepage": "https://matomo.org/team/"
+                }
+            ],
+            "description": "The Universal Device Detection library, that parses User Agents and detects devices (desktop, tablet, mobile, tv, cars, console, etc.), clients (browsers, media players, mobile apps, feed readers, libraries, etc), operating systems, devices, brands and models.",
+            "homepage": "https://matomo.org",
+            "keywords": [
+                "devicedetection",
+                "parser",
+                "useragent"
+            ],
+            "support": {
+                "forum": "https://forum.matomo.org/",
+                "issues": "https://github.com/matomo-org/device-detector/issues",
+                "source": "https://github.com/matomo-org/matomo",
+                "wiki": "https://developer.matomo.org/"
+            },
+            "time": "2026-09-29T12:42:03+00:00",
+            "published-time": "2026-09-29T12:47:19+00:00"
+        },
+        {
             "name": "mpdf/mpdf",
             "version": "v8.3.1",
             "source": {
@@ -1755,6 +1825,61 @@
                 "source": "https://github.com/mpdf/psr-log-aware-trait/tree/v3.0.0"
             },
             "time": "2023-05-03T06:19:36+00:00"
+        },
+        {
+            "name": "mustangostang/spyc",
+            "version": "0.6.3",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/mustangostang/spyc.git",
+                "reference": "4627c838b16550b666d15aeae1e5289dd5b77da0"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/mustangostang/spyc/zipball/4627c838b16550b666d15aeae1e5289dd5b77da0",
+                "reference": "4627c838b16550b666d15aeae1e5289dd5b77da0",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=5.3.1"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "4.3.*@dev"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "0.5.x-dev"
+                }
+            },
+            "autoload": {
+                "files": [
+                    "Spyc.php"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "mustangostang",
+                    "email": "vlad.andersen@gmail.com"
+                }
+            ],
+            "description": "A simple YAML loader/dumper class for PHP",
+            "homepage": "https://github.com/mustangostang/spyc/",
+            "keywords": [
+                "spyc",
+                "yaml",
+                "yml"
+            ],
+            "support": {
+                "issues": "https://github.com/mustangostang/spyc/issues",
+                "source": "https://github.com/mustangostang/spyc/tree/0.6.3"
+            },
+            "time": "2019-09-10T13:16:29+00:00",
+            "published-time": "2019-09-29T02:03:52+00:00"
         },
         {
             "name": "myclabs/deep-copy",
@@ -3116,7 +3241,7 @@
         },
         {
             "name": "preflow/ai",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/ai",
@@ -3177,8 +3302,65 @@
             }
         },
         {
+            "name": "preflow/analytics",
+            "version": "dev-topic/analytics-r1",
+            "dist": {
+                "type": "path",
+                "url": "packages/analytics",
+                "reference": "3e881b66077ac284a4b7805fd2866c9bba922caf"
+            },
+            "require": {
+                "matomo/device-detector": "^6.4",
+                "php": ">=8.4",
+                "preflow/core": "^0.98.0 || @dev",
+                "preflow/data": "^0.98.0 || @dev",
+                "preflow/devtools": "^0.98.0 || @dev",
+                "preflow/routing": "^0.59 || @dev"
+            },
+            "conflict": {
+                "preflow/core": "<0.98.0",
+                "preflow/data": "<0.98.0",
+                "preflow/devtools": "<0.98.0",
+                "preflow/routing": "<0.59"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.0"
+            },
+            "suggest": {
+                "preflow/auth": "Leaves out signed-in staff who hold analytics.view (and everyone signed in with exclude_signed_in) and serves the stats over REST"
+            },
+            "type": "library",
+            "extra": {
+                "preflow": {
+                    "commands": [
+                        "Preflow\\Analytics\\Console\\ListsCommand",
+                        "Preflow\\Analytics\\Console\\PruneCommand",
+                        "Preflow\\Analytics\\Console\\RescoreCommand"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Preflow\\Analytics\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Preflow\\Analytics\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Preflow analytics — visits, page views, AI agents and bots counted on the server, with no cookie and no stored IP",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "preflow/auth",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/auth",
@@ -3220,7 +3402,7 @@
         },
         {
             "name": "preflow/blade",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/blade",
@@ -3264,30 +3446,39 @@
         },
         {
             "name": "preflow/block-library",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/block-library",
-                "reference": "1a23a2cb10503e7642dd1932767311300862945a"
+                "reference": "f53743894e10f380369c889477a7d74e10833624"
             },
             "require": {
                 "php": ">=8.4",
-                "preflow/blocks": "^0.92.0 || @dev",
+                "preflow/blocks": "^0.96.0 || @dev",
                 "preflow/components": "^0.91.0 || @dev",
                 "preflow/core": "^0.91.0 || @dev",
+                "preflow/data": "^0.95.0 || @dev",
+                "preflow/fields": "^0.96.0 || @dev",
                 "preflow/i18n": "^0.91.0 || @dev",
+                "preflow/media": "^0.94.0 || @dev",
+                "preflow/validation": "^0.96.0 || @dev",
                 "preflow/view": "^0.91.0 || @dev"
             },
             "conflict": {
-                "preflow/blocks": "<0.92.0",
+                "preflow/blocks": "<0.96.0",
                 "preflow/components": "<0.91.0",
                 "preflow/core": "<0.91.0",
+                "preflow/data": "<0.95.0",
+                "preflow/fields": "<0.96.0",
                 "preflow/i18n": "<0.91.0",
+                "preflow/media": "<0.94.0",
+                "preflow/validation": "<0.96.0",
                 "preflow/view": "<0.91.0"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.0",
                 "preflow/blade": "^0.91.0 || @dev",
+                "preflow/publishing": "^0.96.0 || @dev",
                 "preflow/twig": "^0.91.0 || @dev"
             },
             "type": "library",
@@ -3295,6 +3486,21 @@
                 "preflow": {
                     "blocks": [
                         "Preflow\\BlockLibrary\\Columns\\Columns"
+                    ],
+                    "blocks-on-request": [
+                        "Preflow\\BlockLibrary\\Hero\\Hero",
+                        "Preflow\\BlockLibrary\\Text\\Text",
+                        "Preflow\\BlockLibrary\\Image\\Image",
+                        "Preflow\\BlockLibrary\\Gallery\\Gallery",
+                        "Preflow\\BlockLibrary\\Quote\\Quote",
+                        "Preflow\\BlockLibrary\\Divider\\Divider",
+                        "Preflow\\BlockLibrary\\CallToAction\\CallToAction",
+                        "Preflow\\BlockLibrary\\Cards\\Cards",
+                        "Preflow\\BlockLibrary\\Card\\Card",
+                        "Preflow\\BlockLibrary\\Video\\Video",
+                        "Preflow\\BlockLibrary\\Table\\Table",
+                        "Preflow\\BlockLibrary\\Faq\\Faq",
+                        "Preflow\\BlockLibrary\\FaqItem\\FaqItem"
                     ],
                     "translations": {
                         "block-library": {
@@ -3317,7 +3523,7 @@
             "license": [
                 "MIT"
             ],
-            "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list)",
+            "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list), hero, text, image, gallery (with an optional lightbox), quote, divider, call to action, cards, video (a privacy player), table, FAQ",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -3325,27 +3531,27 @@
         },
         {
             "name": "preflow/blocks",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/blocks",
-                "reference": "ede95a7213d81c729d3f2b607f61552685fba704"
+                "reference": "4f2272565711a534ec8979f9c4d234d1d02b5380"
             },
             "require": {
                 "php": ">=8.4",
                 "preflow/components": "^0.70 || @dev",
                 "preflow/core": "^0.81.0 || @dev",
-                "preflow/data": "^0.93.0 || @dev",
-                "preflow/validation": "^0.92.1 || @dev",
-                "preflow/view": "^0.70 || @dev"
+                "preflow/data": "^0.96.0 || @dev",
+                "preflow/validation": "^0.95.0 || @dev",
+                "preflow/view": "^0.86.0 || @dev"
             },
             "conflict": {
                 "preflow/components": "<0.70",
                 "preflow/core": "<0.81.0",
-                "preflow/data": "<0.93.0",
-                "preflow/folio": "<0.92.0",
-                "preflow/validation": "<0.92.1",
-                "preflow/view": "<0.70"
+                "preflow/data": "<0.96.0",
+                "preflow/folio": "<0.94.0",
+                "preflow/validation": "<0.95.0",
+                "preflow/view": "<0.86.0"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.0",
@@ -3377,7 +3583,7 @@
         },
         {
             "name": "preflow/codes",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/codes",
@@ -3419,7 +3625,7 @@
         },
         {
             "name": "preflow/components",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/components",
@@ -3459,11 +3665,11 @@
         },
         {
             "name": "preflow/core",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/core",
-                "reference": "2050808404ac8307b0927c24db84099449849bb0"
+                "reference": "3e314f7e01fd858f1820be0a14bbf3f51fa885db"
             },
             "require": {
                 "nyholm/psr7": "^1.8",
@@ -3479,7 +3685,7 @@
                 "preflow/auth": "<0.81.0",
                 "preflow/blade": "<0.60",
                 "preflow/components": "<0.86.0",
-                "preflow/data": "<0.93.0",
+                "preflow/data": "<0.98.0",
                 "preflow/folio": "<0.67",
                 "preflow/htmx": "<0.88.0",
                 "preflow/i18n": "<0.83.0",
@@ -3514,11 +3720,11 @@
         },
         {
             "name": "preflow/data",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/data",
-                "reference": "d070f83550c1f23f3f5b2dc88ff306032d0cbad7"
+                "reference": "4e20de3ff1da8808a664b4de3664c9bbdd5662d5"
             },
             "require": {
                 "ext-intl": "*",
@@ -3526,7 +3732,7 @@
                 "ext-pdo_sqlite": "*",
                 "php": ">=8.4",
                 "preflow/core": "^0.84.0 || @dev",
-                "preflow/validation": "^0.93.0 || @dev",
+                "preflow/validation": "^0.96.0 || @dev",
                 "symfony/html-sanitizer": "^7.0"
             },
             "conflict": {
@@ -3536,7 +3742,7 @@
                 "preflow/fields": "<0.93.0",
                 "preflow/folio": "<0.93.0",
                 "preflow/publishing": "<0.93.0",
-                "preflow/validation": "<0.93.0"
+                "preflow/validation": "<0.96.0"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.0",
@@ -3564,22 +3770,22 @@
         },
         {
             "name": "preflow/devtools",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/devtools",
-                "reference": "001bd7080b6bec5a96f2cd1892d6b2c2e5df61ee"
+                "reference": "b9cd08918abfc663b9cf108222daca5bf1011700"
             },
             "require": {
                 "php": ">=8.4",
-                "preflow/core": "^0.85.0 || @dev",
-                "preflow/data": "^0.92.0 || @dev",
+                "preflow/core": "^0.98.0 || @dev",
+                "preflow/data": "^0.95.0 || @dev",
                 "preflow/routing": "^0.1 || @dev"
             },
             "conflict": {
                 "preflow/auth": "<0.62",
-                "preflow/core": "<0.85.0",
-                "preflow/data": "<0.92.0"
+                "preflow/core": "<0.98.0",
+                "preflow/data": "<0.95.0"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.0"
@@ -3612,23 +3818,23 @@
         },
         {
             "name": "preflow/fields",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/fields",
-                "reference": "e65552ff93e2fa4ec7be6f8666540e24eb8f0e21"
+                "reference": "98533ee1ae4619fccc7666db4abe1dbe314847b0"
             },
             "require": {
                 "php": ">=8.4",
                 "preflow/core": "^0.84.0 || @dev",
-                "preflow/data": "^0.93.0 || @dev",
+                "preflow/data": "^0.95.0 || @dev",
                 "preflow/validation": "^0.91.0 || @dev",
                 "preflow/view": "^0.91.0 || @dev"
             },
             "conflict": {
                 "preflow/blocks": "<0.91.0",
                 "preflow/core": "<0.84.0",
-                "preflow/data": "<0.93.0",
+                "preflow/data": "<0.95.0",
                 "preflow/validation": "<0.91.0",
                 "preflow/view": "<0.91.0"
             },
@@ -3662,54 +3868,54 @@
         },
         {
             "name": "preflow/folio",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/folio",
-                "reference": "b188ac3c28a51a666b327435e2ea41e19f68c1f1"
+                "reference": "c05c5e51176f20b4244379baaffdea528d661b61"
             },
             "require": {
                 "nyholm/psr7": "^1.8",
                 "php": ">=8.4",
                 "preflow/auth": "^0.83.0 || @dev",
-                "preflow/blocks": "^0.93.0 || @dev",
+                "preflow/blocks": "^0.96.0 || @dev",
                 "preflow/components": "^0.1 || @dev",
                 "preflow/core": "^0.82.0 || @dev",
-                "preflow/data": "^0.93.0 || @dev",
+                "preflow/data": "^0.96.0 || @dev",
                 "preflow/devtools": "^0.85.0 || @dev",
-                "preflow/fields": "^0.93.0 || @dev",
+                "preflow/fields": "^0.96.0 || @dev",
                 "preflow/form": "^0.75 || @dev",
                 "preflow/htmx": "^0.65 || @dev",
                 "preflow/i18n": "^0.83.0 || @dev",
                 "preflow/media": "^0.89.0 || @dev",
                 "preflow/notify": "^0.69 || @dev",
-                "preflow/publishing": "^0.93.0 || @dev",
+                "preflow/publishing": "^0.96.0 || @dev",
                 "preflow/routing": "^0.78.2 || @dev",
                 "preflow/twig": "^0.65 || @dev",
-                "preflow/validation": "^0.52 || @dev",
+                "preflow/validation": "^0.94.0 || @dev",
                 "preflow/view": "^0.74 || @dev",
                 "symfony/html-sanitizer": "^7.0"
             },
             "conflict": {
                 "preflow/ai": "<0.78",
                 "preflow/auth": "<0.83.0",
-                "preflow/blocks": "<0.93.0",
+                "preflow/blocks": "<0.96.0",
                 "preflow/codes": "<0.68",
                 "preflow/core": "<0.82.0",
-                "preflow/data": "<0.93.0",
+                "preflow/data": "<0.96.0",
                 "preflow/devtools": "<0.85.0",
-                "preflow/fields": "<0.93.0",
+                "preflow/fields": "<0.96.0",
                 "preflow/form": "<0.75",
                 "preflow/htmx": "<0.65",
                 "preflow/i18n": "<0.83.0",
                 "preflow/media": "<0.89.0",
                 "preflow/members": "<0.77",
                 "preflow/notify": "<0.69",
-                "preflow/publishing": "<0.93.0",
+                "preflow/publishing": "<0.96.0",
                 "preflow/rbac": "<0.93.0",
                 "preflow/routing": "<0.78.2",
                 "preflow/twig": "<0.65",
-                "preflow/validation": "<0.52",
+                "preflow/validation": "<0.94.0",
                 "preflow/view": "<0.74"
             },
             "require-dev": {
@@ -3790,7 +3996,7 @@
         },
         {
             "name": "preflow/form",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/form",
@@ -3834,7 +4040,7 @@
         },
         {
             "name": "preflow/htmx",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/htmx",
@@ -3879,7 +4085,7 @@
         },
         {
             "name": "preflow/i18n",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/i18n",
@@ -3936,11 +4142,11 @@
         },
         {
             "name": "preflow/media",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/media",
-                "reference": "643068466ea3bf5e1b5627e677bc06375e50fbe3"
+                "reference": "ccbc4fae35432810594276d18d6927b22fe57645"
             },
             "require": {
                 "nyholm/psr7": "^1.8",
@@ -4008,7 +4214,7 @@
         },
         {
             "name": "preflow/members",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/members",
@@ -4079,7 +4285,7 @@
         },
         {
             "name": "preflow/notify",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/notify",
@@ -4128,21 +4334,21 @@
         },
         {
             "name": "preflow/publishing",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/publishing",
-                "reference": "a138b0148a919a8fa994cdb1ff25ad046211f2ef"
+                "reference": "72f4a65150888bc4aec325d26e48b86196216875"
             },
             "require": {
                 "php": ">=8.4",
                 "preflow/core": "^0.81.0 || @dev",
-                "preflow/data": "^0.93.0 || @dev",
+                "preflow/data": "^0.95.0 || @dev",
                 "preflow/validation": "^0.70 || @dev"
             },
             "conflict": {
                 "preflow/core": "<0.81.0",
-                "preflow/data": "<0.93.0",
+                "preflow/data": "<0.95.0",
                 "preflow/devtools": "<0.81.0",
                 "preflow/folio": "<0.72",
                 "preflow/testing": "<0.83.0",
@@ -4194,11 +4400,11 @@
         },
         {
             "name": "preflow/rbac",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/rbac",
-                "reference": "19b0387fab4528e3c38ec7439a7ef48db3d0626a"
+                "reference": "b7b68ee1f07ec4a669767e2f6c2a7d372b3e499e"
             },
             "require": {
                 "php": ">=8.4",
@@ -4278,7 +4484,7 @@
         },
         {
             "name": "preflow/roles",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/roles",
@@ -4318,7 +4524,7 @@
         },
         {
             "name": "preflow/routing",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/routing",
@@ -4356,11 +4562,11 @@
         },
         {
             "name": "preflow/testing",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/testing",
-                "reference": "411e37647ef37f81e46308c0ff31a2b5e64632f6"
+                "reference": "60993b993871af99b9c206cd68cfade78ed38cf7"
             },
             "require": {
                 "nyholm/psr7": "^1.8",
@@ -4369,7 +4575,7 @@
                 "preflow/auth": "^0.1 || @dev",
                 "preflow/components": "^0.86.0 || @dev",
                 "preflow/core": "^0.88.0 || @dev",
-                "preflow/data": "^0.93.0 || @dev",
+                "preflow/data": "^0.95.0 || @dev",
                 "preflow/htmx": "^0.88.0 || @dev",
                 "preflow/i18n": "^0.1 || @dev",
                 "preflow/routing": "^0.1 || @dev",
@@ -4379,7 +4585,7 @@
                 "preflow/auth": "<0.81.0",
                 "preflow/components": "<0.86.0",
                 "preflow/core": "<0.88.0",
-                "preflow/data": "<0.93.0",
+                "preflow/data": "<0.95.0",
                 "preflow/htmx": "<0.88.0",
                 "preflow/view": "<0.86.0"
             },
@@ -4405,7 +4611,7 @@
         },
         {
             "name": "preflow/twig",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/twig",
@@ -4448,11 +4654,11 @@
         },
         {
             "name": "preflow/validation",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/validation",
-                "reference": "786bd4ed6ee36a6e3abda8e222d60d836fbe41d3"
+                "reference": "c2ab589c2926f644260ff3fa10e4afa473279579"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -4504,7 +4710,7 @@
         },
         {
             "name": "preflow/view",
-            "version": "dev-topic/folio-breadth-r2",
+            "version": "dev-topic/analytics-r1",
             "dist": {
                 "type": "path",
                 "url": "packages/view",
@@ -8311,6 +8517,7 @@
     "minimum-stability": "dev",
     "stability-flags": {
         "preflow/ai": 20,
+        "preflow/analytics": 20,
         "preflow/auth": 20,
         "preflow/blade": 20,
         "preflow/block-library": 20,

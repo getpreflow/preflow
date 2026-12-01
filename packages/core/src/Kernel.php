@@ -78,6 +78,11 @@ final class Kernel
          * @var (\Closure(): bool)|null
          */
         private readonly ?\Closure $setsQueuedCookies = null,
+        /**
+         * Called with the final response of each request from outside (handle() in the outermost
+         * frame, not an internal render: observe()). Null when no observer was added (since 0.98.0).
+         */
+        private readonly ?\Preflow\Core\Http\ResponseObservers $observers = null,
     ) {
         $this->actionDispatcher = $actionDispatcher;
         $this->componentRenderer = $componentRenderer;
@@ -98,8 +103,43 @@ final class Kernel
                 $response = $response->withHeader($name, $value);
             }
         }
+        if ($this->observers !== null) {
+            $this->observe($request, $response);
+        }
 
         return $response;
+    }
+
+    /**
+     * Shows $response to the observers when $request came from outside: handle() runs in the
+     * outermost frame (a request handle() or run() opened, not one asked for in-process) and the
+     * frame's purpose is not internal (a page cache rebuild, the audit, GEO, a preview, a check:
+     * Purpose::isInternal()). An observer that throws is logged as a warning; the others still
+     * run and the response is unchanged.
+     */
+    private function observe(ServerRequestInterface $request, ResponseInterface $response): void
+    {
+        if (\Preflow\Core\Context\Contexts::depth() !== 1 || \Preflow\Core\Context\Contexts::current()->purpose->isInternal()) {
+            return;
+        }
+        foreach ($this->observers?->all() ?? [] as $observer) {
+            try {
+                $observer->observe($request, $response);
+            } catch (\Throwable $e) {
+                // An anonymous class's name holds a NUL byte, which would cut PHP's error log line.
+                $message = sprintf('Response observer %s failed: %s', explode("\0", $observer::class)[0], $e->getMessage());
+                // A logger that throws must not change the response either: PHP's error log then.
+                try {
+                    if (interface_exists(\Psr\Log\LoggerInterface::class) && $this->container->has(\Psr\Log\LoggerInterface::class)) {
+                        $this->container->get(\Psr\Log\LoggerInterface::class)->warning($message, ['exception' => $e]);
+                    } else {
+                        error_log($message);
+                    }
+                } catch (\Throwable) {
+                    error_log($message);
+                }
+            }
+        }
     }
 
     /** The pipeline's answer, or the error page for what it threw ($plain: the request without a preview token). */

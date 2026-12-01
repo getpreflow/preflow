@@ -76,6 +76,9 @@
         <testsuite name="Codes">
             <directory>packages/codes/tests</directory>
         </testsuite>
+        <testsuite name="Analytics">
+            <directory>packages/analytics/tests</directory>
+        </testsuite>
         <testsuite name="Fields">
             <directory>packages/fields/tests</directory>
         </testsuite>
@@ -123,6 +126,7 @@
             <directory>packages/blocks/src</directory>
             <directory>packages/block-library/src</directory>
             <directory>packages/codes/src</directory>
+            <directory>packages/analytics/src</directory>
             <directory>packages/fields/src</directory>
             <directory>packages/media/src</directory>
             <directory>packages/members/src</directory>

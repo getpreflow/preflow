@@ -1,0 +1,711 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Analytics\Store;
+
+use Preflow\Analytics\AgentRow;
+use Preflow\Analytics\BotRow;
+use Preflow\Analytics\DayTotals;
+use Preflow\Analytics\Hit;
+use Preflow\Analytics\PageRow;
+use Preflow\Data\ExclusiveWrites;
+use Preflow\Data\QuietQueries;
+use Preflow\Data\RunsSql;
+use Preflow\Data\Transactions;
+
+/**
+ * The analytics store on any storage that runs SQL (the package's own SQLite file by default,
+ * or a site's SQLite or MySQL storage). The tables are Schema's; every statement runs on SQLite
+ * and MySQL 8 alike.
+ *
+ * Counting: record() writes the raw row and adds to the day's provisional totals in the same
+ * transaction, holding the storage's write lock (ExclusiveWrites, where the storage has it), so
+ * two requests of one visitor never both count as the visitor's first. Visitors, visits and page
+ * views count the answers that are page views (every kind but not_found); a visitor or visit
+ * counts in each class it had a page view in. finalise() and rebuild() compute the same totals
+ * from the raw rows, so a rebuilt day equals what was counted on the way.
+ *
+ * The IP never reaches this class: the visitor arrives hashed, the network as its name and ASN,
+ * and network() takes the address as hex, never puts it in a message and looks it up through
+ * QuietQueries where the storage has it, so the debug toolbar's query log never holds it.
+ *
+ * Networks: replaceNetworks() stages a list, then stores it split into disjoint segments
+ * (DisjointRanges), so network() reads one row per source and is exact however the list nests
+ * or repeats its ranges.
+ *
+ * @since 0.98.0
+ */
+final class SqlAnalyticsStore implements AnalyticsStore
+{
+    /** Rows per multi-row INSERT. */
+    private const int BATCH = 200;
+
+    /** How close two requests of a visitor are to belong to one visit, in seconds. */
+    private const int VISIT_GAP = 1800;
+
+    /** The source a list is staged under while it is split into disjoint segments. */
+    private const string STAGING = '~import:';
+
+    private const array NETWORK_COLUMNS = ['source', 'seq', 'start_hex', 'end_hex', 'asn', 'name', 'datacenter', 'width_hex'];
+
+    /** @var list<string>|null the network sources imported, read once */
+    private ?array $sources = null;
+
+    public function __construct(private readonly RunsSql $db)
+    {
+    }
+
+    /** The storage the store keeps its tables on (Schema::ensure() makes them there). */
+    public function db(): RunsSql
+    {
+        return $this->db;
+    }
+
+    public function ready(): bool
+    {
+        return Schema::version($this->db) >= Schema::VERSION;
+    }
+
+    public function salt(string $day): string
+    {
+        $stored = $this->storedSalt($day);
+        if ($stored !== null) {
+            return $stored;
+        }
+        if ($this->isFinal($day)) {
+            throw new DayIsFinal($day);
+        }
+        $bindings = [$day, bin2hex(random_bytes(32))];
+        $dialect = $this->db->dialect();
+        $sql = $dialect->insertOrUpdateSql('analytics_salts', ['day', 'salt'], 'day', [
+            'salt' => $dialect->quoteIdentifier('analytics_salts') . '.' . $dialect->quoteIdentifier('salt'),
+        ]);
+        if ($sql !== null) {
+            // Another process that made it first wins: the update keeps its salt.
+            $this->db->execute($sql, $bindings);
+        } else {
+            try {
+                $this->db->execute('INSERT INTO analytics_salts (day, salt) VALUES (?, ?)', $bindings);
+            } catch (\PDOException $e) {
+                if (!$dialect->isPrimaryKeyViolation($e, 'analytics_salts', 'day')) {
+                    throw $e;
+                }
+            }
+        }
+
+        // finalise() may have run between the check and the insert: its salt must not come back.
+        if ($this->isFinal($day)) {
+            $this->db->execute('DELETE FROM analytics_salts WHERE day = ?', [$day]);
+
+            throw new DayIsFinal($day);
+        }
+
+        return $this->storedSalt($day) ?? throw new \RuntimeException("The analytics salt of {$day} could not be stored.");
+    }
+
+    public function record(Hit $hit): int
+    {
+        $this->check($hit);
+
+        return $this->locked(function () use ($hit): int {
+            // Under the same lock as finalise(), so a hit never lands on a day being finalised.
+            if ($this->isFinal($hit->day)) {
+                throw new DayIsFinal($hit->day);
+            }
+            $pageKey = self::pageKey($hit->host, $hit->path);
+            $family = self::cut($hit->family ?? '', 64);
+            $previous = $this->db->rawQuery(
+                'SELECT ts, visit_no FROM analytics_hits WHERE day = ? AND visitor = ? AND ts <= ? ORDER BY ts DESC LIMIT 1',
+                [$hit->day, $hit->visitor, $hit->at],
+            );
+            $visit = 1;
+            if ($previous !== []) {
+                $last = (int) $previous[0]['visit_no'];
+                $visit = $hit->at - (int) $previous[0]['ts'] <= self::VISIT_GAP ? $last : $last + 1;
+            }
+            $pageView = $hit->kind !== 'not_found';
+            $newVisitor = $newVisit = $newPageVisitor = $newNotFoundVisitor = false;
+            if ($pageView) {
+                $newVisitor = !$this->exists('day = ? AND visitor = ? AND class = ? AND kind <> ?', [$hit->day, $hit->visitor, $hit->class, 'not_found']);
+                $newVisit = $newVisitor || !$this->exists('day = ? AND visitor = ? AND visit_no = ? AND class = ? AND kind <> ?', [$hit->day, $hit->visitor, $visit, $hit->class, 'not_found']);
+                $newPageVisitor = $newVisitor || !$this->exists(
+                    "day = ? AND visitor = ? AND page_key = ? AND class = ? AND COALESCE(family, '') = ? AND kind <> ?",
+                    [$hit->day, $hit->visitor, $pageKey, $hit->class, $family, 'not_found'],
+                );
+            } elseif ($hit->class === 'visitor') {
+                $newNotFoundVisitor = !$this->exists('day = ? AND visitor = ? AND page_key = ? AND class = ? AND kind = ?', [$hit->day, $hit->visitor, $pageKey, 'visitor', 'not_found']);
+            }
+
+            $this->insertRows('analytics_hits', [
+                'id', 'day', 'ts', 'host', 'path', 'page_key', 'query_string', 'kind', 'visitor', 'visit_no', 'class', 'family',
+                'agent_kind', 'bot_name', 'signals', 'user_agent', 'referrer', 'network', 'asn', 'browser', 'os', 'device',
+            ], [[
+                bin2hex(random_bytes(16)), $hit->day, $hit->at, self::cut($hit->host, 255), $hit->path, $pageKey, $hit->query, $hit->kind,
+                $hit->visitor, $visit, $hit->class, $hit->family === null ? null : $family, self::cutOrNull($hit->agentKind, 16),
+                self::cutOrNull($hit->botName, 128), json_encode($hit->signals, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                $hit->userAgent, $hit->referrer, self::cutOrNull($hit->network, 255), $hit->asn,
+                self::cutOrNull($hit->browser, 64), self::cutOrNull($hit->os, 64), self::cutOrNull($hit->device, 64),
+            ]]);
+
+            $notFound = !$pageView && $hit->class === 'visitor' ? 1 : 0;
+            $this->add('analytics_days', $hit->day, ['is_final' => 0], ['not_found' => $notFound], idColumn: 'day');
+            if ($pageView) {
+                $this->add('analytics_day_classes', self::id($hit->day, $hit->class), ['day' => $hit->day, 'class' => $hit->class], [
+                    'visitors' => (int) $newVisitor,
+                    'visits' => (int) $newVisit,
+                    'page_views' => 1,
+                ]);
+                $this->add('analytics_page_days', self::id($hit->day, $hit->class, $family, $pageKey), [
+                    'day' => $hit->day, 'class' => $hit->class, 'family' => $family, 'page_key' => $pageKey,
+                    'host' => self::cut($hit->host, 255), 'path' => $hit->path,
+                ], ['views' => 1, 'visitors' => (int) $newPageVisitor]);
+            } elseif ($hit->class === 'visitor') {
+                $this->add('analytics_not_found_days', self::id($hit->day, $pageKey), [
+                    'day' => $hit->day, 'page_key' => $pageKey, 'host' => self::cut($hit->host, 255), 'path' => $hit->path,
+                ], ['views' => 1, 'visitors' => (int) $newNotFoundVisitor]);
+            }
+            if ($hit->class === 'ai') {
+                $agentKind = self::cut($hit->agentKind ?? '', 16);
+                $this->add('analytics_agent_days', self::id($hit->day, $family, $agentKind, $hit->kind), [
+                    'day' => $hit->day, 'family' => $family, 'agent_kind' => $agentKind, 'kind' => $hit->kind,
+                ], ['requests' => 1]);
+            } elseif ($hit->class === 'bot') {
+                $name = self::cut($hit->botName ?? '', 128);
+                $this->add('analytics_bot_days', self::id($hit->day, $name), ['day' => $hit->day, 'name' => $name], ['requests' => 1]);
+            }
+
+            return $visit;
+        });
+    }
+
+    public function openDays(string $finalBefore): array
+    {
+        $rows = $this->db->rawQuery('SELECT day FROM analytics_days WHERE is_final = 0 AND day < ? ORDER BY day', [$finalBefore]);
+
+        return array_values(array_map(static fn (array $row): string => (string) $row['day'], $rows));
+    }
+
+    public function finalise(string $day): void
+    {
+        $this->locked(function () use ($day): void {
+            if ($this->hasRawRows($day)) {
+                $this->rebuildTotals($day, true);
+            } else {
+                $this->db->execute('UPDATE analytics_days SET is_final = 1 WHERE day = ?', [$day]);
+            }
+            $this->db->execute('DELETE FROM analytics_salts WHERE day = ?', [$day]);
+        });
+    }
+
+    public function forgetSaltsBefore(string $before): int
+    {
+        return $this->db->execute('DELETE FROM analytics_salts WHERE day < ?', [$before]);
+    }
+
+    public function rebuild(string $day, ?\Closure $reclassify = null): void
+    {
+        if (!$this->hasRawRows($day)) {
+            throw new \RuntimeException("Analytics day {$day} has no raw rows left to rebuild from; its totals stay as they are.");
+        }
+        if ($reclassify !== null) {
+            $this->reclassify($day, $reclassify);
+        }
+        $this->locked(function () use ($day): void {
+            $final = $this->db->rawQuery('SELECT is_final FROM analytics_days WHERE day = ?', [$day]);
+            $this->rebuildTotals($day, $final !== [] && (int) $final[0]['is_final'] === 1);
+        });
+    }
+
+    public function hasRawRows(string $day): bool
+    {
+        return $this->exists('day = ?', [$day]);
+    }
+
+    public function pruneRawRows(string $before): int
+    {
+        return $this->db->execute('DELETE FROM analytics_hits WHERE day < ?', [$before]);
+    }
+
+    public function replaceNetworks(string $source, iterable $ranges): int
+    {
+        if ($source === '' || strlen($source) > 24) {
+            throw new \InvalidArgumentException('A network source is named in 1 to 24 characters.');
+        }
+        $staging = self::STAGING . $source;
+        $run = function () use ($source, $staging, $ranges): int {
+            // 1. The list as given, under a staging source.
+            $this->db->execute('DELETE FROM analytics_networks WHERE source = ? OR source = ?', [$source, $staging]);
+            $batch = [];
+            $seq = 0;
+            foreach ($ranges as $range) {
+                $start = strtolower($range['start_hex']);
+                $end = strtolower($range['end_hex']);
+                if (!self::isHex($start) || !self::isHex($end) || strcmp($start, $end) > 0) {
+                    throw new \InvalidArgumentException("Network range {$seq} of {$source}: start_hex and end_hex are 32 hex characters, start first.");
+                }
+                $batch[] = [$staging, $seq++, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0, DisjointRanges::width($start, $end)];
+                if (count($batch) === self::BATCH) {
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                    $batch = [];
+                }
+            }
+            if ($batch !== []) {
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+            }
+            // 2. Read back in order and stored as disjoint segments, so a lookup reads one row.
+            $count = 0;
+            $batch = [];
+            foreach (DisjointRanges::split($this->stagedInOrder($staging)) as $segment) {
+                $batch[] = [$source, $count++, $segment['start_hex'], $segment['end_hex'], $segment['asn'], $segment['name'], $segment['datacenter'] ? 1 : 0, $segment['width_hex']];
+                if (count($batch) === self::BATCH) {
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                    $batch = [];
+                }
+            }
+            if ($batch !== []) {
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+            }
+            $this->db->execute('DELETE FROM analytics_networks WHERE source = ?', [$staging]);
+
+            $sources = array_values(array_diff($this->sources(), [$source]));
+            if ($count > 0) {
+                $sources[] = $source;
+                sort($sources);
+            }
+            $this->add('analytics_meta', 'network_sources', [], ['value' => json_encode($sources, JSON_THROW_ON_ERROR)], replace: true, idColumn: 'name');
+            $this->sources = $sources;
+
+            return $count;
+        };
+
+        return $this->db instanceof Transactions ? $this->db->transaction($run) : $run();
+    }
+
+    /**
+     * The staged ranges ordered by start, read a batch at a time.
+     *
+     * @return \Generator<int, array{start_hex: string, end_hex: string, asn: ?int, name: string, datacenter: bool}>
+     */
+    private function stagedInOrder(string $staging): \Generator
+    {
+        $start = '';
+        $seq = -1;
+        do {
+            $rows = $this->db->rawQuery(
+                'SELECT seq, start_hex, end_hex, asn, name, datacenter FROM analytics_networks
+                 WHERE source = ? AND (start_hex > ? OR (start_hex = ? AND seq > ?)) ORDER BY start_hex, seq LIMIT ' . self::BATCH,
+                [$staging, $start, $start, $seq],
+            );
+            foreach ($rows as $row) {
+                $start = (string) $row['start_hex'];
+                $seq = (int) $row['seq'];
+                yield [
+                    'start_hex' => $start,
+                    'end_hex' => (string) $row['end_hex'],
+                    'asn' => $row['asn'] === null ? null : (int) $row['asn'],
+                    'name' => (string) $row['name'],
+                    'datacenter' => (int) $row['datacenter'] === 1,
+                ];
+            }
+        } while (count($rows) === self::BATCH);
+    }
+
+    public function network(string $ipHex): ?array
+    {
+        $ip = strtolower($ipHex);
+        if (!self::isHex($ip)) {
+            throw new \InvalidArgumentException('network() takes an address as 32 hex characters.');
+        }
+        // The address must never reach a query log (the debug toolbar): look it up quietly.
+        $lookup = function () use ($ip): array {
+            $holding = [];
+            foreach ($this->sources() as $source) {
+                $rows = $this->db->rawQuery(
+                    'SELECT start_hex, end_hex, asn, name, datacenter, width_hex FROM analytics_networks WHERE source = ? AND start_hex <= ? ORDER BY start_hex DESC LIMIT 1',
+                    [$source, $ip],
+                );
+                if ($rows !== [] && strcmp((string) $rows[0]['end_hex'], $ip) >= 0) {
+                    $holding[] = $rows[0];
+                }
+            }
+
+            return $holding;
+        };
+        $holding = $this->db instanceof QuietQueries ? $this->db->quietly($lookup) : $lookup();
+        if ($holding === []) {
+            return null;
+        }
+        // Sources are disjoint each; across sources the narrowest original range names it.
+        usort($holding, static fn (array $a, array $b): int => strcmp((string) $a['width_hex'], (string) $b['width_hex']));
+        $asn = null;
+        $datacenter = false;
+        foreach ($holding as $row) {
+            $asn ??= $row['asn'] === null ? null : (int) $row['asn'];
+            $datacenter = $datacenter || (int) $row['datacenter'] === 1;
+        }
+
+        return ['name' => (string) $holding[0]['name'], 'asn' => $asn, 'datacenter' => $datacenter];
+    }
+
+    public function days(string $from, string $to): array
+    {
+        $byDay = [];
+        foreach ($this->db->rawQuery('SELECT day, class, visitors, visits, page_views FROM analytics_day_classes WHERE day >= ? AND day <= ?', [$from, $to]) as $row) {
+            $byDay[(string) $row['day']][(string) $row['class']] = $row;
+        }
+        $zero = array_fill_keys(self::CLASSES, 0);
+        $days = [];
+        foreach ($this->db->rawQuery('SELECT day, is_final, not_found FROM analytics_days WHERE day >= ? AND day <= ? ORDER BY day', [$from, $to]) as $row) {
+            $day = (string) $row['day'];
+            $visitors = $visits = $pageViews = $zero;
+            foreach ($byDay[$day] ?? [] as $class => $counts) {
+                $visitors[$class] = (int) $counts['visitors'];
+                $visits[$class] = (int) $counts['visits'];
+                $pageViews[$class] = (int) $counts['page_views'];
+            }
+            $days[] = new DayTotals($day, (int) $row['is_final'] === 1, $visitors, $visits, $pageViews, (int) $row['not_found']);
+        }
+
+        return $days;
+    }
+
+    public function pages(string $from, string $to, string $class, ?string $family, int $limit, int $offset): array
+    {
+        $where = 'day >= ? AND day <= ? AND class = ?';
+        $bindings = [$from, $to, $class];
+        if ($family !== null) {
+            $where .= ' AND family = ?';
+            $bindings[] = $family;
+        }
+
+        return $this->pageRows('analytics_page_days', $where, $bindings, $limit, $offset);
+    }
+
+    public function agents(string $from, string $to): array
+    {
+        $agents = [];
+        $rows = $this->db->rawQuery(
+            'SELECT family, agent_kind, kind, SUM(requests) AS total FROM analytics_agent_days WHERE day >= ? AND day <= ? GROUP BY family, agent_kind, kind',
+            [$from, $to],
+        );
+        foreach ($rows as $row) {
+            $key = $row['family'] . "\n" . $row['agent_kind'];
+            $agents[$key] ??= ['family' => (string) $row['family'], 'kind' => (string) $row['agent_kind'], 'requests' => 0, 'by_kind' => ['html' => 0, 'markdown' => 0, 'llms' => 0, 'feed' => 0, 'other' => 0]];
+            $kind = in_array($row['kind'], ['html', 'markdown', 'llms', 'feed'], true) ? (string) $row['kind'] : 'other';
+            $agents[$key]['requests'] += (int) $row['total'];
+            $agents[$key]['by_kind'][$kind] += (int) $row['total'];
+        }
+        usort($agents, static fn (array $a, array $b): int => [$b['requests'], $a['family'], $a['kind']] <=> [$a['requests'], $b['family'], $b['kind']]);
+
+        return array_map(static fn (array $a): AgentRow => new AgentRow($a['family'], $a['kind'], $a['requests'], $a['by_kind']), $agents);
+    }
+
+    public function bots(string $from, string $to, int $limit): array
+    {
+        $rows = $this->db->rawQuery(
+            'SELECT name, SUM(requests) AS total FROM analytics_bot_days WHERE day >= ? AND day <= ? GROUP BY name ORDER BY total DESC, name ASC LIMIT ' . max(0, $limit),
+            [$from, $to],
+        );
+
+        return array_values(array_map(static fn (array $row): BotRow => new BotRow((string) $row['name'], (int) $row['total']), $rows));
+    }
+
+    public function notFound(string $from, string $to, int $limit): array
+    {
+        return $this->pageRows('analytics_not_found_days', 'day >= ? AND day <= ?', [$from, $to], $limit, 0);
+    }
+
+    /**
+     * @param list<mixed> $bindings
+     * @return list<PageRow>
+     */
+    private function pageRows(string $table, string $where, array $bindings, int $limit, int $offset): array
+    {
+        $rows = $this->db->rawQuery(
+            "SELECT page_key, MAX(host) AS page_host, MAX(path) AS page_path, SUM(views) AS total_views, SUM(visitors) AS total_visitors
+             FROM {$table} WHERE {$where} GROUP BY page_key
+             ORDER BY total_views DESC, page_path ASC, page_key ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
+            $bindings,
+        );
+
+        return array_values(array_map(static fn (array $row): PageRow => new PageRow((string) $row['page_host'], (string) $row['page_path'], (int) $row['total_views'], (int) $row['total_visitors']), $rows));
+    }
+
+    /** Recomputes the day's totals from its raw rows. Runs inside locked(). */
+    private function rebuildTotals(string $day, bool $final): void
+    {
+        foreach (['analytics_day_classes', 'analytics_page_days', 'analytics_not_found_days', 'analytics_agent_days', 'analytics_bot_days', 'analytics_days'] as $table) {
+            $this->db->execute("DELETE FROM {$table} WHERE day = ?", [$day]);
+        }
+
+        $classes = [];
+        $visits = $this->db->rawQuery(
+            "SELECT class, COUNT(*) AS visits, COUNT(DISTINCT visitor) AS visitors
+             FROM (SELECT class, visitor, visit_no FROM analytics_hits WHERE day = ? AND kind <> 'not_found' GROUP BY class, visitor, visit_no) v
+             GROUP BY class",
+            [$day],
+        );
+        foreach ($visits as $row) {
+            $classes[(string) $row['class']] = ['visitors' => (int) $row['visitors'], 'visits' => (int) $row['visits'], 'page_views' => 0];
+        }
+        foreach ($this->db->rawQuery("SELECT class, COUNT(*) AS n FROM analytics_hits WHERE day = ? AND kind <> 'not_found' GROUP BY class", [$day]) as $row) {
+            $classes[(string) $row['class']]['page_views'] = (int) $row['n'];
+        }
+        $this->insertRows('analytics_day_classes', ['id', 'day', 'class', 'visitors', 'visits', 'page_views'], array_map(
+            static fn (string $class, array $c): array => [self::id($day, $class), $day, $class, $c['visitors'] ?? 0, $c['visits'] ?? 0, $c['page_views']],
+            array_keys($classes),
+            $classes,
+        ));
+
+        $pages = $this->db->rawQuery(
+            "SELECT class, COALESCE(family, '') AS fam, page_key, MAX(host) AS page_host, MAX(path) AS page_path, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors
+             FROM analytics_hits WHERE day = ? AND kind <> 'not_found' GROUP BY class, COALESCE(family, ''), page_key",
+            [$day],
+        );
+        $this->insertRows('analytics_page_days', ['id', 'day', 'class', 'family', 'page_key', 'host', 'path', 'views', 'visitors'], array_map(
+            static fn (array $r): array => [self::id($day, (string) $r['class'], (string) $r['fam'], (string) $r['page_key']), $day, $r['class'], $r['fam'], $r['page_key'], $r['page_host'], $r['page_path'], (int) $r['views'], (int) $r['visitors']],
+            $pages,
+        ));
+
+        $notFound = $this->db->rawQuery(
+            "SELECT page_key, MAX(host) AS page_host, MAX(path) AS page_path, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors
+             FROM analytics_hits WHERE day = ? AND kind = 'not_found' AND class = 'visitor' GROUP BY page_key",
+            [$day],
+        );
+        $this->insertRows('analytics_not_found_days', ['id', 'day', 'page_key', 'host', 'path', 'views', 'visitors'], array_map(
+            static fn (array $r): array => [self::id($day, (string) $r['page_key']), $day, $r['page_key'], $r['page_host'], $r['page_path'], (int) $r['views'], (int) $r['visitors']],
+            $notFound,
+        ));
+
+        $agents = $this->db->rawQuery(
+            "SELECT COALESCE(family, '') AS fam, COALESCE(agent_kind, '') AS ak, kind, COUNT(*) AS n
+             FROM analytics_hits WHERE day = ? AND class = 'ai' GROUP BY COALESCE(family, ''), COALESCE(agent_kind, ''), kind",
+            [$day],
+        );
+        $this->insertRows('analytics_agent_days', ['id', 'day', 'family', 'agent_kind', 'kind', 'requests'], array_map(
+            static fn (array $r): array => [self::id($day, (string) $r['fam'], (string) $r['ak'], (string) $r['kind']), $day, $r['fam'], $r['ak'], $r['kind'], (int) $r['n']],
+            $agents,
+        ));
+
+        $bots = $this->db->rawQuery(
+            "SELECT COALESCE(bot_name, '') AS bot, COUNT(*) AS n FROM analytics_hits WHERE day = ? AND class = 'bot' GROUP BY COALESCE(bot_name, '')",
+            [$day],
+        );
+        $this->insertRows('analytics_bot_days', ['id', 'day', 'name', 'requests'], array_map(
+            static fn (array $r): array => [self::id($day, (string) $r['bot']), $day, $r['bot'], (int) $r['n']],
+            $bots,
+        ));
+
+        $this->insertRows('analytics_days', ['day', 'is_final', 'not_found'], [[$day, $final ? 1 : 0, array_sum(array_map(static fn (array $r): int => (int) $r['views'], $notFound))]]);
+    }
+
+    /** Classes the day's raw rows again, a batch at a time, and stores what changed. */
+    private function reclassify(string $day, \Closure $reclassify): void
+    {
+        $after = '';
+        do {
+            $rows = $this->db->rawQuery('SELECT * FROM analytics_hits WHERE day = ? AND id > ? ORDER BY id LIMIT ' . self::BATCH, [$day, $after]);
+            $changes = [];
+            foreach ($rows as $row) {
+                $after = (string) $row['id'];
+                $raw = self::rawRow($row);
+                $new = $reclassify($raw);
+                if (!is_array($new) || !in_array($new['class'] ?? null, self::CLASSES, true)) {
+                    throw new \UnexpectedValueException("The reclassifier returned no known class for a row of {$day}.");
+                }
+                $signals = json_encode(array_values((array) ($new['signals'] ?? [])), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                $values = [
+                    (string) $new['class'],
+                    self::cutOrNull(isset($new['family']) ? (string) $new['family'] : null, 64),
+                    self::cutOrNull(isset($new['agentKind']) ? (string) $new['agentKind'] : null, 16),
+                    self::cutOrNull(isset($new['botName']) ? (string) $new['botName'] : null, 128),
+                    $signals,
+                ];
+                if ($values !== [$row['class'], $row['family'], $row['agent_kind'], $row['bot_name'], $row['signals']]) {
+                    $changes[] = [...$values, $after];
+                }
+            }
+            if ($changes !== []) {
+                $this->locked(function () use ($changes): void {
+                    foreach ($changes as $change) {
+                        $this->db->execute('UPDATE analytics_hits SET class = ?, family = ?, agent_kind = ?, bot_name = ?, signals = ? WHERE id = ?', $change);
+                    }
+                });
+            }
+        } while (count($rows) === self::BATCH);
+    }
+
+    /**
+     * A raw row with Hit's keys (and id, visit), signals decoded.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function rawRow(array $row): array
+    {
+        $signals = json_decode((string) $row['signals'], true);
+
+        return [
+            'id' => (string) $row['id'],
+            'day' => (string) $row['day'],
+            'at' => (int) $row['ts'],
+            'host' => (string) $row['host'],
+            'path' => (string) $row['path'],
+            'query' => (string) $row['query_string'],
+            'kind' => (string) $row['kind'],
+            'visitor' => (string) $row['visitor'],
+            'visit' => (int) $row['visit_no'],
+            'class' => (string) $row['class'],
+            'family' => $row['family'] === null ? null : (string) $row['family'],
+            'agentKind' => $row['agent_kind'] === null ? null : (string) $row['agent_kind'],
+            'botName' => $row['bot_name'] === null ? null : (string) $row['bot_name'],
+            'signals' => is_array($signals) ? array_values(array_map('strval', $signals)) : [],
+            'userAgent' => (string) $row['user_agent'],
+            'referrer' => $row['referrer'] === null ? null : (string) $row['referrer'],
+            'network' => $row['network'] === null ? null : (string) $row['network'],
+            'asn' => $row['asn'] === null ? null : (int) $row['asn'],
+            'browser' => $row['browser'] === null ? null : (string) $row['browser'],
+            'os' => $row['os'] === null ? null : (string) $row['os'],
+            'device' => $row['device'] === null ? null : (string) $row['device'],
+        ];
+    }
+
+    /**
+     * Runs $fn holding the storage's write lock for the analytics rows, in one transaction.
+     *
+     * @template T
+     * @param \Closure(): T $fn
+     * @return T
+     */
+    private function locked(\Closure $fn): mixed
+    {
+        $db = $this->db;
+        $run = $db instanceof Transactions ? static fn (): mixed => $db->transaction($fn) : $fn;
+
+        return $db instanceof ExclusiveWrites ? $db->exclusive('analytics_hits', $run) : $run();
+    }
+
+    /** @param list<mixed> $bindings */
+    private function exists(string $where, array $bindings): bool
+    {
+        return $this->db->rawQuery("SELECT 1 AS hit FROM analytics_hits WHERE {$where} LIMIT 1", $bindings) !== [];
+    }
+
+    /** @phpstan-impure another process may finalise the day between two calls */
+    private function isFinal(string $day): bool
+    {
+        return $this->db->rawQuery('SELECT 1 AS final FROM analytics_days WHERE day = ? AND is_final = 1', [$day]) !== [];
+    }
+
+    private function storedSalt(string $day): ?string
+    {
+        $rows = $this->db->rawQuery('SELECT salt FROM analytics_salts WHERE day = ?', [$day]);
+        if ($rows === []) {
+            return null;
+        }
+        $salt = hex2bin((string) $rows[0]['salt']);
+
+        return $salt === false ? null : $salt;
+    }
+
+    /**
+     * Inserts the row with $id or, when it is there, adds $add to its counters (with $replace,
+     * sets them). One statement where the dialect has one; otherwise a read and a write under
+     * locked() (the callers hold it).
+     *
+     * @param array<string, mixed> $insert the row's other columns
+     * @param non-empty-array<string, int|string> $add
+     */
+    private function add(string $table, string $id, array $insert, array $add, bool $replace = false, string $idColumn = 'id'): void
+    {
+        $dialect = $this->db->dialect();
+        $columns = [$idColumn, ...array_keys($insert), ...array_keys($add)];
+        $values = [$id, ...array_values($insert), ...array_values($add)];
+        $set = [];
+        foreach (array_keys($add) as $column) {
+            $set[$column] = $replace ? '?' : $dialect->quoteIdentifier($table) . '.' . $dialect->quoteIdentifier($column) . ' + ?';
+        }
+        $sql = $dialect->insertOrUpdateSql($table, $columns, $idColumn, $set);
+        if ($sql !== null) {
+            $this->db->execute($sql, [...$values, ...array_values($add)]);
+
+            return;
+        }
+        if ($this->db->rawQuery("SELECT 1 AS hit FROM {$table} WHERE {$idColumn} = ?", [$id]) === []) {
+            $this->insertRows($table, $columns, [$values]);
+
+            return;
+        }
+        $assign = implode(', ', array_map(static fn (string $column): string => $replace ? "{$column} = ?" : "{$column} = {$column} + ?", array_keys($add)));
+        $this->db->execute("UPDATE {$table} SET {$assign} WHERE {$idColumn} = ?", [...array_values($add), $id]);
+    }
+
+    /**
+     * @param list<string> $columns
+     * @param array<int, list<mixed>> $rows
+     */
+    private function insertRows(string $table, array $columns, array $rows): void
+    {
+        $placeholders = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
+        foreach (array_chunk($rows, self::BATCH) as $chunk) {
+            $this->db->execute(
+                "INSERT INTO {$table} (" . implode(', ', $columns) . ') VALUES ' . implode(', ', array_fill(0, count($chunk), $placeholders)),
+                array_merge(...$chunk),
+            );
+        }
+    }
+
+    /** @return list<string> */
+    private function sources(): array
+    {
+        if ($this->sources === null) {
+            $rows = $this->db->rawQuery('SELECT value FROM analytics_meta WHERE name = ?', ['network_sources']);
+            $sources = $rows === [] ? [] : json_decode((string) $rows[0]['value'], true);
+            $this->sources = is_array($sources) ? array_values(array_filter($sources, 'is_string')) : [];
+        }
+
+        return $this->sources;
+    }
+
+    private function check(Hit $hit): void
+    {
+        if (!in_array($hit->class, self::CLASSES, true)) {
+            throw new \InvalidArgumentException("Unknown analytics class \"{$hit->class}\".");
+        }
+        if (!in_array($hit->kind, self::KINDS, true)) {
+            throw new \InvalidArgumentException("Unknown analytics kind \"{$hit->kind}\".");
+        }
+        if (preg_match('/^[0-9a-f]{32}$/', $hit->visitor) !== 1) {
+            throw new \InvalidArgumentException('An analytics visitor is a hash of 32 hex characters.');
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $hit->day) !== 1) {
+            throw new \InvalidArgumentException("An analytics day is a date (Y-m-d), not \"{$hit->day}\".");
+        }
+    }
+
+    private static function pageKey(string $host, string $path): string
+    {
+        return hash('xxh128', $host . "\n" . $path);
+    }
+
+    private static function id(string ...$parts): string
+    {
+        return hash('xxh128', implode("\n", $parts));
+    }
+
+    private static function isHex(string $value): bool
+    {
+        return preg_match('/^[0-9a-f]{32}$/', $value) === 1;
+    }
+
+    private static function cut(string $value, int $length): string
+    {
+        return mb_strlen($value) > $length ? mb_substr($value, 0, $length) : $value;
+    }
+
+    private static function cutOrNull(?string $value, int $length): ?string
+    {
+        return $value === null ? null : self::cut($value, $length);
+    }
+}

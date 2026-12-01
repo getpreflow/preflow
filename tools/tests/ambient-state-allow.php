@@ -166,6 +166,14 @@ return [
         'clock' => [
             '$started = microtime(true);' => 'measures elapsed time or a deadline; a frozen context clock must not apply',
             'printf("Rebuilt %d page(s) in %.1f s; %d queued.\\n", $rebuilt, microtime(true) - $started, $refresher->queued());' => 'measures elapsed time or a deadline; a frozen context clock must not apply',
+            '$deadline = microtime(true) + $budget;' => 'the background work gets what is left of the budget: measures elapsed time or a deadline; a frozen context clock must not apply',
+            '$work->run(max(0.0, $deadline - microtime(true)));' => 'the background work gets what is left of the budget: measures elapsed time or a deadline; a frozen context clock must not apply',
+        ],
+    ],
+    'analytics/src/Work/FinaliseDays.php' => [
+        'clock' => [
+            '$deadline = hrtime(true) + (int) ($budgetSeconds * 1e9);' => 'the background work\'s budget from pages:work: measures elapsed time or a deadline; a frozen context clock must not apply',
+            'if (hrtime(true) >= $deadline) {' => 'the background work\'s budget from pages:work: measures elapsed time or a deadline; a frozen context clock must not apply',
         ],
     ],
     'devtools/src/Command/ThrottlePruneCommand.php' => [

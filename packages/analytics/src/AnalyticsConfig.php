@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Analytics;
+
+/**
+ * config/analytics.php over the defaults:
+ *
+ * - enabled (false): a site turns analytics on; off, nothing is counted and nothing runs.
+ * - storage ('analytics'): a storage of config/data.php that runs SQL, or 'analytics' for the
+ *   package's own SQLite file, storage/analytics/analytics.sqlite.
+ * - retention_days (30): how long raw request rows are kept. Day totals are kept.
+ * - exclude_paths ([]): path prefixes that are never counted.
+ * - exclude_signed_in (false): leave out everyone signed in, not only staff with analytics.view.
+ * - query_allowlist ([]): query parameters kept besides utm_* and ref.
+ * - timezone (null): the timezone days are counted in; null takes the app's.
+ * - lists_dir ('storage/analytics/lists'): where analytics:lists keeps its downloads, relative
+ *   to the app unless absolute.
+ * - ai_agents ([]): more AI agent tokens, ['Token' => ['family' => …, 'kind' => 'crawler'|'user']].
+ * - datacenter_names ([]): more network names that mark a datacenter.
+ *
+ * @since 0.98.0
+ */
+final readonly class AnalyticsConfig
+{
+    /**
+     * @param list<string> $excludePaths
+     * @param list<string> $queryAllowlist
+     * @param array<string, array{family: string, kind: string}> $aiAgents
+     * @param list<string> $datacenterNames
+     */
+    public function __construct(
+        public bool $enabled = false,
+        public string $storage = 'analytics',
+        public int $retentionDays = 30,
+        public array $excludePaths = [],
+        public bool $excludeSignedIn = false,
+        public array $queryAllowlist = [],
+        public ?string $timezone = null,
+        public string $listsDir = 'storage/analytics/lists',
+        public array $aiAgents = [],
+        public array $datacenterNames = [],
+    ) {
+    }
+
+    /**
+     * @param array<string, mixed> $config config/analytics.php
+     * @throws \InvalidArgumentException naming the key whose value has the wrong type
+     */
+    public static function from(array $config, string $basePath): self
+    {
+        $listsDir = self::string($config, 'lists_dir', 'storage/analytics/lists');
+        if (!str_starts_with($listsDir, '/')) {
+            $listsDir = rtrim($basePath, '/') . '/' . $listsDir;
+        }
+        $aiAgents = [];
+        foreach (self::array($config, 'ai_agents') as $token => $agent) {
+            if (!is_string($token) || !is_array($agent) || !is_string($agent['family'] ?? null) || !in_array($agent['kind'] ?? null, ['crawler', 'user'], true)) {
+                throw new \InvalidArgumentException("config/analytics.php ai_agents: each entry is 'Token' => ['family' => …, 'kind' => 'crawler' or 'user'].");
+            }
+            $aiAgents[$token] = ['family' => $agent['family'], 'kind' => $agent['kind']];
+        }
+        $timezone = $config['timezone'] ?? null;
+        if ($timezone !== null && !is_string($timezone)) {
+            throw new \InvalidArgumentException('config/analytics.php timezone must be a timezone name or null.');
+        }
+        $retention = $config['retention_days'] ?? 30;
+        if (!is_int($retention) || $retention < 1) {
+            throw new \InvalidArgumentException('config/analytics.php retention_days must be a whole number of days, 1 or more.');
+        }
+
+        return new self(
+            enabled: self::bool($config, 'enabled', false),
+            storage: self::string($config, 'storage', 'analytics'),
+            retentionDays: $retention,
+            excludePaths: self::strings($config, 'exclude_paths'),
+            excludeSignedIn: self::bool($config, 'exclude_signed_in', false),
+            queryAllowlist: self::strings($config, 'query_allowlist'),
+            timezone: $timezone,
+            listsDir: $listsDir,
+            aiAgents: $aiAgents,
+            datacenterNames: self::strings($config, 'datacenter_names'),
+        );
+    }
+
+    /** @param array<string, mixed> $config */
+    private static function bool(array $config, string $key, bool $default): bool
+    {
+        $value = $config[$key] ?? $default;
+        if (!is_bool($value)) {
+            throw new \InvalidArgumentException("config/analytics.php {$key} must be true or false.");
+        }
+
+        return $value;
+    }
+
+    /** @param array<string, mixed> $config */
+    private static function string(array $config, string $key, string $default): string
+    {
+        $value = $config[$key] ?? $default;
+        if (!is_string($value) || $value === '') {
+            throw new \InvalidArgumentException("config/analytics.php {$key} must be a non-empty string.");
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return array<mixed>
+     */
+    private static function array(array $config, string $key): array
+    {
+        $value = $config[$key] ?? [];
+        if (!is_array($value)) {
+            throw new \InvalidArgumentException("config/analytics.php {$key} must be an array.");
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return list<string>
+     */
+    private static function strings(array $config, string $key): array
+    {
+        $out = [];
+        foreach (self::array($config, $key) as $value) {
+            if (!is_string($value) || $value === '') {
+                throw new \InvalidArgumentException("config/analytics.php {$key} must be a list of non-empty strings.");
+            }
+            $out[] = $value;
+        }
+
+        return $out;
+    }
+}

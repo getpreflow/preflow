@@ -1,0 +1,5 @@
+192.0.2.0,192.0.2.255,64500,"Hetzner Online GmbH"
+198.51.100.0,198.51.100.255,64501,"Example Telecom, Inc."
+203.0.113.0,203.0.113.255,64502,Example Hosting
+2001:db8::,2001:db8:ffff:ffff:ffff:ffff:ffff:ffff,64503,Example Telecom IPv6
+not,a,range,line

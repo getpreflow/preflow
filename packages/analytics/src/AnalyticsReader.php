@@ -1,0 +1,268 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Analytics;
+
+use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Work\FinaliseDays;
+use Preflow\Core\Context\Contexts;
+
+/**
+ * The stats a site reads, over a period of days (Y-m-d, both included, at most MAX_DAYS) in the
+ * analytics timezone. The REST routes answer with it; a site's own code can use it directly.
+ *
+ * A period's visitors are the sum of its days' visitors: one person who comes back on another
+ * day counts once per day. Every answer with a period's visitors says so
+ * (visitors_counted_per_day, note).
+ *
+ * A day is provisional (final false) while its numbers may still change: it has not been
+ * finalised yet, or, without any hits, it has not ended at least two hours ago
+ * (FinaliseDays::GRACE). An invalid date, a range that ends before it starts, a range over
+ * MAX_DAYS, an unknown class or a limit or offset out of bounds throw \InvalidArgumentException
+ * with the reason.
+ *
+ * @since 0.98.0
+ */
+final class AnalyticsReader
+{
+    /** The longest range read at once, in days. */
+    public const int MAX_DAYS = 366;
+
+    /** The days of the default range, ending today. */
+    public const int DEFAULT_DAYS = 30;
+
+    /** The most rows a list returns at once. */
+    public const int MAX_LIMIT = 100;
+
+    public const string NOTE = 'A person who comes back on another day counts again.';
+
+    public function __construct(
+        private readonly AnalyticsStore $store,
+        private readonly \DateTimeZone $timezone,
+    ) {
+    }
+
+    /**
+     * A range from what a request gave: a missing "to" is today, a missing "from" the day
+     * DEFAULT_DAYS - 1 days before "to" (so the default is the last 30 days ending today).
+     *
+     * @return array{0: string, 1: string} from, to
+     */
+    public function range(?string $from, ?string $to): array
+    {
+        $end = $to === null ? $this->today() : self::date('to', $to);
+        $start = $from === null ? $end->modify('-' . (self::DEFAULT_DAYS - 1) . ' days') : self::date('from', $from);
+        $this->length($start->format('Y-m-d'), $end->format('Y-m-d'));
+
+        return [$start->format('Y-m-d'), $end->format('Y-m-d')];
+    }
+
+    /**
+     * The period's totals and those of the comparison period (the same number of days directly
+     * before), per class (visitors, visits, page_views) plus the visitors' not-found answers, and
+     * the days of both periods that are still provisional.
+     *
+     * @return array{
+     *     period: array{from: string, to: string},
+     *     previous: array{from: string, to: string},
+     *     totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
+     *     previous_totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
+     *     visitors_counted_per_day: true,
+     *     note: string,
+     *     provisional_days: list<string>
+     * }
+     */
+    public function summary(string $from, string $to): array
+    {
+        $days = $this->days($from, $to);
+        $length = $this->length($from, $to);
+        $previousTo = self::date('from', $from)->modify('-1 day');
+        $previousFrom = $previousTo->modify('-' . ($length - 1) . ' days')->format('Y-m-d');
+        $previousTo = $previousTo->format('Y-m-d');
+
+        $timeline = $this->filled($from, $to, $days);
+        $previous = $this->filled($previousFrom, $previousTo, $this->days($previousFrom, $previousTo));
+        $provisional = [];
+        foreach ([...$previous, ...$timeline] as $day) {
+            if (!$day->final) {
+                $provisional[] = $day->day;
+            }
+        }
+
+        return [
+            'period' => ['from' => $from, 'to' => $to],
+            'previous' => ['from' => $previousFrom, 'to' => $previousTo],
+            'totals' => self::totals($timeline),
+            'previous_totals' => self::totals($previous),
+            'visitors_counted_per_day' => true,
+            'note' => self::NOTE,
+            'provisional_days' => $provisional,
+        ];
+    }
+
+    /**
+     * One entry per day of the period, oldest first, as DayTotals::toArray(); a day without hits
+     * has zeros.
+     *
+     * @return list<array{day: string, final: bool, visitors: array<string, int>, visits: array<string, int>, page_views: array<string, int>, not_found: int}>
+     */
+    public function timeline(string $from, string $to): array
+    {
+        return array_map(static fn (DayTotals $day): array => $day->toArray(), $this->filled($from, $to, $this->days($from, $to)));
+    }
+
+    /**
+     * The pages a class (and one AI family, or all) viewed most: host, path, views and visitors
+     * (the daily visitors added up).
+     *
+     * @return list<array{host: string, path: string, views: int, visitors: int}>
+     */
+    public function topPages(string $from, string $to, string $class = 'visitor', ?string $family = null, int $limit = 10, int $offset = 0): array
+    {
+        $this->length($from, $to);
+        if (!in_array($class, AnalyticsStore::CLASSES, true)) {
+            throw new \InvalidArgumentException(sprintf('class must be one of %s; "%s" is not.', implode(', ', AnalyticsStore::CLASSES), $class));
+        }
+        self::limit($limit);
+        if ($offset < 0) {
+            throw new \InvalidArgumentException(sprintf('offset must be 0 or more; %d is not.', $offset));
+        }
+
+        return array_map(static fn (PageRow $row): array => $row->toArray(), $this->store->pages($from, $to, $class, $family === '' ? null : $family, $limit, $offset));
+    }
+
+    /**
+     * The declared AI agents by family and kind, most requests first.
+     *
+     * @return list<array{family: string, kind: string, requests: int, by_kind: array{html: int, markdown: int, llms: int, feed: int, other: int}}>
+     */
+    public function aiAgents(string $from, string $to): array
+    {
+        $this->length($from, $to);
+
+        return array_map(static fn (AgentRow $row): array => $row->toArray(), $this->store->agents($from, $to));
+    }
+
+    /**
+     * The known bots, most requests first.
+     *
+     * @return list<array{name: string, requests: int}>
+     */
+    public function bots(string $from, string $to, int $limit = 20): array
+    {
+        $this->length($from, $to);
+        self::limit($limit);
+
+        return array_map(static fn (BotRow $row): array => $row->toArray(), $this->store->bots($from, $to, $limit));
+    }
+
+    /**
+     * The pages that answered not found to visitors, most first.
+     *
+     * @return list<array{host: string, path: string, views: int, visitors: int}>
+     */
+    public function notFound(string $from, string $to, int $limit = 20): array
+    {
+        $this->length($from, $to);
+        self::limit($limit);
+
+        return array_map(static fn (PageRow $row): array => $row->toArray(), $this->store->notFound($from, $to, $limit));
+    }
+
+    /**
+     * The stored days of a valid range.
+     *
+     * @return list<DayTotals>
+     */
+    private function days(string $from, string $to): array
+    {
+        $this->length($from, $to);
+
+        return $this->store->days($from, $to);
+    }
+
+    /** The days of a valid range, both ends included. */
+    private function length(string $from, string $to): int
+    {
+        $start = self::date('from', $from);
+        $end = self::date('to', $to);
+        if ($start > $end) {
+            throw new \InvalidArgumentException(sprintf('"from" (%s) is after "to" (%s).', $from, $to));
+        }
+        $length = (int) $start->diff($end)->days + 1;
+        if ($length > self::MAX_DAYS) {
+            throw new \InvalidArgumentException(sprintf('The range is %d days; at most %d are read at once.', $length, self::MAX_DAYS));
+        }
+
+        return $length;
+    }
+
+    /**
+     * Every day of the range, the stored ones as they are and the others as zeros.
+     *
+     * @param list<DayTotals> $stored
+     * @return list<DayTotals>
+     */
+    private function filled(string $from, string $to, array $stored): array
+    {
+        $byDay = [];
+        foreach ($stored as $day) {
+            $byDay[$day->day] = $day;
+        }
+        // A day without hits is final once it has ended GRACE seconds ago, as FinaliseDays finalises.
+        $finalBefore = Contexts::clock()->now()->modify('-' . FinaliseDays::GRACE . ' seconds')->setTimezone($this->timezone)->format('Y-m-d');
+        $zero = array_fill_keys(AnalyticsStore::CLASSES, 0);
+        $days = [];
+        for ($day = self::date('from', $from), $end = self::date('to', $to); $day <= $end; $day = $day->modify('+1 day')) {
+            $date = $day->format('Y-m-d');
+            $days[] = $byDay[$date] ?? new DayTotals($date, $date < $finalBefore, $zero, $zero, $zero, 0);
+        }
+
+        return $days;
+    }
+
+    /**
+     * @param list<DayTotals> $days
+     * @return array<string, array{visitors: int, visits: int, page_views: int}|int>
+     */
+    private static function totals(array $days): array
+    {
+        $totals = [];
+        foreach (AnalyticsStore::CLASSES as $class) {
+            $sum = ['visitors' => 0, 'visits' => 0, 'page_views' => 0];
+            foreach ($days as $day) {
+                $sum['visitors'] += $day->visitors[$class] ?? 0;
+                $sum['visits'] += $day->visits[$class] ?? 0;
+                $sum['page_views'] += $day->pageViews[$class] ?? 0;
+            }
+            $totals[$class] = $sum;
+        }
+        $totals['not_found'] = array_sum(array_map(static fn (DayTotals $day): int => $day->notFound, $days));
+
+        return $totals;
+    }
+
+    private function today(): \DateTimeImmutable
+    {
+        return self::date('to', Contexts::clock()->now()->setTimezone($this->timezone)->format('Y-m-d'));
+    }
+
+    private static function date(string $name, string $value): \DateTimeImmutable
+    {
+        // Dates only: counted in UTC, so a day is always 24 hours long.
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
+        if ($date === false || $date->format('Y-m-d') !== $value) {
+            throw new \InvalidArgumentException(sprintf('"%s" is not a date (Y-m-d): "%s".', $name, $value));
+        }
+
+        return $date;
+    }
+
+    private static function limit(int $limit): void
+    {
+        if ($limit < 1 || $limit > self::MAX_LIMIT) {
+            throw new \InvalidArgumentException(sprintf('limit must be 1 to %d; %d is not.', self::MAX_LIMIT, $limit));
+        }
+    }
+}

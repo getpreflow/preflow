@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-11-30 (v0.97.0)
+> Last updated: 2026-12-01 (v0.98.0)
 
 ## Current State
 
-**v0.97.0** — 12522 tests, 29 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.98.0** — TBD tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,21 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Analytics, release 1 (v0.98.0):** a new package, `preflow/analytics`, counts visits on the server with no cookie, no session and no stored IP address. A site turns it on in `config/analytics.php`; it is off by default.
+  - **Why:** page statistics count machines as people, or watch people to do it. This counts each request once, in one of four classes (`visitor`, `ai`, `bot`, `suspected`), and says which AI agents declared themselves. See the package README.
+  - **Added (analytics):**
+    - Counting after the response: `AnalyticsObserver` and `Recorder`; a visitor is a keyed hash of the day's salt, the site URL, the client's network and the user agent. The salt is deleted when the day is final.
+    - The classes, with signals kept per request, so `analytics:rescore <from> [<to>]` can class past days again; network lists by `analytics:lists` (DB-IP Lite ASN, credited under CC BY 4.0, and the AWS, Google Cloud, Oracle and DigitalOcean ranges); `analytics:prune`.
+    - `AnalyticsReader` for PHP and GraphQL, and six REST routes under the API prefix (`summary`, `timeline`, `pages`, `ai`, `bots`, `not-found`), guarded by the permission `analytics.view` (`analytics.manage` is declared for the re-score and list actions; the CLI commands check no permission). Visitors are counted per day and every answer says so.
+    - Days are finalised two hours after they end (real time, across DST changes), by `pages:work`; a final day takes no more requests (`DayIsFinal`), and each run deletes every salt before its cut-off. Raw rows are deleted after `retention_days` (30).
+    - DeviceDetector's parsed rules are kept as PHP files in `storage/analytics/cache` (`FileCache`), so a fresh PHP process classes a request in ~40–60 ms instead of ~300 ms.
+  - **Added (core):** `ResponseObserver` and `ResponseObservers` (the Kernel shows each final response, 404 pages included, to the observers), `BackgroundWork` and `BackgroundWorks`, `ClientIp`.
+  - **Added (data):** `SqliteFile::open()` for a package's own SQLite file, and the optional `QuietQueries` capability.
+  - **Added (devtools):** `pages:work` runs the registered background work after the page cache queue, also when the queue fails.
+  - **Upgrading:** nothing to do; analytics stays off until a site turns it on. A site that does: `composer require preflow/analytics`, add the provider, set `'enabled' => true`, run `preflow migrate`, and keep the `pages:work` cron line (turn it on before migrating: the tables step is registered only while it is on). Constraints: core conflicts with data `<0.98.0`; devtools and analytics require core `^0.98.0`; analytics also requires data and devtools `^0.98.0` (and conflicts with older ones).
+  - **Stability record of the release** (from the task reports). All of it is *on top*, an addition nobody has to adopt:
+    - **on top:** the package `preflow/analytics` (with `FileCache` and `DayIsFinal`), `ResponseObserver`, `ResponseObservers`, `BackgroundWork`, `BackgroundWorks`, `ClientIp`, `SqliteFile`, `QuietQueries`, the Kernel's optional observers parameter, the `analytics.*` permissions and the `analytics.tables` migration step. No existing interface changed.
+    - **requires:** `preflow/analytics` requires core, data and devtools `^0.98.0` and routing `^0.59`; `preflow/auth` is only suggested (without it staff are not left out and there are no REST routes).
 - **HTML snapshots (v0.97.0, released 2026-11-30):** a test can keep a component's rendered HTML in a file and fail when the HTML changes. An addition to `preflow/testing`; nothing existing changes.
   - **Why:** a component's markup is checked with a few `assertStringContainsString()` calls, so a change somewhere else in the output goes unseen. The last open item of "Testing utilities" was this; error pages (0.66) and the action helper (`WebApplication::componentAction()`, 0.86) were already done.
   - **Added (testing):**

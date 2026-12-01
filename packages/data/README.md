@@ -2244,6 +2244,22 @@ the `.gen` generation files (a few bytes each) that guard a cache write racing a
 
 Without a cache directory the driver behaves as before.
 
+## An SQLite file of its own, and quiet queries (0.98)
+
+A package that keeps its rows apart from the site's database (its own file under `storage/`)
+opens one with `Preflow\Data\Driver\SqliteFile::open($path)`. It returns a `RunsSql` storage, the
+same driver the `sqlite` entry of `config/data.php` builds, without the debug collector. The
+parent folder is created when it is missing, and the connection opens on the first query.
+
+```php
+$storage = SqliteFile::open($basePath . '/storage/analytics/analytics.sqlite');
+```
+
+`Preflow\Data\QuietQueries` is an optional capability of the PDO drivers: `quietly(\Closure $work)`
+runs the closure without the debug collector recording any statement or binding. Use it for values
+that must never show up in the debug toolbar, such as a visitor's address while its network is
+looked up. A storage without the interface logs nothing to pause.
+
 ## Delete plans
 
 `deletePlan()` computes what deleting records would do across the declared relations, without
