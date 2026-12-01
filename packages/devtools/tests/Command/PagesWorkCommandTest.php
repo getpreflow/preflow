@@ -8,6 +8,7 @@ use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Preflow\Core\Application;
+use Preflow\Core\PageCache\Refresher;
 use Preflow\Core\Work\BackgroundWork;
 use Preflow\Core\Work\BackgroundWorks;
 use Preflow\DevTools\Command\PagesRefreshCommand;
@@ -44,15 +45,18 @@ final class PagesWorkCommandTest extends TestCase
     /**
      * @param list<BackgroundWork> $works
      */
-    private function console(array $works = [], ?LoggerInterface $logger = null): \Closure
+    private function console(array $works = [], ?LoggerInterface $logger = null, ?\Closure $after = null): \Closure
     {
         $dir = $this->dir;
 
-        return static function () use ($dir, $works, $logger): Application {
+        return static function () use ($dir, $works, $logger, $after): Application {
             $app = Application::create($dir);
             $app->boot();
             if ($logger !== null) {
                 $app->container()->instance(LoggerInterface::class, $logger);
+            }
+            if ($after !== null) {
+                $after($app);
             }
             foreach ($works as $work) {
                 $app->container()->get(BackgroundWorks::class)->add($work);
@@ -163,5 +167,40 @@ final class PagesWorkCommandTest extends TestCase
         $this->assertSame('error', $logger->records[0][0]);
         $this->assertStringContainsString('broken', $logger->records[0][1]);
         $this->assertStringContainsString('the lists are locked', $logger->records[0][1]);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_failing_queue_still_runs_the_background_work_and_exits_non_zero(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<array{string, string}> */
+            public array $records = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->records[] = [(string) $level, (string) $message];
+            }
+        };
+        $ran = [];
+        $command = new PagesWorkCommand($this->console(
+            [self::work('after', static function () use (&$ran): void {
+                $ran[] = 'after';
+            })],
+            $logger,
+            static function (Application $app): void {
+                $app->container()->bind(Refresher::class, static function (): never {
+                    throw new \RuntimeException('the queue table is locked');
+                });
+            },
+        ));
+
+        [$code, $out] = $this->exec($command, []);
+
+        $this->assertSame(1, $code, $out);
+        $this->assertSame(['after'], $ran, 'the background work runs although the queue failed');
+        $this->assertStringContainsString('the queue table is locked', $out);
+        $this->assertCount(1, $logger->records);
+        $this->assertSame('error', $logger->records[0][0]);
+        $this->assertStringContainsString('the queue table is locked', $logger->records[0][1]);
     }
 }

@@ -20,8 +20,9 @@ use Psr\Log\LoggerInterface;
  * The queue's leases keep it from building a page the work after a response is building.
  *
  * Then it runs the background work the app registered (Preflow\Core\Work\BackgroundWorks, since
- * 0.98.0) with what is left of the budget, also with the page cache off. A work that throws is
- * printed and logged, the others still run, and the command exits with 1.
+ * 0.98.0) with what is left of the budget, also with the page cache off or its queue failing.
+ * A queue or a work that throws is printed and logged, the others still run, and the command
+ * exits with 1.
  */
 final class PagesWorkCommand implements CommandInterface
 {
@@ -51,15 +52,33 @@ final class PagesWorkCommand implements CommandInterface
 
         try {
             $app = $this->app();
-            $deadline = microtime(true) + $budget;
-            $this->workTheQueue($app, $budget);
         } catch (\Throwable $e) {
             fwrite(STDERR, 'Error: ' . $e->getMessage() . "\n");
 
             return 1;
         }
+        $deadline = microtime(true) + $budget;
+        // A failing queue never keeps the background work from running.
+        $queued = true;
+        try {
+            $this->workTheQueue($app, $budget);
+        } catch (\Throwable $e) {
+            $queued = false;
+            $this->failed($app, sprintf('The page cache queue failed: %s', $e->getMessage()), $e);
+        }
+        $worked = $this->runBackgroundWork($app, $deadline);
 
-        return $this->runBackgroundWork($app, $deadline) ? 0 : 1;
+        return $queued && $worked ? 0 : 1;
+    }
+
+    /** Prints $line and logs it as an error, where the app has a logger. */
+    private function failed(Application $app, string $line, \Throwable $e): void
+    {
+        echo $line . "\n";
+        $container = $app->container();
+        if (interface_exists(LoggerInterface::class) && $container->bound(LoggerInterface::class)) {
+            $container->get(LoggerInterface::class)->error($line, ['exception' => $e]);
+        }
     }
 
     /** Rebuilds what the page cache queued, within $budget seconds, and says how it went. */
@@ -100,11 +119,7 @@ final class PagesWorkCommand implements CommandInterface
                 $work->run(max(0.0, $deadline - microtime(true)));
             } catch (\Throwable $e) {
                 $ok = false;
-                $line = sprintf('Background work %s failed: %s', $name, $e->getMessage());
-                echo $line . "\n";
-                if (interface_exists(LoggerInterface::class) && $container->bound(LoggerInterface::class)) {
-                    $container->get(LoggerInterface::class)->error($line, ['exception' => $e]);
-                }
+                $this->failed($app, sprintf('Background work %s failed: %s', $name, $e->getMessage()), $e);
             }
         }
 
