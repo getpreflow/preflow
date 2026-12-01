@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Analytics\Http;
+
+use Preflow\Core\Routing\RouteMode;
+use Preflow\Routing\RouteEntry;
+use Preflow\Routing\RoutePattern;
+
+/**
+ * The stats over REST, GET only, under the site's first API prefix (config/api.php, default
+ * /api): {prefix}/analytics/summary, timeline, pages, ai, bots and not-found. Each answers what
+ * AnalyticsReader answers (AnalyticsController).
+ *
+ * @since 0.98.0
+ */
+final class AnalyticsRoutes
+{
+    /** path below {prefix}/analytics => controller action */
+    private const array ROUTES = [
+        '/summary' => 'summary',
+        '/timeline' => 'timeline',
+        '/pages' => 'pages',
+        '/ai' => 'ai',
+        '/bots' => 'bots',
+        '/not-found' => 'notFound',
+    ];
+
+    /** @return list<RouteEntry> */
+    public static function entries(string $prefix): array
+    {
+        $entries = [];
+        foreach (self::ROUTES as $below => $action) {
+            $pattern = rtrim($prefix, '/') . '/analytics' . $below;
+            $compiled = RoutePattern::compile($pattern);
+            $entries[] = new RouteEntry(
+                pattern: $pattern,
+                handler: AnalyticsController::class . '@' . $action,
+                method: 'GET',
+                mode: RouteMode::Action,
+                paramNames: $compiled['paramNames'],
+                regex: $compiled['regex'],
+                isCatchAll: $compiled['isCatchAll'],
+            );
+        }
+
+        return $entries;
+    }
+}

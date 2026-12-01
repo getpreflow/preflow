@@ -8,6 +8,7 @@ use Preflow\Analytics\Classify\AiAgents;
 use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\Counting\AnalyticsObserver;
 use Preflow\Analytics\Counting\Recorder;
+use Preflow\Analytics\Http\AnalyticsRoutes;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\NullAnalyticsStore;
 use Preflow\Analytics\Store\Schema;
@@ -21,11 +22,13 @@ use Preflow\Core\Context\Site;
 use Preflow\Core\Http\Api\ApiConfig;
 use Preflow\Core\Http\NonPublicPaths;
 use Preflow\Core\Http\ResponseObservers;
+use Preflow\Core\Routing\RouterInterface;
 use Preflow\Core\Work\BackgroundWorks;
 use Preflow\Data\DataManager;
 use Preflow\Data\Driver\SqliteFile;
 use Preflow\Data\Migration\MigrationRegistry;
 use Preflow\Data\RunsSql;
+use Preflow\Routing\Router;
 
 /**
  * Binds AnalyticsConfig (config/analytics.php; a missing file means off) and the AnalyticsStore,
@@ -44,6 +47,12 @@ use Preflow\Data\RunsSql;
  * config/data.php that runs SQL, or, for 'analytics' when no storage has that name, the package's
  * own SQLite file storage/analytics/analytics.sqlite. Any other name fails at boot, naming it.
  * `preflow migrate` makes the tables (the step "analytics.tables", on any site storage).
+ *
+ * AnalyticsReader is bound either way (off, it reads the empty NullAnalyticsStore), so a site's
+ * own code can read the stats in PHP. The REST routes (Http\AnalyticsRoutes, under the first API
+ * prefix of config/api.php) are registered only while analytics is on, the site has an API
+ * prefix, and preflow/auth is set up (config/auth.php): they answer only who holds
+ * analytics.view, and without auth nobody can hold it, so they would only ever refuse.
  */
 final class AnalyticsServiceProvider extends ServiceProvider
 {
@@ -61,6 +70,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $basePath = $container->get(Application::class)->basePath();
         $config = AnalyticsConfig::from(self::file($basePath . '/config/analytics.php'), $basePath);
         $container->instance(AnalyticsConfig::class, $config);
+        $container->singleton(AnalyticsReader::class, static fn (Container $c): AnalyticsReader => new AnalyticsReader(
+            $c->get(AnalyticsStore::class),
+            self::timezone($c, $config),
+        ));
         if (!$config->enabled) {
             $container->singleton(AnalyticsStore::class, static fn (): AnalyticsStore => new NullAnalyticsStore());
 
@@ -115,6 +128,26 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 recorder: static fn (): Recorder => $container->get(Recorder::class),
             ));
             $container->get(BackgroundWorks::class)->add($container->get(FinaliseDays::class));
+            self::routes($container);
+        }
+    }
+
+    /**
+     * The REST routes, under the first API prefix, where preflow/auth is set up (AuthManager is
+     * bound only with config/auth.php; without it Access lets everyone through, as there is
+     * nobody to restrict, so the stats would be public).
+     */
+    private static function routes(Container $c): void
+    {
+        if (!class_exists(\Preflow\Auth\AuthManager::class) || !$c->bound(\Preflow\Auth\AuthManager::class)
+            || !$c->bound(\Preflow\Auth\Access\Access::class) || !$c->has(RouterInterface::class)) {
+            return;
+        }
+        $prefix = $c->get(ApiConfig::class)->prefixes[0] ?? null;
+        $router = $c->get(RouterInterface::class);
+        if ($prefix !== null && $router instanceof Router) {
+            // Compiled once into the boot manifest (`preflow optimize`); the prefix comes from config.
+            $router->getCollection()->addMany($router->compiled('analytics', static fn (): array => AnalyticsRoutes::entries($prefix)));
         }
     }
 
