@@ -181,6 +181,9 @@ $reader = $container->get(AnalyticsReader::class);
 $summary  = $reader->summary($from, $to);             // totals, previous period, note
 $days     = $reader->timeline($from, $to);            // one entry per day
 $pages    = $reader->topPages($from, $to, 'visitor'); // class, family, limit, offset
+$entries  = $reader->entryPages($from, $to);          // limit, offset; visitors only
+$exits    = $reader->exitPages($from, $to);           // limit, offset; visitors only
+$devices  = $reader->devices($from, $to, 'browser');  // 'device' (default), 'browser' or 'os'; limit
 $agents   = $reader->aiAgents($from, $to);
 $bots     = $reader->bots($from, $to);
 $missing  = $reader->notFound($from, $to);
@@ -194,6 +197,11 @@ What to know about the numbers:
 - **`summary()`** gives totals per class (`visitors`, `visits`, `page_views`) plus `not_found`,
   and the same for the previous period of equal length directly before. `not_found` counts
   visitors only: a scan by a bot does not bury the broken links people hit.
+- **`AnalyticsReader::change($now, $before)`** gives the change in percent, rounded to one
+  decimal, or `null` when `$before` is 0 (show "new", not a percentage).
+- **`entryPages()`, `exitPages()` and `devices()`** count the visitor class only. A visit is one
+  visitor's run of page views with gaps of at most 30 minutes; device counts are daily visitors
+  added up over the period. A store without `VisitStats` answers `[]`.
 - **`provisional_days`** lists the days of the period **and of the previous period** that may
   still change.
 - **A day without hits** is zeros. A date in the future is a provisional day of zeros.
@@ -212,13 +220,17 @@ the last 30 days ending today).
 | `/api/analytics/summary` | totals, previous period, `provisional_days` | |
 | `/api/analytics/timeline` | one entry per day | |
 | `/api/analytics/pages` | the pages a class viewed most | `class` (`visitor`), `family`, `limit` (10), `offset` (0) |
+| `/api/analytics/entry-pages` | the pages visits started on (visitors only) | `limit` (10), `offset` (0) |
+| `/api/analytics/exit-pages` | the pages visits ended on (visitors only) | `limit` (10), `offset` (0) |
+| `/api/analytics/devices` | visitors by device type, browser or operating system | `dimension` (`device`, `browser` or `os`), `limit` (10) |
 | `/api/analytics/ai` | declared AI agents by family and kind | |
 | `/api/analytics/bots` | known bots | `limit` (20) |
 | `/api/analytics/not-found` | pages that answered not found to visitors | `limit` (20) |
 
-The list routes (`timeline`, `pages`, `ai`, `bots`, `not-found`) carry the period in `meta`;
-`pages` and `not-found` also carry `visitors_counted_per_day` and the note. `summary` has them in
-its data. A bad query answers 422 with the reason; a limit is 1 to 100.
+The list routes (`timeline`, `pages`, `entry-pages`, `exit-pages`, `devices`, `ai`, `bots`,
+`not-found`) carry the period in `meta`;
+`pages`, `entry-pages`, `exit-pages`, `devices` and `not-found` also carry
+`visitors_counted_per_day` and the note. `summary` has them in its data. A bad query answers 422 with the reason; a limit is 1 to 100.
 
 Nobody signed in gets 401, whatever the auth config says: the stats are never public. Someone
 signed in without `analytics.view` gets 403.

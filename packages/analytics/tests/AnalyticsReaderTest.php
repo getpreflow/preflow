@@ -157,4 +157,79 @@ final class AnalyticsReaderTest extends AnalyticsAppTestCase
         $this->assertSame([], $this->reader()->bots('2026-11-10', '2026-11-10'));
         $this->assertSame([], $this->reader()->notFound('2026-11-10', '2026-11-10'));
     }
+
+    public function test_entry_and_exit_pages(): void
+    {
+        $this->migrate();
+        $this->hitAt('2026-11-10 10:00', self::A);
+        $this->hitAt('2026-11-10 10:05', self::A);
+        $this->hitAt('2026-11-10 11:00', self::B);
+
+        [$entry, $exit, $paged] = $this->atTime('2026-11-20 12:00', fn () => [
+            $this->reader()->entryPages('2026-11-10', '2026-11-10'),
+            $this->reader()->exitPages('2026-11-10', '2026-11-10'),
+            $this->reader()->entryPages('2026-11-10', '2026-11-10', 1, 1),
+        ]);
+
+        $this->assertSame([['host' => 'example.test', 'path' => '/', 'visits' => 2]], $entry);
+        $this->assertSame($entry, $exit);
+        $this->assertSame([], $paged);
+        foreach ([
+            'limit' => [fn () => $this->reader()->entryPages('2026-11-10', '2026-11-10', 0), 'limit must be 1 to 100; 0 is not.'],
+            'offset' => [fn () => $this->reader()->exitPages('2026-11-10', '2026-11-10', 10, -1), 'offset must be 0 or more; -1 is not.'],
+            'range' => [fn () => $this->reader()->exitPages('2026-11-12', '2026-11-10'), '"from" (2026-11-12) is after "to" (2026-11-10).'],
+        ] as $name => [$call, $reason]) {
+            try {
+                $call();
+                $this->fail("{$name}: no exception");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertSame($reason, $e->getMessage(), $name);
+            }
+        }
+    }
+
+    public function test_devices_by_dimension(): void
+    {
+        $this->migrate();
+        $this->hitAt('2026-11-10 10:00', self::A);
+        $this->hitAt('2026-11-10 11:00', self::B);
+
+        $reader = $this->reader();
+        $devices = $reader->devices('2026-11-10', '2026-11-10');
+        $this->assertSame($devices, $reader->devices('2026-11-10', '2026-11-10', 'device', 10));
+        $this->assertSame(2, array_sum(array_column($devices, 'visitors')));
+        $this->assertSame(['name', 'visitors'], array_keys($devices[0]));
+        foreach (['browser', 'os'] as $dimension) {
+            $rows = $reader->devices('2026-11-10', '2026-11-10', $dimension);
+            $this->assertSame(2, array_sum(array_column($rows, 'visitors')), $dimension);
+        }
+        $this->assertCount(1, $reader->devices('2026-11-10', '2026-11-10', 'browser', 1));
+    }
+
+    public function test_an_unknown_dimension_is_refused(): void
+    {
+        $this->migrate();
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('dimension must be one of device, browser, os; "screen" is not.');
+        $this->reader()->devices('2026-11-10', '2026-11-10', 'screen');
+    }
+
+    public function test_a_store_without_visit_stats_answers_empty(): void
+    {
+        $reader = new AnalyticsReader($this->createStub(AnalyticsStore::class), new \DateTimeZone('UTC'));
+
+        $this->assertSame([], $reader->entryPages('2026-11-10', '2026-11-10'));
+        $this->assertSame([], $reader->exitPages('2026-11-10', '2026-11-10'));
+        $this->assertSame([], $reader->devices('2026-11-10', '2026-11-10', 'os'));
+    }
+
+    public function test_change(): void
+    {
+        $this->assertSame(10.0, AnalyticsReader::change(110, 100));
+        $this->assertSame(-50.0, AnalyticsReader::change(50, 100));
+        $this->assertSame(0.0, AnalyticsReader::change(100, 100));
+        $this->assertSame(33.3, AnalyticsReader::change(4, 3));
+        $this->assertNull(AnalyticsReader::change(0, 0));
+        $this->assertNull(AnalyticsReader::change(5, 0));
+    }
 }

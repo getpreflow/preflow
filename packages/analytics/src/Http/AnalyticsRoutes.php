@@ -10,7 +10,7 @@ use Preflow\Routing\RoutePattern;
 
 /**
  * The stats over REST, GET only, under the site's first API prefix (config/api.php, default
- * /api): {prefix}/analytics/summary, timeline, pages, ai, bots and not-found. Each answers what
+ * /api): {prefix}/analytics/summary, timeline, pages, entry-pages, exit-pages, devices, ai, bots and not-found. Each answers what
  * AnalyticsReader answers (AnalyticsController).
  *
  * @since 0.98.0
@@ -22,6 +22,9 @@ final class AnalyticsRoutes
         '/summary' => 'summary',
         '/timeline' => 'timeline',
         '/pages' => 'pages',
+        '/entry-pages' => 'entryPages',
+        '/exit-pages' => 'exitPages',
+        '/devices' => 'devices',
         '/ai' => 'ai',
         '/bots' => 'bots',
         '/not-found' => 'notFound',

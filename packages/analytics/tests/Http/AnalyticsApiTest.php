@@ -118,10 +118,46 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_entry_pages_route(): void
+    {
+        $app = $this->on();
+        $this->hitAt('2026-01-10 10:00');
+        $this->hitAt('2026-01-11 10:00', '203.0.113.9');
+        $reader = $app->container()->get(AnalyticsReader::class);
+        $range = '?from=' . self::FROM . '&to=' . self::TO;
+        $meta = ['period' => ['from' => self::FROM, 'to' => self::TO], 'visitors_counted_per_day' => true, 'note' => AnalyticsReader::NOTE];
+
+        $routes = [
+            '/api/analytics/entry-pages' . $range => [$reader->entryPages(self::FROM, self::TO), $meta],
+            '/api/analytics/entry-pages' . $range . '&limit=1&offset=1' => [$reader->entryPages(self::FROM, self::TO, 1, 1), $meta],
+            '/api/analytics/exit-pages' . $range => [$reader->exitPages(self::FROM, self::TO), $meta],
+            '/api/analytics/devices' . $range => [$reader->devices(self::FROM, self::TO), $meta],
+            '/api/analytics/devices' . $range . '&dimension=browser&limit=1' => [$reader->devices(self::FROM, self::TO, 'browser', 1), $meta],
+        ];
+        foreach ($routes as $path => [$data, $expectedMeta]) {
+            $response = $this->get($path, 'viewer@example.test');
+            $this->assertSame(200, $response->getStatusCode(), $path . ': ' . $response->getBody());
+            $this->assertSame(json_encode(['data' => $data, 'meta' => $expectedMeta]), json_encode(self::json($response)), $path);
+        }
+        $this->assertSame(2, self::json($this->get('/api/analytics/entry-pages' . $range, 'viewer@example.test'))['data'][0]['visits']);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_devices_route_refuses_an_unknown_dimension_with_422(): void
+    {
+        $this->on();
+        $response = $this->get('/api/analytics/devices?dimension=screen', 'viewer@example.test');
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('dimension must be one of device, browser, os; "screen" is not.', self::json($response)['message']);
+        $this->assertSame(422, $this->get('/api/analytics/entry-pages?limit=0', 'viewer@example.test')->getStatusCode());
+        $this->assertSame(422, $this->get('/api/analytics/exit-pages?offset=-1', 'viewer@example.test')->getStatusCode());
+    }
+
+    #[RunInSeparateProcess]
     public function test_401_signed_out_403_without_permission(): void
     {
         $this->on();
-        foreach (['summary', 'timeline', 'pages', 'ai', 'bots', 'not-found'] as $route) {
+        foreach (['summary', 'timeline', 'pages', 'ai', 'bots', 'not-found', 'entry-pages', 'exit-pages', 'devices'] as $route) {
             $signedOut = $this->get('/api/analytics/' . $route);
             $this->assertSame(401, $signedOut->getStatusCode(), $route);
             $this->assertStringStartsWith('application/json', $signedOut->getHeaderLine('Content-Type'));

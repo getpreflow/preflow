@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics;
 
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\VisitStats;
 use Preflow\Analytics\Work\FinaliseDays;
 use Preflow\Core\Context\Contexts;
 
@@ -34,6 +35,9 @@ final class AnalyticsReader
 
     /** The most rows a list returns at once. */
     public const int MAX_LIMIT = 100;
+
+    /** The dimensions devices() groups by. */
+    public const array DIMENSIONS = ['device', 'browser', 'os'];
 
     public const string NOTE = 'A person who comes back on another day counts again.';
 
@@ -133,6 +137,66 @@ final class AnalyticsReader
     }
 
     /**
+     * The pages visitors' visits started on, most visits first (the visitor class only). A visit
+     * is one visitor's run of page views with gaps of at most 30 minutes. A store without
+     * VisitStats answers [].
+     *
+     * @since 0.99.0
+     * @return list<array{host: string, path: string, visits: int}>
+     */
+    public function entryPages(string $from, string $to, int $limit = 10, int $offset = 0): array
+    {
+        return $this->visitPages($from, $to, 'entry', $limit, $offset);
+    }
+
+    /**
+     * The pages visitors' visits ended on, most visits first (the visitor class only); a
+     * one-page visit is both entry and exit. A store without VisitStats answers [].
+     *
+     * @since 0.99.0
+     * @return list<array{host: string, path: string, visits: int}>
+     */
+    public function exitPages(string $from, string $to, int $limit = 10, int $offset = 0): array
+    {
+        return $this->visitPages($from, $to, 'exit', $limit, $offset);
+    }
+
+    /**
+     * The visitors' devices by DEVICES dimension (device type, browser or operating system),
+     * most visitors first, 'unknown' where the client was not recognised. The visitor class only.
+     * Visitors are counted per day and added up over the period, like every visitor count here
+     * (NOTE). A store without VisitStats answers [].
+     *
+     * @since 0.99.0
+     * @return list<array{name: string, visitors: int}>
+     */
+    public function devices(string $from, string $to, string $dimension = 'device', int $limit = 10): array
+    {
+        $this->length($from, $to);
+        if (!in_array($dimension, self::DIMENSIONS, true)) {
+            throw new \InvalidArgumentException(sprintf('dimension must be one of %s; "%s" is not.', implode(', ', self::DIMENSIONS), $dimension));
+        }
+        self::limit($limit);
+
+        return $this->store instanceof VisitStats ? $this->store->devices($from, $to, $dimension, $limit) : [];
+    }
+
+    /**
+     * The change from $before to $now in percent, rounded to one decimal; null when $before is 0
+     * (there is nothing to compare with, "new" rather than a percentage).
+     *
+     * @since 0.99.0
+     */
+    public static function change(int $now, int $before): ?float
+    {
+        if ($before === 0) {
+            return null;
+        }
+
+        return round(($now - $before) / $before * 100, 1);
+    }
+
+    /**
      * The declared AI agents by family and kind, most requests first.
      *
      * @return list<array{family: string, kind: string, requests: int, by_kind: array{html: int, markdown: int, llms: int, feed: int, other: int}}>
@@ -168,6 +232,21 @@ final class AnalyticsReader
         self::limit($limit);
 
         return array_map(static fn (PageRow $row): array => $row->toArray(), $this->store->notFound($from, $to, $limit));
+    }
+
+    /**
+     * @param 'entry'|'exit' $role
+     * @return list<array{host: string, path: string, visits: int}>
+     */
+    private function visitPages(string $from, string $to, string $role, int $limit, int $offset): array
+    {
+        $this->length($from, $to);
+        self::limit($limit);
+        if ($offset < 0) {
+            throw new \InvalidArgumentException(sprintf('offset must be 0 or more; %d is not.', $offset));
+        }
+
+        return $this->store instanceof VisitStats ? $this->store->visitPages($from, $to, $role, $limit, $offset) : [];
     }
 
     /**

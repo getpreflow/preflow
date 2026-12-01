@@ -16,7 +16,8 @@ use Psr\Http\Message\ServerRequestInterface;
 /**
  * Answers the analytics routes (AnalyticsRoutes) with Json::data() of what AnalyticsReader
  * answers. The query takes from and to (Y-m-d; by default the last 30 days ending today), and
- * pages also class, family, limit and offset, bots and not-found also limit. The lists carry
+ * pages also class, family, limit and offset, entry-pages and exit-pages limit and offset,
+ * devices dimension (device, browser or os) and limit, bots and not-found also limit. The lists carry
  * the period in meta; pages and not-found also say that visitors are counted per day.
  *
  * Who asks must hold analytics.view: nobody signed in gets 401, someone signed in without it 403.
@@ -54,6 +55,33 @@ final class AnalyticsController
                 self::int($query, 'limit') ?? 10,
                 self::int($query, 'offset') ?? 0,
             ),
+            self::period($from, $to) + self::perDay(),
+        ]);
+    }
+
+    /** @since 0.99.0 */
+    public function entryPages(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->answer($request, fn (string $from, string $to, array $query): array => [
+            $this->reader->entryPages($from, $to, self::int($query, 'limit') ?? 10, self::int($query, 'offset') ?? 0),
+            self::period($from, $to) + self::perDay(),
+        ]);
+    }
+
+    /** @since 0.99.0 */
+    public function exitPages(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->answer($request, fn (string $from, string $to, array $query): array => [
+            $this->reader->exitPages($from, $to, self::int($query, 'limit') ?? 10, self::int($query, 'offset') ?? 0),
+            self::period($from, $to) + self::perDay(),
+        ]);
+    }
+
+    /** @since 0.99.0 */
+    public function devices(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->answer($request, fn (string $from, string $to, array $query): array => [
+            $this->reader->devices($from, $to, self::string($query, 'dimension') ?? 'device', self::int($query, 'limit') ?? 10),
             self::period($from, $to) + self::perDay(),
         ]);
     }
