@@ -4,7 +4,7 @@
 
 ## Current State
 
-**v0.98.0** — TBD tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.98.0** — 12644 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,7 +525,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
-- **Analytics, release 1 (v0.98.0):** a new package, `preflow/analytics`, counts visits on the server with no cookie, no session and no stored IP address. A site turns it on in `config/analytics.php`; it is off by default.
+- **Analytics, release 1 (v0.98.0, released 2026-12-01):** a new package, `preflow/analytics`, counts visits on the server with no cookie, no session and no stored IP address. A site turns it on in `config/analytics.php`; it is off by default.
   - **Why:** page statistics count machines as people, or watch people to do it. This counts each request once, in one of four classes (`visitor`, `ai`, `bot`, `suspected`), and says which AI agents declared themselves. See the package README.
   - **Added (analytics):**
     - Counting after the response: `AnalyticsObserver` and `Recorder`; a visitor is a keyed hash of the day's salt, the site URL, the client's network and the user agent. The salt is deleted when the day is final.
