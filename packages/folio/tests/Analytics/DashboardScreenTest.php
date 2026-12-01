@@ -183,6 +183,9 @@ final class DashboardScreenTest extends TestCase
         $css = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/admin.css');
         $this->assertMatchesRegularExpression('#\.folio-analytics-axis \{[^}]*font-size: 12px#', $css);
         $this->assertMatchesRegularExpression('#@media \(max-width: 600px\) \{[^}]*\}\s*\.folio-analytics-axis-x--minor \{ display: none; \}#', $css);
+        // The y labels stand in the panel's left padding. .folio-panel sets padding later in the file, so the
+        // chart panel's rule must be more specific than it, or the labels spill over the panel's edge.
+        $this->assertMatchesRegularExpression('#\.folio-panel\.folio-analytics-chart-panel \{[^}]*padding: [0-9]+px [0-9]+px [0-9]+px (4[4-9]|[5-9][0-9])px#', $css);
     }
 
     private const string GPT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; +https://openai.com/gptbot)';
