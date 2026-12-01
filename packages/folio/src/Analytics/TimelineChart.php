@@ -87,7 +87,7 @@ final class TimelineChart
             'width' => self::WIDTH,
             'height' => self::HEIGHT,
             'bars' => $bars,
-            'previous' => $max === 0 ? '' : implode(' ', $points),
+            'previous' => max([0, ...$before]) === 0 ? '' : implode(' ', $points),
             'ticks' => $ticks,
             'labels' => $labels,
         ];

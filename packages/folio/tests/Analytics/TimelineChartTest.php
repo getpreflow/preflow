@@ -81,6 +81,15 @@ final class TimelineChartTest extends TestCase
         }
     }
 
+    public function test_no_previous_line_when_that_period_is_empty(): void
+    {
+        $chart = TimelineChart::build(self::days([3, 8]), self::days([0, 0], '2026-10-30'), 'visitors');
+        $this->assertSame('', $chart['previous']);
+
+        $none = TimelineChart::build(self::days([3, 8]), [], 'visitors');
+        $this->assertSame('', $none['previous']);
+    }
+
     public function test_provisional_days_are_marked(): void
     {
         $chart = TimelineChart::build(self::days([1, 2, 3], lastFinal: false), [], 'visitors');
