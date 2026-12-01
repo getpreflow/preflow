@@ -525,6 +525,16 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Analytics, release 2a (v0.99.0):** the Folio dashboard for analytics: *Dashboard → Analytics*.
+  - **Why:** the numbers were only reachable in PHP, GraphQL and REST. Staff now see them in the admin, with the same reader behind every figure.
+  - **Added (analytics):**
+    - Store schema 2: entry pages, exit pages and devices (device type, browser, operating system) per day, kept only for the `visitor` class. `preflow migrate` makes it and fills past days that still have raw rows.
+    - The optional interface `Preflow\Analytics\Store\VisitStats` (`AnalyticsStore` gets no new method); the reader answers an empty list for a store without it.
+    - Reader methods `entryPages()`, `exitPages()`, `devices()` and `change()`, and REST routes `/entry-pages`, `/exit-pages` and `/devices`.
+  - **Added (folio):** the built-in extension `analytics` (`src/Analytics/`): a screen under Dashboard with a period picker, a chart over time with the previous period, a top row and panels. Texts are the group `analytics-admin` in English, German and French. Analytics off or not migrated shows one line, not an error.
+  - **Not shown yet:** sources (release 3, with referrers, UTM and the referrer-spam list), and visit duration and bounce rate (after the script, release 2b).
+  - **Upgrading:** to turn the screen on, list `analytics` in `config/folio/extensions.json` and give staff `analytics.view`; analytics itself must be enabled, and `preflow migrate` must have run for schema 2. Nothing else to do; a site without the extension sees no change.
+  - **Constraints:** `preflow/folio` suggests `preflow/analytics` and conflicts with it below `0.99.0`. `preflow/analytics` keeps its requires: it uses no new class of core, data or devtools.
 - **Upgrade patch (v0.98.1, released 2026-12-01):** a fix found while turning analytics on for the first sites.
   - **Fixed:** `preflow migrate` prints the lines each step returns, but the `analytics.tables` step returned nothing, so every migrate on a site with analytics on printed a PHP warning (the tables were still made). The step now returns `created the analytics tables (schema 1)` when it made them and nothing when they were current; `Schema::ensure()` returns whether it made or upgraded them.
   - **Upgrading:** nothing to do.

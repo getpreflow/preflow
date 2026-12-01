@@ -2067,6 +2067,12 @@ metric picker (visitors, visits, page views) sit above what the reader returns. 
 migrated, show one line saying how to turn it on or to run `php preflow migrate`. Folio counts and queries
 nothing here: every number is an `AnalyticsReader` call. Its texts are the translation group `analytics-admin`.
 
+To turn the screen on, list `analytics` in `config/folio/extensions.json`, like any extension, and make sure
+analytics itself is enabled (`config/analytics.php`) and migrated (`php preflow migrate`). The screen shows
+visitors over time, entry pages, exit pages, devices, top pages and the AI agents and bots that came by. It
+does not show sources yet (release 3) or visit duration and bounce rate (they need the analytics script,
+which comes later). A REST client reading the same routes sees the same numbers.
+
 The members admin also locks and unlocks a member (a Locked pill over the state, sessions ended, sign-in refused
 while locked) and resends the confirmation mail to an unconfirmed one: the record actions `lock`, `unlock` and
 `resend_confirmation` (`members.decide`), offered in the Decision panel where they apply, with "Locked since" and

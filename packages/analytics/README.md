@@ -257,6 +257,20 @@ A resolver is a plain call to the reader. With any GraphQL library, a field reso
 
 The reader does not check who asks: the resolver does, as above.
 
+## In Folio
+
+With `preflow/folio` 0.99.0 or later, list `analytics` in `config/folio/extensions.json` and Folio
+shows *Dashboard → Analytics* to everyone who holds `analytics.view`. Analytics must be enabled and
+migrated first (`php preflow migrate`); the screen says so in one line when it is not.
+
+Every number on the screen comes from an `AnalyticsReader` call, so a REST client or a GraphQL
+resolver sees the same. The screen shows visitors over time with the previous period, top pages, entry
+and exit pages, devices, AI agents and bots. It does not show sources yet (release 3) or duration and
+bounce rate (they need the script that comes after).
+
+Schema 2, which stores entry pages, exit pages and devices, is made by `preflow migrate`. It also fills
+past days that still have raw rows; older days stay without these three lists.
+
 ## Permissions
 
 `analytics.view` reads the stats: the REST routes check it, and a GraphQL resolver checks it
