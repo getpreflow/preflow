@@ -592,6 +592,7 @@ final class SqlAnalyticsStore implements AnalyticsStore
         return $this->db->rawQuery("SELECT 1 AS hit FROM analytics_hits WHERE {$where} LIMIT 1", $bindings) !== [];
     }
 
+    /** @phpstan-impure another process may finalise the day between two calls */
     private function isFinal(string $day): bool
     {
         return $this->db->rawQuery('SELECT 1 AS final FROM analytics_days WHERE day = ? AND is_final = 1', [$day]) !== [];
