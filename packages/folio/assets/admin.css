@@ -933,6 +933,12 @@ a.folio-activity-title:focus-visible { outline: none; border-radius: 4px; box-sh
 .folio-activity-toolbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 0 0 16px; }
 .folio-activity-toolbar select { width: auto; max-width: 100%; min-height: var(--h-button); height: var(--h-button); font-size: 13px; }
 .folio-activity-toolbar [data-folio-autosubmit-button][hidden] { display: none; }
+.folio-analytics-period { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 0 0 12px; }
+.folio-analytics-period select, .folio-analytics-period input[type="date"] { width: auto; max-width: 100%; min-height: var(--h-button); height: var(--h-button); font-size: 13px; }
+.folio-analytics-custom { display: inline-flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.folio-analytics-custom[hidden] { display: none; }
+.folio-analytics-problem { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--c-warning-soft); color: var(--c-warning); font-size: 13px; }
+.folio-analytics-range { margin: 0 0 16px; color: var(--c-text-subtle); font-size: 13px; }
 @media (max-width: 600px) {
   .folio-activity-row { flex-wrap: wrap; }
   .folio-activity-meta { flex-direction: row; flex-basis: 100%; justify-content: flex-start; gap: 8px; max-width: none; padding-left: 36px; text-align: left; }

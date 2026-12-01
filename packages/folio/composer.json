@@ -28,18 +28,21 @@
     "require-dev": {
         "phpunit/phpunit": "^11.0",
         "preflow/ai": "^0.78 || @dev",
+        "preflow/analytics": "^0.99.0 || @dev",
         "preflow/block-library": "^0.92.0 || @dev",
         "preflow/rbac": "^0.93.0 || @dev"
     },
     "suggest": {
         "openspout/openspout": "^4 — Excel export of admin lists (the Export button shows once it is installed)",
         "preflow/ai": "AI features: Translate, \"Write a draft\" and Settings → AI (they appear only when it is installed)",
+        "preflow/analytics": "Analytics; Folio adds their screen under Dashboard (the built-in extension \"analytics\")",
         "preflow/codes": "Codes; Folio adds their admin (the built-in extension \"codes\")",
         "preflow/members": "Member accounts; Folio adds their admin (the built-in extension \"members\", which needs preflow/rbac)",
         "preflow/rbac": "Stored roles and staff accounts; Folio adds their admin (the built-in extension \"rbac\")"
     },
     "conflict": {
         "preflow/ai": "<0.78",
+        "preflow/analytics": "<0.99.0",
         "preflow/auth": "<0.83.0",
         "preflow/blocks": "<0.96.0",
         "preflow/codes": "<0.68",
@@ -95,6 +98,10 @@
             ],
             "translations": {
                 "folio": {
+                    "path": "lang",
+                    "scope": "admin"
+                },
+                "analytics-admin": {
                     "path": "lang",
                     "scope": "admin"
                 },

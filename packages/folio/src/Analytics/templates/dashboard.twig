@@ -1,0 +1,43 @@
+{% extends "@folio/admin/_layout.twig" %}
+{# The Analytics screen (Analytics\Dashboard, GET {prefix}/analytics). state: "off" and "not_migrated"
+   are one line saying what to do; "ready" shows the period form and, below it, the parts the
+   blocks "analytics_summary" and "analytics_panels" hold (the chart and panels, added to those blocks).
+   The form is a GET form that applies at once when a select changes; the dates for "custom" are
+   always in it (hidden but the preset) and, for custom, have their own Apply button. #}
+{% block title %}Folio — {{ t('analytics-admin.screen.label') }}{% endblock %}
+{% block page_title %}{{ t('analytics-admin.screen.label') }}{% endblock %}
+{% block content %}
+    {% if state == 'off' %}
+        <div class="folio-empty folio-analytics-off" role="status">
+            <p>{{ t('analytics-admin.off') }}</p>
+        </div>
+    {% elseif state == 'not_migrated' %}
+        <div class="folio-empty folio-analytics-off" role="status">
+            <p>{{ t('analytics-admin.not_migrated') }}</p>
+        </div>
+    {% else %}
+        <form class="folio-analytics-period" method="get" action="{{ prefix }}/analytics" data-folio-autosubmit>
+            <select name="period" aria-label="{{ t('analytics-admin.period.label') }}">
+                {% for preset in presets %}
+                <option value="{{ preset }}"{% if preset == period.preset %} selected{% endif %}>{{ t('analytics-admin.period.' ~ preset) }}</option>
+                {% endfor %}
+            </select>
+            <span class="folio-analytics-custom"{% if period.preset != 'custom' %} hidden{% endif %}>
+                <input type="date" name="from" value="{{ period.from }}" aria-label="{{ t('analytics-admin.period.from') }}" max="{{ period.to }}">
+                <input type="date" name="to" value="{{ period.to }}" aria-label="{{ t('analytics-admin.period.to') }}">
+                <button type="submit" class="btn btn-secondary btn-sm">{{ t('analytics-admin.period.apply') }}</button>
+            </span>
+            <select name="metric" aria-label="{{ t('analytics-admin.metric.label') }}">
+                {% for metric in metrics %}
+                <option value="{{ metric }}"{% if metric == period.metric %} selected{% endif %}>{{ t('analytics-admin.metric.' ~ metric) }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        {% if period.problem %}
+            <p class="folio-analytics-problem" role="alert">{{ t(period.problem) }}</p>
+        {% endif %}
+        <p class="folio-analytics-range">{{ period.from }} – {{ period.to }}</p>
+        {% block analytics_summary %}{% endblock %}
+        {% block analytics_panels %}{% endblock %}
+    {% endif %}
+{% endblock %}

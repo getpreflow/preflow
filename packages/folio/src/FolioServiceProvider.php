@@ -1447,6 +1447,7 @@ final class FolioServiceProvider extends ServiceProvider
         // Declared in composer.json (extra.preflow.translations); this covers apps whose
         // Composer metadata doesn't list Folio (test apps, a core before 0.37).
         $translator->addDefaultsIfMissing('folio', dirname(__DIR__) . '/lang', 'admin');
+        $translator->addDefaultsIfMissing('analytics-admin', dirname(__DIR__) . '/lang', 'admin');
         $translator->addDefaultsIfMissing('members-admin', dirname(__DIR__) . '/lang', 'admin');
         $translator->addDefaultsIfMissing('rbac-admin', dirname(__DIR__) . '/lang', 'admin');
         if (class_exists(\Preflow\Validation\Message::class)) { // the messages of Folio's forms (public: site forms may use them too)
@@ -1619,6 +1620,7 @@ final class FolioServiceProvider extends ServiceProvider
         if ($container->bound(\Preflow\I18n\Translator::class)) {
             $container->get(\Preflow\I18n\Translator::class)->addDefaultsIfMissing('folio', dirname(__DIR__) . '/lang', 'admin');
             $container->get(\Preflow\I18n\Translator::class)->addDefaultsIfMissing('codes', dirname(__DIR__) . '/lang', 'admin');
+            $container->get(\Preflow\I18n\Translator::class)->addDefaultsIfMissing('analytics-admin', dirname(__DIR__) . '/lang', 'admin');
             $container->get(\Preflow\I18n\Translator::class)->addDefaultsIfMissing('members-admin', dirname(__DIR__) . '/lang', 'admin');
             $container->get(\Preflow\I18n\Translator::class)->addDefaultsIfMissing('rbac-admin', dirname(__DIR__) . '/lang', 'admin');
             self::useOverrides($container->get(\Preflow\I18n\Translator::class), $container);
@@ -2396,7 +2398,7 @@ final class FolioServiceProvider extends ServiceProvider
      * permissions of its model types and settings type. Those of an extension that is not
      * enabled (or of a disabled part) are declared and disabled: denied and logged once, never
      * a 500; an opt-in model the site hasn't switched on (and its type part) declares none. A name Folio declares itself (folio.*, assets.*, a non-extension type's) is an
-     * ExtensionException.
+     * ExtensionException, except one a built-in extension names for its screen or declares itself (its package declared it).
      */
     private function declareExtensionPermissions(\Preflow\Auth\Access\PermissionRegistry $registry, ExtensionRegistry $extensions, TypeCatalog $catalog): void
     {
@@ -2449,6 +2451,9 @@ final class FolioServiceProvider extends ServiceProvider
                     $meta = $meta === null ? null : $this->attributeOrNull($meta);
                     if ($meta !== null && is_string($meta->permission) && $meta->permission !== '') {
                         $entries[] = ['name' => $meta->permission, 'label' => $meta->label, 'group' => $definition->label, 'reason' => $reason];
+                        if (isset(ExtensionRegistry::BUILT_IN[$definition->class])) {
+                            $carried[$meta->permission] = true; // a built-in screen asks the package's own permission (analytics.view)
+                        }
                     }
                 } elseif ($part['kind'] === 'type' && isset($part['class'])) {
                     foreach ((new \ReflectionClass($part['class']))->getMethods() as $method) {

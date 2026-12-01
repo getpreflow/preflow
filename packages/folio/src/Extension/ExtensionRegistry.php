@@ -25,7 +25,7 @@ final class ExtensionRegistry
      * Extensions Folio carries itself, each there when the package it adapts is installed
      * (Composer lists it and its class exists), as Folio carries media's library: the members
      * admin with preflow/members, the codes admin with preflow/codes, the roles and staff admin
-     * with preflow/rbac. A project's or a package's own extension of the same name takes its place.
+     * with preflow/rbac, the analytics screen with preflow/analytics. A project's or a package's own extension of the same name takes its place.
      *
      * @var array<class-string, array{package: string, class: string}> extension class => what switches it on
      */
@@ -33,6 +33,7 @@ final class ExtensionRegistry
         \Preflow\Folio\Members\Extension::class => ['package' => 'preflow/members', 'class' => 'Preflow\\Members\\Members'],
         \Preflow\Folio\Codes\Extension::class => ['package' => 'preflow/codes', 'class' => 'Preflow\\Codes\\Codes'],
         \Preflow\Folio\Rbac\Extension::class => ['package' => 'preflow/rbac', 'class' => 'Preflow\\Rbac\\RbacServiceProvider'],
+        \Preflow\Folio\Analytics\Extension::class => ['package' => 'preflow/analytics', 'class' => 'Preflow\\Analytics\\AnalyticsReader'],
     ];
 
     /** Extension classes packages declared before Folio carried them; an installed.json of then still names them. */

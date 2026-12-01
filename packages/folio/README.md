@@ -2059,6 +2059,14 @@ translation group `codes`, shipped by Folio. `preflow/codes` no longer needs Fol
 alias `codes` is optional (fallback `default`). The admin creates readable codes only; codes bound to a
 recipient come from `Codes::issue()`. See the codes README.
 
+The analytics screen (`analytics`, in `src/Analytics/`) is Folio's too, there when Composer lists
+`preflow/analytics` (0.99.0 or later) and the extension is enabled: *Dashboard → Analytics* for staff with
+`analytics.view` (the package declares it; the extension declares none). A period picker (today, 7 and 30 days,
+this and last month, 12 months, or two dates; a wrong custom period falls back to 30 days with a message) and a
+metric picker (visitors, visits, page views) sit above what the reader returns. Analytics off, or on but not
+migrated, show one line saying how to turn it on or to run `php preflow migrate`. Folio counts and queries
+nothing here: every number is an `AnalyticsReader` call. Its texts are the translation group `analytics-admin`.
+
 The members admin also locks and unlocks a member (a Locked pill over the state, sessions ended, sign-in refused
 while locked) and resends the confirmation mail to an unconfirmed one: the record actions `lock`, `unlock` and
 `resend_confirmation` (`members.decide`), offered in the Decision panel where they apply, with "Locked since" and
