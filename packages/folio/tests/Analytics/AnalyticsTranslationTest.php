@@ -24,6 +24,9 @@ final class AnalyticsTranslationTest extends TestCase
         foreach ($translator->entries('analytics-admin', 'de') as $key => $text) {
             $this->assertDoesNotMatchRegularExpression('/\b(Sie|Ihr|Ihre|Ihnen)\b/u', $text, $key);
         }
+        foreach ($translator->entries('analytics-admin', 'fr') as $key => $text) {
+            $this->assertDoesNotMatchRegularExpression('/\b(tu|toi|ton|ta|tes|mets|crée|saisis)\b|-les\b.*\btu\b/iu', $text, $key);
+        }
     }
 
     public function test_folio_declares_the_admin_group(): void

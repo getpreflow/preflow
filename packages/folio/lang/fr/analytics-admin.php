@@ -3,8 +3,8 @@
 // Textes d'administration de la page Analytics (preflow/analytics dans Folio). Un site modifie des clés isolées dans son propre lang/fr/analytics-admin.php.
 return [
     'screen' => ['label' => 'Analytics'],
-    'off' => 'Analytics est désactivé. Pour l\'activer, mets \'enabled\' => true dans config/analytics.php.',
-    'not_migrated' => 'Les tables d\'Analytics n\'existent pas encore. Crée-les avec php preflow migrate.',
+    'off' => 'Analytics est désactivé. Pour l\'activer, mettez \'enabled\' => true dans config/analytics.php.',
+    'not_migrated' => 'Les tables d\'Analytics n\'existent pas encore. Créez-les avec php preflow migrate.',
     'period' => [
         'label' => 'Période',
         'from' => 'Du',
@@ -20,7 +20,7 @@ return [
         'problem' => [
             'order' => 'La date de début est après la date de fin. Affichage des 30 derniers jours.',
             'length' => 'Une période dure au plus 366 jours. Affichage des 30 derniers jours.',
-            'date' => 'Saisis les dates sous la forme année-mois-jour. Affichage des 30 derniers jours.',
+            'date' => 'Saisissez les dates sous la forme année-mois-jour. Affichage des 30 derniers jours.',
             'future' => 'La date de fin est dans le futur. Affichage des 30 derniers jours.',
         ],
     ],

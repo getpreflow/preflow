@@ -81,7 +81,7 @@ final readonly class Period
         if ($end > $today) {
             return 'future';
         }
-        $days = (int) (new \DateTimeImmutable($start))->diff(new \DateTimeImmutable($end))->days + 1;
+        $days = (int) self::day($start)->diff(self::day($end))->days + 1;
 
         return $days > AnalyticsReader::MAX_DAYS ? 'length' : null;
     }
@@ -92,13 +92,19 @@ final readonly class Period
         if (!is_string($value)) {
             return null;
         }
-        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
 
         return $date !== false && $date->format('Y-m-d') === $value ? $value : null;
     }
 
     private static function shift(string $day, string $modifier): string
     {
-        return (\DateTimeImmutable::createFromFormat('!Y-m-d', $day) ?: throw new \LogicException('Not a day: ' . $day))->modify($modifier)->format('Y-m-d');
+        return self::day($day)->modify($modifier)->format('Y-m-d');
+    }
+
+    /** A given Y-m-d as a date at midnight UTC (parsing only; "now" comes from the reader). */
+    private static function day(string $day): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromFormat('!Y-m-d', $day, new \DateTimeZone('UTC')) ?: throw new \LogicException('Not a day: ' . $day);
     }
 }
