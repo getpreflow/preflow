@@ -53,7 +53,11 @@ final class Panels
         return count($hosts) > 1;
     }
 
-    /** A tab's value from the query: one of $allowed, else the first (silently). */
+    /**
+     * A tab's value from the query: one of $allowed, else the first (silently).
+     *
+     * @param list<string> $allowed
+     */
     public static function tab(mixed $value, array $allowed): string
     {
         return is_string($value) && in_array($value, $allowed, true) ? $value : $allowed[0];
@@ -73,7 +77,7 @@ final class Panels
         $other = $param === 'pages' ? 'devices' : 'pages';
         $base = [];
         foreach ($query as $name => $value) {
-            if (is_string($name) && is_string($value) && $name !== 'pages' && $name !== 'devices') {
+            if (is_string($value) && $name !== 'pages' && $name !== 'devices') {
                 $base[$name] = $value;
             }
         }

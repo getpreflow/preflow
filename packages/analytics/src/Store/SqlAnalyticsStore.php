@@ -457,7 +457,10 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
 
     public function devices(string $from, string $to, string $dimension, int $limit): array
     {
-        $column = self::DIMENSIONS[$dimension] ?? throw new \InvalidArgumentException("Unknown analytics dimension \"{$dimension}\".");
+        if (!array_key_exists($dimension, self::DIMENSIONS)) {
+            throw new \InvalidArgumentException("Unknown analytics dimension \"{$dimension}\".");
+        }
+        $column = self::DIMENSIONS[$dimension];
         $final = 'SELECT name, visitors FROM analytics_device_days WHERE dimension = ? AND day >= ? AND day <= ? AND ' . self::FINAL_DAY;
         $open = "SELECT COALESCE(NULLIF(h.{$column}, ''), 'unknown') AS name, COUNT(DISTINCT h.visitor) AS visitors FROM analytics_hits h
                  WHERE h.day >= ? AND h.day <= ? AND h.class = 'visitor' AND h.kind <> 'not_found' AND " . self::OPEN_DAY
