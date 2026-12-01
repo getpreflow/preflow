@@ -32,7 +32,7 @@ return [
     ],
     'chart' => [
         'title' => 'Chart over time',
-        'label' => 'Visitors per day from :from to :to; the dashed line is the period before.',
+        'label' => ':metric per day from :from to :to; the dashed line is the period before.',
         'legend_period' => 'This period',
         'legend_previous' => 'Previous period',
         'unit' => ['visitors' => 'visitors', 'visits' => 'visits', 'page_views' => 'page views'],
@@ -49,12 +49,18 @@ return [
         'not_found' => 'Pages not found',
     ],
     'change' => ['new' => 'new'],
+    'note' => 'A person who comes back on another day counts again.',
     'provisional' => 'This period includes days that may still change.',
     'empty' => 'Nothing in this period yet.',
     'panel' => ['pages' => 'Pages', 'devices' => 'Devices', 'ai' => 'Declared AI agents', 'bots' => 'Other bots', 'not_found' => 'Pages not found'],
     'tabs' => ['pages' => 'Pages view', 'devices' => 'Devices view'],
     'tab' => ['top' => 'Top', 'entry' => 'Entry', 'exit' => 'Exit', 'device' => 'Device', 'browser' => 'Browser', 'os' => 'OS'],
     'unit' => ['views' => 'views', 'visits' => 'visits', 'visitors' => 'visitors', 'requests' => 'requests'],
-    'ai' => ['split' => 'HTML :html · Markdown :markdown · llms.txt :llms'],
+    'ai' => [
+        'split' => 'HTML :html · Markdown :markdown · llms.txt :llms · feeds :feed',
+        'other' => 'other :other',
+        'kind' => ['crawler' => 'Crawler', 'user' => 'For a user'],
+    ],
+    'device' => ['unknown' => 'unknown'],
     'extension' => ['label' => 'Analytics'],
 ];

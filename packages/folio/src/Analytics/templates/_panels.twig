@@ -1,6 +1,7 @@
 {# The panels (Analytics\Dashboard, ten rows each): a name, a number and a thin meter. The meter is an SVG rect whose width is a percentage
    of the panel's largest row (an attribute, never a style). Paths and names are text, never links to the live site; twig escapes them.
-   A host shows only when the rows span several hosts (show_host). Tabs are plain links that keep the other query parameters. #}
+   A host shows only when the rows span several hosts (show_host). Tabs are plain links that keep the other query parameters.
+   The store's device name "unknown" and the AI kinds (crawler, user) are keys and are translated; other names show as they are. #}
 {% macro meter(width) %}<svg class="folio-analytics-meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect x="0" y="0" width="{{ width }}%" height="4"/></svg>{% endmacro %}
 {% macro tabs(links, group) %}
     <nav class="folio-analytics-tabs" aria-label="{{ t('analytics-admin.tabs.' ~ group) }}">
@@ -30,7 +31,7 @@
         <ol class="folio-analytics-rows">
             {% for row in devices %}
             <li class="folio-analytics-row">
-                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.name }}</span></span>
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.name == 'unknown' ? t('analytics-admin.device.unknown') : row.name }}</span></span>
                 <span class="folio-analytics-row-value">{{ folio_number(row.visitors) }} {{ t('analytics-admin.unit.visitors') }}</span>
                 {{ ui.meter(row.width) }}
             </li>
@@ -45,9 +46,9 @@
         <ol class="folio-analytics-rows">
             {% for row in agents|slice(0, 10) %}
             <li class="folio-analytics-row">
-                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.family }}</span> <span class="folio-analytics-row-host">{{ row.kind }}</span></span>
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.family }}</span> <span class="folio-analytics-row-host">{{ row.kind in ['crawler', 'user'] ? t('analytics-admin.ai.kind.' ~ row.kind) : row.kind }}</span></span>
                 <span class="folio-analytics-row-value">{{ folio_number(row.requests) }} {{ t('analytics-admin.unit.requests') }}</span>
-                <span class="folio-analytics-row-meta">{{ t('analytics-admin.ai.split', {html: row.by_kind.html, markdown: row.by_kind.markdown, llms: row.by_kind.llms}) }}</span>
+                <span class="folio-analytics-row-meta">{{ t('analytics-admin.ai.split', {html: row.by_kind.html, markdown: row.by_kind.markdown, llms: row.by_kind.llms, feed: row.by_kind.feed}) }}{% if row.by_kind.other > 0 %} · {{ t('analytics-admin.ai.other', {other: row.by_kind.other}) }}{% endif %}</span>
                 {{ ui.meter(row.width) }}
             </li>
             {% endfor %}

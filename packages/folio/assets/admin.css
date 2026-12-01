@@ -941,9 +941,17 @@ a.folio-activity-title:focus-visible { outline: none; border-radius: 4px; box-sh
 .folio-analytics-range { margin: 0 0 16px; color: var(--c-text-subtle); font-size: 13px; }
 /* the chart over time: bars of the visitors per day, the previous period as a dashed line; today (and any day that may still change) hatched */
 .folio-analytics-chart-panel { margin: 0 0 16px; padding: 16px 16px 12px 44px; }
-.folio-analytics-chart { display: block; width: 100%; height: auto; overflow: visible; margin-bottom: 26px; }
+/* The chart: a fixed height, the plot stretched over it (an inner SVG), the axis labels in real pixels (_chart.twig). */
+.folio-analytics-chart { display: block; width: 100%; height: 200px; overflow: visible; margin-bottom: 26px; }
+.folio-analytics-plot { overflow: visible; }
 .folio-analytics-grid { stroke: var(--c-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.folio-analytics-axis { fill: var(--c-text-subtle); font-size: 18px; font-variant-numeric: tabular-nums; }
+.folio-analytics-axis { fill: var(--c-text-subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
+.folio-analytics-axis-y { dominant-baseline: middle; }
+.folio-analytics-axis-x { dominant-baseline: hanging; }
+@media (max-width: 600px) {
+  .folio-analytics-chart { height: 160px; }
+  .folio-analytics-axis-x--minor { display: none; }
+}
 .folio-analytics-bar { fill: var(--c-accent); }
 .folio-analytics-bar--provisional { fill: url(#folio-analytics-hatch); stroke: var(--c-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .folio-analytics-hatch-line { fill: var(--c-accent); opacity: .6; }

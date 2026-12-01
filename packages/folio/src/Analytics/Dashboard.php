@@ -19,7 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * screen counts and queries nothing.
  *
  * The view's data: state ('off', 'not_migrated' or 'ready'), period (Period), periods (the preset
- * and metric names the form offers) and, once ready, what the reader answered: chart (TimelineChart::build()), stats (the top row), note, provisional, tabs, pages_tabs, devices_tabs, and the panels' rows with a meter width (pages, devices, agents, bots, not_found, show_host).
+ * and metric names the form offers) and, once ready, what the reader answered: chart (TimelineChart::build()), stats (the top row), per_day (whether the note on visitors counted per day applies), provisional (the period shown has a day that may still change), tabs, pages_tabs, devices_tabs, and the panels' rows with a meter width (pages, devices, agents, bots, not_found, show_host).
  *
  * @since 0.99.0
  */
@@ -68,8 +68,10 @@ final class Dashboard
         return $this->view('ready', $period, [
             'chart' => $chart,
             'stats' => $this->stats($summary),
-            'note' => $summary['note'],
-            'provisional' => $summary['provisional_days'] !== [],
+            // The reader says whether its visitor note applies; Folio shows it in the admin's language.
+            'per_day' => $summary['visitors_counted_per_day'],
+            // provisional_days covers the previous period too; the line is about the period shown.
+            'provisional' => array_filter($summary['provisional_days'], static fn (string $day): bool => $day >= $period->from && $day <= $period->to) !== [],
             'tabs' => $tabs,
             'pages_tabs' => Panels::links($query, $tabs, 'pages', Panels::PAGES),
             'devices_tabs' => Panels::links($query, $tabs, 'devices', Panels::DEVICES),

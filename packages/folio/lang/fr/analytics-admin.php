@@ -32,7 +32,7 @@ return [
     ],
     'chart' => [
         'title' => 'Évolution',
-        'label' => 'Visiteurs par jour du :from au :to ; la ligne en pointillés est la période précédente.',
+        'label' => ':metric par jour du :from au :to ; la ligne en pointillés est la période précédente.',
         'legend_period' => 'Cette période',
         'legend_previous' => 'Période précédente',
         'unit' => ['visitors' => 'visiteurs', 'visits' => 'visites', 'page_views' => 'pages vues'],
@@ -49,12 +49,18 @@ return [
         'not_found' => 'Pages introuvables',
     ],
     'change' => ['new' => 'nouveau'],
+    'note' => 'Une personne qui revient un autre jour compte à nouveau.',
     'provisional' => 'Cette période comprend des jours qui peuvent encore changer.',
     'empty' => 'Rien pour cette période pour l’instant.',
     'panel' => ['pages' => 'Pages', 'devices' => 'Appareils', 'ai' => 'Agents IA déclarés', 'bots' => 'Autres bots', 'not_found' => 'Pages introuvables'],
     'tabs' => ['pages' => 'Vue des pages', 'devices' => 'Vue des appareils'],
     'tab' => ['top' => 'Top', 'entry' => 'Entrée', 'exit' => 'Sortie', 'device' => 'Appareil', 'browser' => 'Navigateur', 'os' => 'Système'],
     'unit' => ['views' => 'vues', 'visits' => 'visites', 'visitors' => 'visiteurs', 'requests' => 'requêtes'],
-    'ai' => ['split' => 'HTML :html · Markdown :markdown · llms.txt :llms'],
+    'ai' => [
+        'split' => 'HTML :html · Markdown :markdown · llms.txt :llms · flux :feed',
+        'other' => 'autres :other',
+        'kind' => ['crawler' => 'Robot d’exploration', 'user' => 'Pour une personne'],
+    ],
+    'device' => ['unknown' => 'inconnu'],
     'extension' => ['label' => 'Analytics'],
 ];

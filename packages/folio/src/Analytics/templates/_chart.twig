@@ -1,24 +1,32 @@
 {# The chart over time (Analytics\TimelineChart): a bar per day of the visitors, the previous period as a dashed line.
    All geometry is SVG attributes (the CSP refuses style attributes); colours are the folio-analytics-* classes in admin.css.
-   The first <title> of each bar is the tooltip and the accessible text. #}
+   The first <title> of each bar is the tooltip and the accessible text.
+   Two layers, so the labels stay readable at any width: the plot (grid, bars, line) is an inner SVG with the chart's
+   viewBox, stretched over the outer one (preserveAspectRatio none; the strokes don't scale). The axis labels sit in
+   the outer SVG, which has no viewBox, so their font size is in real CSS pixels; their positions are percentages of
+   the plot. On phones every other date label is hidden (folio-analytics-axis-x--minor). #}
 {% set unit = t('analytics-admin.chart.unit.' ~ period.metric) %}
 <section class="folio-panel folio-analytics-chart-panel" aria-label="{{ t('analytics-admin.chart.title') }}">
-    <svg class="folio-analytics-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ t('analytics-admin.chart.label', {from: period.from, to: period.to, unit: unit}) }}" focusable="false">
-        <defs>
-            <pattern id="folio-analytics-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="folio-analytics-hatch-line" width="2.5" height="6"/></pattern>
-        </defs>
+    <svg class="folio-analytics-chart" role="img" aria-label="{{ t('analytics-admin.chart.label', {from: period.from, to: period.to, metric: t('analytics-admin.metric.' ~ period.metric)}) }}" focusable="false">
+        <svg class="folio-analytics-plot" viewBox="0 0 {{ chart.width }} {{ chart.height }}" preserveAspectRatio="none" width="100%" height="100%">
+            <defs>
+                <pattern id="folio-analytics-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="folio-analytics-hatch-line" width="2.5" height="6"/></pattern>
+            </defs>
+            {% for tick in chart.ticks %}
+            <line class="folio-analytics-grid" x1="0" x2="{{ chart.width }}" y1="{{ tick.y }}" y2="{{ tick.y }}"/>
+            {% endfor %}
+            {% for bar in chart.bars %}
+            <rect class="folio-analytics-bar{{ bar.provisional ? ' folio-analytics-bar--provisional' : '' }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"><title>{{ t(bar.provisional ? 'analytics-admin.chart.bar_provisional' : 'analytics-admin.chart.bar', {day: bar.day, value: bar.value, unit: unit}) }}</title></rect>
+            {% endfor %}
+            {% if chart.previous %}
+            <polyline class="folio-analytics-previous" points="{{ chart.previous }}" fill="none"/>
+            {% endif %}
+        </svg>
         {% for tick in chart.ticks %}
-        <line class="folio-analytics-grid" x1="0" x2="{{ chart.width }}" y1="{{ tick.y }}" y2="{{ tick.y }}"/>
-        <text class="folio-analytics-axis folio-analytics-axis-y" x="-8" y="{{ tick.y }}" dy="4" text-anchor="end">{{ tick.label }}</text>
+        <text class="folio-analytics-axis folio-analytics-axis-y" x="-8" y="{{ (tick.y / chart.height * 100)|round(2) }}%" text-anchor="end">{{ tick.label }}</text>
         {% endfor %}
-        {% for bar in chart.bars %}
-        <rect class="folio-analytics-bar{{ bar.provisional ? ' folio-analytics-bar--provisional' : '' }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"><title>{{ t(bar.provisional ? 'analytics-admin.chart.bar_provisional' : 'analytics-admin.chart.bar', {day: bar.day, value: bar.value, unit: unit}) }}</title></rect>
-        {% endfor %}
-        {% if chart.previous %}
-        <polyline class="folio-analytics-previous" points="{{ chart.previous }}" fill="none"/>
-        {% endif %}
         {% for label in chart.labels %}
-        <text class="folio-analytics-axis" x="{{ label.x }}" y="{{ chart.height + 20 }}" text-anchor="{{ loop.first ? 'start' : (loop.last ? 'end' : 'middle') }}">{{ label.label }}</text>
+        <text class="folio-analytics-axis folio-analytics-axis-x{{ loop.index0 is odd and not loop.last ? ' folio-analytics-axis-x--minor' : '' }}" x="{{ (label.x / chart.width * 100)|round(2) }}%" y="100%" dy="8" text-anchor="{{ loop.first ? 'start' : (loop.last ? 'end' : 'middle') }}">{{ label.label }}</text>
         {% endfor %}
     </svg>
     <p class="folio-analytics-legend">

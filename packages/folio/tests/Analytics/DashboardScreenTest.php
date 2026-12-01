@@ -40,10 +40,10 @@ final class DashboardScreenTest extends TestCase
     }
 
     /** @param array<string, mixed> $analytics config/analytics.php */
-    private function install(array $analytics, bool $migrate): void
+    private function install(array $analytics, bool $migrate, bool $listed = true): void
     {
         $this->write('vendor/composer/installed.json', '{"packages": [{"name": "preflow/analytics"}]}');
-        $this->write('config/folio/extensions.json', '{"enabled": {"analytics": {"disabled_parts": []}}}');
+        $this->write('config/folio/extensions.json', $listed ? '{"enabled": {"analytics": {"disabled_parts": []}}}' : '{"enabled": {}}');
         $this->write('config/analytics.php', "<?php\nreturn " . var_export($analytics, true) . ";\n");
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class, \\Preflow\\Analytics\\AnalyticsServiceProvider::class];\n");
         $this->configureAuth();
@@ -83,6 +83,26 @@ final class DashboardScreenTest extends TestCase
 
         $this->assertStringNotContainsString('/folio/analytics', $this->screen('/folio'));
         $this->assertSame(403, $this->send('/folio/analytics')->getStatusCode());
+    }
+
+    /**
+     * The state every site is in after the upgrade: analytics installed and on, the extension
+     * "analytics" not listed in config/folio/extensions.json. No screen, but the package's own
+     * permission stays active, so REST and GraphQL still answer those who hold it.
+     */
+    #[RunInSeparateProcess]
+    public function test_installed_but_not_listed_has_no_screen_and_keeps_the_permission(): void
+    {
+        $this->install(['enabled' => true], migrate: true, listed: false);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+
+        $this->assertStringNotContainsString('/folio/analytics', $this->screen('/folio'), 'no sidebar item');
+        $this->assertSame(404, $this->send('/folio/analytics')->getStatusCode());
+        $this->assertNull($this->session->container()->get(\Preflow\Auth\Access\PermissionRegistry::class)->disabledReason('analytics.view'));
+
+        $api = $this->send('/api/analytics/summary', 'application/json');
+        $this->assertSame(200, $api->getStatusCode(), (string) $api->getBody());
+        $this->assertArrayHasKey('totals', json_decode((string) $api->getBody(), true)['data'] ?? []);
     }
 
     #[RunInSeparateProcess]
@@ -139,6 +159,30 @@ final class DashboardScreenTest extends TestCase
         $this->assertSame(1, substr_count($html, 'folio-analytics-bar folio-analytics-bar--provisional'), 'only today');
         $this->assertStringContainsString('0 visitors (may still change)</title>', $html);
         $this->assertStringNotContainsString('style=', $html);
+    }
+
+    /**
+     * Readable labels at any width: the plot is an inner SVG stretched over the chart, the axis
+     * labels are in the outer SVG without a viewBox (real pixels), and on phones every other
+     * date label is hidden.
+     */
+    #[RunInSeparateProcess]
+    public function test_the_axis_labels_are_in_real_pixels(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertMatchesRegularExpression('#<svg class="folio-analytics-chart" role="img" [^>]*>#', $html);
+        preg_match('#<svg class="folio-analytics-chart"[^>]*>#', $html, $outer);
+        $this->assertStringNotContainsString('viewBox', $outer[0], 'no viewBox: the labels are not scaled down');
+        $this->assertStringContainsString('<svg class="folio-analytics-plot" viewBox="0 0 1000 240" preserveAspectRatio="none" width="100%" height="100%">', $html);
+        $this->assertMatchesRegularExpression('#<text class="folio-analytics-axis folio-analytics-axis-x" x="[0-9.]+%" y="100%" dy="8" text-anchor="start">#', $html);
+        $this->assertSame(3, substr_count($html, 'folio-analytics-axis-x--minor'), 'of seven date labels, 2, 4 and 6 are minor');
+        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/admin.css');
+        $this->assertMatchesRegularExpression('#\.folio-analytics-axis \{[^}]*font-size: 12px#', $css);
+        $this->assertMatchesRegularExpression('#@media \(max-width: 600px\) \{[^}]*\}\s*\.folio-analytics-axis-x--minor \{ display: none; \}#', $css);
     }
 
     private const string GPT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; +https://openai.com/gptbot)';
@@ -237,6 +281,66 @@ final class DashboardScreenTest extends TestCase
         $this->assertStringNotContainsString('may still change.</p>', $past);
     }
 
+    /** The provisional line is about the period shown, not the previous period it is compared with. */
+    #[RunInSeparateProcess]
+    public function test_no_provisional_line_when_only_the_previous_period_is_open(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->hit('198.51.100.1', ago: 31 * 86400); // a day that FinaliseDays has not finalised yet
+        $reader = $this->session->container()->get(\Preflow\Analytics\AnalyticsReader::class);
+        [, $today] = $reader->range(null, null);
+        $from = (new \DateTimeImmutable($today))->modify('-40 days')->format('Y-m-d');
+        $to = (new \DateTimeImmutable($today))->modify('-20 days')->format('Y-m-d');
+        $open = array_values(array_filter($reader->summary($from, $to)['provisional_days'], static fn (string $d): bool => $d >= $from && $d <= $to));
+        $this->assertCount(1, $open);
+        $next = (new \DateTimeImmutable($open[0]))->modify('+1 day')->format('Y-m-d');
+
+        $html = $this->screen('/folio/analytics?period=custom&from=' . $next . '&to=' . $next);
+        $this->assertStringNotContainsString('may still change.</p>', $html, 'only the previous period has an open day');
+        $this->assertStringContainsString('may still change.</p>', $this->screen('/folio/analytics?period=custom&from=' . $open[0] . '&to=' . $open[0]));
+    }
+
+    /** A German admin: the note, the AI kinds, the device "unknown" and "declared" are German. */
+    #[RunInSeparateProcess]
+    public function test_a_german_admin_sees_every_text_in_german(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->write('config/folio.php', "<?php\nreturn ['path' => '/folio', 'locale' => 'de'];\n");
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->hit('203.0.113.10', self::GPT, '/guide');
+        $this->hit('203.0.113.11', 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)', '/guide');
+        [, $today] = $this->session->container()->get(\Preflow\Analytics\AnalyticsReader::class)->range(null, null);
+        $this->session->container()->get(\Preflow\Analytics\Store\AnalyticsStore::class)->record(new \Preflow\Analytics\Hit(
+            day: $today, at: time(), host: 'example.test', path: '/', query: '', kind: 'html', visitor: str_repeat('a', 32),
+            class: 'visitor', family: null, agentKind: null, botName: null, signals: [], userAgent: 'Mozilla/5.0',
+            referrer: null, network: null, asn: null, browser: null, os: null, device: null,
+        ));
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertStringContainsString('<p class="folio-analytics-note">Wer an einem anderen Tag wiederkommt, zählt noch einmal.</p>', $html);
+        $this->assertStringNotContainsString('counts again', $html);
+        $this->assertStringContainsString('Deklarierte KI-Agenten', $html);
+        $ai = $this->panel($html, 'ai');
+        $this->assertStringContainsString('<span class="folio-analytics-row-host">Crawler</span>', $ai);
+        $this->assertStringContainsString('<span class="folio-analytics-row-host">Für eine Person</span>', $ai);
+        $devices = $this->panel($html, 'devices');
+        $this->assertStringContainsString('<span class="folio-analytics-row-name">unbekannt</span>', $devices);
+        $this->assertStringNotContainsString('>unknown<', $devices);
+        $this->assertStringContainsString('aria-label="Besucher pro Tag vom ', $html);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_the_chart_label_names_the_metric(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+
+        $this->assertStringContainsString('aria-label="Page views per day from ', $this->screen('/folio/analytics?metric=page_views'));
+        $this->assertStringContainsString('aria-label="Visitors per day from ', $this->screen('/folio/analytics'));
+    }
+
     #[RunInSeparateProcess]
     public function test_pages_default_to_top_and_the_entry_tab_lists_entry_pages(): void
     {
@@ -297,7 +401,8 @@ final class DashboardScreenTest extends TestCase
         $panel = $this->panel($this->screen('/folio/analytics'), 'ai');
 
         $this->assertStringContainsString('>OpenAI<', $panel);
-        $this->assertStringContainsString('HTML 1 · Markdown 1 · llms.txt 0', $panel);
+        $this->assertStringContainsString('HTML 1 · Markdown 1 · llms.txt 0 · feeds 0', $panel);
+        $this->assertStringContainsString('<span class="folio-analytics-row-host">Crawler</span>', $panel);
         $this->assertStringContainsString('2 requests', $panel);
         $this->assertMatchesRegularExpression('#<rect [^>]*width="100(\.0)?%"#', $panel, 'the largest row fills the meter');
         $this->assertStringContainsString('>Googlebot<', $this->panel($this->screen('/folio/analytics'), 'bots'));
@@ -353,9 +458,9 @@ final class DashboardScreenTest extends TestCase
         return (string) $response->getBody();
     }
 
-    private function send(string $uri): ResponseInterface
+    private function send(string $uri, string $accept = 'text/html'): ResponseInterface
     {
-        $request = (new Psr17Factory())->createServerRequest('GET', $uri)->withHeader('Accept', 'text/html');
+        $request = (new Psr17Factory())->createServerRequest('GET', $uri)->withHeader('Accept', $accept);
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
 
         return $this->session->handle($request->withQueryParams($query));

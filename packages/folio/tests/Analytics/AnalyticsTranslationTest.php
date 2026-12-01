@@ -18,9 +18,11 @@ final class AnalyticsTranslationTest extends TestCase
         foreach (['de', 'fr'] as $locale) {
             $this->assertEqualsCanonicalizing($keys, array_keys($translator->entries('analytics-admin', $locale)), $locale);
         }
-        foreach (['screen.label', 'off', 'not_migrated', 'period.problem.order', 'period.problem.length', 'period.problem.date', 'period.problem.future', 'metric.page_views'] as $key) {
+        foreach (['screen.label', 'off', 'not_migrated', 'period.problem.order', 'period.problem.length', 'period.problem.date', 'period.problem.future', 'metric.page_views', 'note', 'ai.kind.crawler', 'ai.kind.user', 'ai.other', 'device.unknown'] as $key) {
             $this->assertContains('analytics-admin.' . $key, $keys, $key);
         }
+        $this->assertSame('Deklarierte KI-Agenten', $translator->entries('analytics-admin', 'de')['analytics-admin.panel.ai'], '"declared", not "registered"');
+        $this->assertNotSame($translator->entries('analytics-admin', 'en')['analytics-admin.note'], $translator->entries('analytics-admin', 'de')['analytics-admin.note']);
         foreach ($translator->entries('analytics-admin', 'de') as $key => $text) {
             $this->assertDoesNotMatchRegularExpression('/\b(Sie|Ihr|Ihre|Ihnen)\b/u', $text, $key);
         }

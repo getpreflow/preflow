@@ -49,7 +49,7 @@
             </li>
             {% endfor %}
         </ul>
-        <p class="folio-analytics-note">{{ note }}</p>
+        {% if per_day %}<p class="folio-analytics-note">{{ t('analytics-admin.note') }}</p>{% endif %}
         {% if provisional %}<p class="folio-analytics-note folio-analytics-note--provisional">{{ t('analytics-admin.provisional') }}</p>{% endif %}
         {% include '@analytics/_chart.twig' %}
         {% endblock %}
