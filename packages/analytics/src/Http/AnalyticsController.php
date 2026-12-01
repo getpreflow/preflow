@@ -64,7 +64,7 @@ final class AnalyticsController
     {
         return $this->answer($request, fn (string $from, string $to, array $query): array => [
             $this->reader->entryPages($from, $to, self::int($query, 'limit') ?? 10, self::int($query, 'offset') ?? 0),
-            self::period($from, $to) + self::perDay(),
+            self::period($from, $to),
         ]);
     }
 
@@ -73,7 +73,7 @@ final class AnalyticsController
     {
         return $this->answer($request, fn (string $from, string $to, array $query): array => [
             $this->reader->exitPages($from, $to, self::int($query, 'limit') ?? 10, self::int($query, 'offset') ?? 0),
-            self::period($from, $to) + self::perDay(),
+            self::period($from, $to),
         ]);
     }
 

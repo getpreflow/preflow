@@ -229,8 +229,8 @@ the last 30 days ending today).
 
 The list routes (`timeline`, `pages`, `entry-pages`, `exit-pages`, `devices`, `ai`, `bots`,
 `not-found`) carry the period in `meta`;
-`pages`, `entry-pages`, `exit-pages`, `devices` and `not-found` also carry
-`visitors_counted_per_day` and the note. `summary` has them in its data. A bad query answers 422 with the reason; a limit is 1 to 100.
+`pages`, `devices` and `not-found`, which count visitors, also carry
+`visitors_counted_per_day` and the note; `entry-pages` and `exit-pages` count visits and don't. `summary` has them in its data. A bad query answers 422 with the reason; a limit is 1 to 100.
 
 Nobody signed in gets 401, whatever the auth config says: the stats are never public. Someone
 signed in without `analytics.view` gets 403.

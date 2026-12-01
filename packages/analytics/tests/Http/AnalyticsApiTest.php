@@ -125,12 +125,14 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
         $this->hitAt('2026-01-11 10:00', '203.0.113.9');
         $reader = $app->container()->get(AnalyticsReader::class);
         $range = '?from=' . self::FROM . '&to=' . self::TO;
-        $meta = ['period' => ['from' => self::FROM, 'to' => self::TO], 'visitors_counted_per_day' => true, 'note' => AnalyticsReader::NOTE];
+        // Entry and exit pages count visits, not visitors: no per-day note. Devices count visitors.
+        $visits = ['period' => ['from' => self::FROM, 'to' => self::TO]];
+        $meta = $visits + ['visitors_counted_per_day' => true, 'note' => AnalyticsReader::NOTE];
 
         $routes = [
-            '/api/analytics/entry-pages' . $range => [$reader->entryPages(self::FROM, self::TO), $meta],
-            '/api/analytics/entry-pages' . $range . '&limit=1&offset=1' => [$reader->entryPages(self::FROM, self::TO, 1, 1), $meta],
-            '/api/analytics/exit-pages' . $range => [$reader->exitPages(self::FROM, self::TO), $meta],
+            '/api/analytics/entry-pages' . $range => [$reader->entryPages(self::FROM, self::TO), $visits],
+            '/api/analytics/entry-pages' . $range . '&limit=1&offset=1' => [$reader->entryPages(self::FROM, self::TO, 1, 1), $visits],
+            '/api/analytics/exit-pages' . $range => [$reader->exitPages(self::FROM, self::TO), $visits],
             '/api/analytics/devices' . $range => [$reader->devices(self::FROM, self::TO), $meta],
             '/api/analytics/devices' . $range . '&dimension=browser&limit=1' => [$reader->devices(self::FROM, self::TO, 'browser', 1), $meta],
         ];
