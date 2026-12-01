@@ -47,9 +47,6 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
     /** The days with stored totals, as a condition on a day column named "day". */
     private const string FINAL_DAY = 'day IN (SELECT day FROM analytics_days WHERE is_final = 1)';
 
-    /** The days without stored totals, on the raw rows (alias h). */
-    private const string OPEN_DAY = 'h.day NOT IN (SELECT day FROM analytics_days WHERE is_final = 1)';
-
     /** @var array<string, string> dimension => hit column */
     private const array DIMENSIONS = ['device' => 'device', 'browser' => 'browser', 'os' => 'os'];
 
@@ -443,13 +440,18 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
 
     public function visitPages(string $from, string $to, string $role, int $limit, int $offset): array
     {
-        $final = 'SELECT page_key, host, path, visits FROM analytics_visit_page_days WHERE role = ? AND day >= ? AND day <= ? AND ' . self::FINAL_DAY;
-        $open = $this->visitPagesSql('h.day >= ? AND h.day <= ? AND ' . self::OPEN_DAY, $role, false);
+        $union = 'SELECT page_key, host, path, visits FROM analytics_visit_page_days WHERE role = ? AND day >= ? AND day <= ? AND ' . self::FINAL_DAY;
+        $bindings = [$role, $from, $to];
+        $open = $this->openDaysOf($from, $to);
+        if ($open !== []) {
+            $union .= ' UNION ALL ' . $this->visitPagesSql('h.day IN (' . self::marks($open) . ')', $role);
+            $bindings = [...$bindings, ...$open];
+        }
         $rows = $this->db->rawQuery(
             "SELECT page_key, MAX(host) AS page_host, MAX(path) AS page_path, SUM(visits) AS total
-             FROM ({$final} UNION ALL {$open}) u GROUP BY page_key
+             FROM ({$union}) u GROUP BY page_key
              ORDER BY total DESC, page_path ASC, page_key ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
-            [$role, $from, $to, $from, $to],
+            $bindings,
         );
 
         return array_values(array_map(static fn (array $r): array => ['host' => (string) $r['page_host'], 'path' => (string) $r['page_path'], 'visits' => (int) $r['total']], $rows));
@@ -461,35 +463,61 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
             throw new \InvalidArgumentException("Unknown analytics dimension \"{$dimension}\".");
         }
         $column = self::DIMENSIONS[$dimension];
-        $final = 'SELECT name, visitors FROM analytics_device_days WHERE dimension = ? AND day >= ? AND day <= ? AND ' . self::FINAL_DAY;
-        $open = "SELECT COALESCE(NULLIF(h.{$column}, ''), 'unknown') AS name, COUNT(DISTINCT h.visitor) AS visitors FROM analytics_hits h
-                 WHERE h.day >= ? AND h.day <= ? AND h.class = 'visitor' AND h.kind <> 'not_found' AND " . self::OPEN_DAY
-            . " GROUP BY COALESCE(NULLIF(h.{$column}, ''), 'unknown'), h.day";
+        $union = 'SELECT name, visitors FROM analytics_device_days WHERE dimension = ? AND day >= ? AND day <= ? AND ' . self::FINAL_DAY;
+        $bindings = [$dimension, $from, $to];
+        $open = $this->openDaysOf($from, $to);
+        if ($open !== []) {
+            $union .= " UNION ALL SELECT COALESCE(NULLIF(h.{$column}, ''), 'unknown') AS name, COUNT(DISTINCT h.visitor) AS visitors FROM analytics_hits h
+                 WHERE h.day IN (" . self::marks($open) . ") AND h.class = 'visitor' AND h.kind <> 'not_found'
+                 GROUP BY COALESCE(NULLIF(h.{$column}, ''), 'unknown'), h.day";
+            $bindings = [...$bindings, ...$open];
+        }
         $rows = $this->db->rawQuery(
-            "SELECT name, SUM(visitors) AS total FROM ({$final} UNION ALL {$open}) u GROUP BY name
+            "SELECT name, SUM(visitors) AS total FROM ({$union}) u GROUP BY name
              ORDER BY total DESC, name ASC LIMIT " . max(0, $limit),
-            [$dimension, $from, $to, $from, $to],
+            $bindings,
         );
 
         return array_values(array_map(static fn (array $r): array => ['name' => (string) $r['name'], 'visitors' => (int) $r['total']], $rows));
     }
 
     /**
-     * Visits per entry or exit page of the visitor-class rows $where picks (an alias h): the page
-     * of each visit's first (or last) page view, the earliest or latest ts, ties by id.
+     * The days of the range without stored totals. Every recorded hit writes its day's
+     * analytics_days row, so a day with raw rows and no such row does not occur; reading the open
+     * days first lets the raw query use the day index for those few days instead of walking
+     * every retained row of the range.
+     *
+     * @return list<string>
      */
-    private function visitPagesSql(string $where, string $role, bool $perDay): string
+    private function openDaysOf(string $from, string $to): array
+    {
+        $rows = $this->db->rawQuery('SELECT day FROM analytics_days WHERE is_final = 0 AND day >= ? AND day <= ? ORDER BY day', [$from, $to]);
+
+        return array_values(array_map(static fn (array $row): string => (string) $row['day'], $rows));
+    }
+
+    /** @param list<string> $values */
+    private static function marks(array $values): string
+    {
+        return implode(', ', array_fill(0, count($values), '?'));
+    }
+
+    /**
+     * Visits per entry or exit page of the visitor-class rows $where picks (an alias h): the page
+     * of each visit's first (or last) page view, the earliest or latest ts, ties by id. One window
+     * pass numbers each visit's rows, so no row runs a subquery of its own.
+     */
+    private function visitPagesSql(string $where, string $role): string
     {
         $order = $role === 'exit' ? 'DESC' : 'ASC';
-        $day = $perDay ? 'h.day AS day, ' : '';
-        $group = $perDay ? 'h.day, h.page_key' : 'h.page_key';
 
-        return "SELECT {$day}h.page_key AS page_key, MAX(h.host) AS host, MAX(h.path) AS path, COUNT(*) AS visits FROM analytics_hits h
-                WHERE {$where} AND h.class = 'visitor' AND h.kind <> 'not_found'
-                AND h.id = (SELECT h2.id FROM analytics_hits h2
-                            WHERE h2.day = h.day AND h2.visitor = h.visitor AND h2.visit_no = h.visit_no AND h2.class = 'visitor' AND h2.kind <> 'not_found'
-                            ORDER BY h2.ts {$order}, h2.id {$order} LIMIT 1)
-                GROUP BY {$group}";
+        return "SELECT v.page_key AS page_key, MAX(v.host) AS host, MAX(v.path) AS path, COUNT(*) AS visits
+                FROM (SELECT h.page_key, h.host, h.path,
+                             ROW_NUMBER() OVER (PARTITION BY h.day, h.visitor, h.visit_no ORDER BY h.ts {$order}, h.id {$order}) AS n
+                      FROM analytics_hits h
+                      WHERE {$where} AND h.class = 'visitor' AND h.kind <> 'not_found') v
+                WHERE v.n = 1
+                GROUP BY v.page_key";
     }
 
     /** Recomputes the day's totals from its raw rows. Runs inside locked(). */
@@ -560,7 +588,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         foreach (['entry', 'exit'] as $role) {
             $this->insertRows('analytics_visit_page_days', ['id', 'day', 'role', 'page_key', 'host', 'path', 'visits'], array_map(
                 static fn (array $r): array => [self::id($day, $role, (string) $r['page_key']), $day, $role, $r['page_key'], $r['host'], $r['path'], (int) $r['visits']],
-                $this->db->rawQuery($this->visitPagesSql('h.day = ?', $role, false), [$day]),
+                $this->db->rawQuery($this->visitPagesSql('h.day = ?', $role), [$day]),
             ));
         }
         foreach (self::DIMENSIONS as $dimension => $column) {

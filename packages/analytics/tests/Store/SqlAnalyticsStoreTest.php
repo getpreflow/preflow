@@ -52,6 +52,50 @@ final class SqlAnalyticsStoreTest extends TestCase
         $this->assertStringNotContainsString(self::ipHex('203.0.113.9'), $log);
     }
 
+    /**
+     * Entry, exit and devices read the raw rows of the open days only: with every day of the
+     * period final they read no raw row at all, and with one open day the raw query names that
+     * day, not the period's range (which would walk every retained row).
+     */
+    public function test_entry_exit_and_devices_read_raw_rows_of_open_days_only(): void
+    {
+        $this->db();
+        @mkdir($this->dir, 0777, true);
+        $collector = new DebugCollector();
+        $file = $this->dir . '/site.sqlite';
+        $db = new SqliteDriver(static fn (): \PDO => new \PDO('sqlite:' . $file), $collector);
+        Schema::ensure($db);
+        $store = new SqlAnalyticsStore($db);
+        $this->recordJourneys($store, '2026-11-28', self::T0 - 2 * 86400);
+        $this->recordJourneys($store, '2026-11-29', self::T0 - 86400);
+        $store->finalise('2026-11-28');
+        $store->finalise('2026-11-29');
+
+        $read = static function () use ($store): void {
+            $store->visitPages('2026-11-01', '2026-11-30', 'entry', 10, 0);
+            $store->visitPages('2026-11-01', '2026-11-30', 'exit', 10, 0);
+            $store->devices('2026-11-01', '2026-11-30', 'device', 10);
+        };
+        $rawReads = static fn (): array => array_values(array_filter(
+            $collector->getQueries(),
+            static fn (array $q): bool => str_contains((string) $q['sql'], 'analytics_hits'),
+        ));
+
+        $collector->reset();
+        $read();
+        $this->assertSame([], $rawReads(), 'no open day: no raw row is read');
+
+        $this->recordJourneys($store, self::DAY, self::T0);
+        $collector->reset();
+        $read();
+        $this->assertCount(3, $rawReads());
+        foreach ($rawReads() as $query) {
+            $this->assertContains(self::DAY, $query['bindings']);
+            $this->assertStringNotContainsString('h.day >=', (string) $query['sql'], 'the raw rows are not read by the range');
+            $this->assertStringContainsString('h.day IN (?)', (string) $query['sql']);
+        }
+    }
+
     protected function tearDown(): void
     {
         if ($this->dir !== '' && is_dir($this->dir)) {

@@ -513,6 +513,23 @@ trait AnalyticsStoreScenarios
         $this->assertPages([['path' => '/', 'visits' => 1], ['path' => '/a', 'visits' => 1]], $store->visitPages('2026-12-01', '2026-12-01', 'entry', 10, 0));
     }
 
+    /** Two final days that still have their raw rows and one open day: each day counts once. */
+    public function test_final_days_with_raw_rows_are_not_counted_twice(): void
+    {
+        $store = $this->store();
+        $this->recordJourneys($store, '2026-11-28', self::T0 - 2 * 86400);
+        $this->recordJourneys($store, '2026-11-29', self::T0 - 86400);
+        $store->finalise('2026-11-28');
+        $store->finalise('2026-11-29');
+        $this->recordJourneys($store, self::DAY, self::T0);
+        $this->assertTrue($store->hasRawRows('2026-11-28'));
+
+        $this->assertPages([['path' => '/', 'visits' => 3], ['path' => '/a', 'visits' => 3]], $store->visitPages('2026-11-28', self::DAY, 'entry', 10, 0));
+        $this->assertPages([['path' => '/a', 'visits' => 3], ['path' => '/b', 'visits' => 3]], $store->visitPages('2026-11-28', self::DAY, 'exit', 10, 0));
+        $this->assertSame([['name' => 'desktop', 'visitors' => 6]], $store->devices('2026-11-28', self::DAY, 'device', 10));
+        $this->assertPages([['path' => '/', 'visits' => 2], ['path' => '/a', 'visits' => 2]], $store->visitPages('2026-11-28', '2026-11-29', 'entry', 10, 0));
+    }
+
     public function test_schema_1_upgrades_to_2(): void
     {
         $db = $this->db();
