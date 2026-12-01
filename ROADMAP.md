@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-01 (v0.99.0)
+> Last updated: 2026-12-01 (v0.99.1)
 
 ## Current State
 
-**v0.99.0** — 12723 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.99.1** — 12723 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,9 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Upgrade patch (v0.99.1, released 2026-12-01):** a fix found on the first look at the Analytics page.
+  - **Fixed:** the chart's y labels (0, 10, 20 …) stood on the panel's left edge. `.folio-panel` sets its padding later in `admin.css` with the same specificity, so the chart panel's left padding for the labels was lost. The rule is now `.folio-panel.folio-analytics-chart-panel`, with 52px so five-digit labels fit.
+  - **Upgrading:** nothing to do.
 - **Analytics, release 2a (v0.99.0, released 2026-12-01):** the Folio dashboard for analytics: *Dashboard → Analytics*.
   - **Why:** the numbers were only reachable in PHP, GraphQL and REST. Staff now see them in the admin, with the same reader behind every figure.
   - **Added (analytics):**
