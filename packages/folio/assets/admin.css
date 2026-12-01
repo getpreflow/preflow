@@ -939,6 +939,20 @@ a.folio-activity-title:focus-visible { outline: none; border-radius: 4px; box-sh
 .folio-analytics-custom[hidden] { display: none; }
 .folio-analytics-problem { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--c-warning-soft); color: var(--c-warning); font-size: 13px; }
 .folio-analytics-range { margin: 0 0 16px; color: var(--c-text-subtle); font-size: 13px; }
+/* the chart over time: bars of the visitors per day, the previous period as a dashed line; today (and any day that may still change) hatched */
+.folio-analytics-chart-panel { margin: 0 0 16px; padding: 16px 16px 12px 44px; }
+.folio-analytics-chart { display: block; width: 100%; height: auto; overflow: visible; margin-bottom: 26px; }
+.folio-analytics-grid { stroke: var(--c-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.folio-analytics-axis { fill: var(--c-text-subtle); font-size: 18px; font-variant-numeric: tabular-nums; }
+.folio-analytics-bar { fill: var(--c-accent); }
+.folio-analytics-bar--provisional { fill: url(#folio-analytics-hatch); stroke: var(--c-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.folio-analytics-hatch-line { fill: var(--c-accent); opacity: .6; }
+.folio-analytics-previous { stroke: var(--c-text-muted); stroke-width: 2; stroke-dasharray: 6 5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.folio-analytics-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; font-size: 12px; color: var(--c-text-muted); }
+.folio-analytics-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.folio-analytics-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.folio-analytics-key--bar { background: var(--c-accent); }
+.folio-analytics-key--previous { height: 0; width: 16px; border-radius: 0; border-top: 2px dashed var(--c-text-muted); }
 @media (max-width: 600px) {
   .folio-activity-row { flex-wrap: wrap; }
   .folio-activity-meta { flex-direction: row; flex-basis: 100%; justify-content: flex-start; gap: 8px; max-width: none; padding-left: 36px; text-align: left; }

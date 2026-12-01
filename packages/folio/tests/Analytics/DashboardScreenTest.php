@@ -126,6 +126,21 @@ final class DashboardScreenTest extends TestCase
         $this->assertStringNotContainsString('<option value="custom" selected>', $html);
     }
 
+    #[RunInSeparateProcess]
+    public function test_the_chart_marks_today_as_provisional(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertMatchesRegularExpression('#<svg[^>]*class="folio-analytics-chart"[^>]*role="img"[^>]*aria-label="[^"]+"#', $html);
+        $this->assertSame(30, substr_count($html, 'class="folio-analytics-bar'), 'one bar per day, an empty period too');
+        $this->assertSame(1, substr_count($html, 'folio-analytics-bar folio-analytics-bar--provisional'), 'only today');
+        $this->assertStringContainsString('0 visitors (may still change)</title>', $html);
+        $this->assertStringNotContainsString('style=', $html);
+    }
+
     private function screen(string $uri): string
     {
         $response = $this->send($uri);

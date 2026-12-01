@@ -37,7 +37,7 @@
             <p class="folio-analytics-problem" role="alert">{{ t(period.problem) }}</p>
         {% endif %}
         <p class="folio-analytics-range">{{ period.from }} – {{ period.to }}</p>
-        {% block analytics_summary %}{% endblock %}
+        {% block analytics_summary %}{% include '@analytics/_chart.twig' %}{% endblock %}
         {% block analytics_panels %}{% endblock %}
     {% endif %}
 {% endblock %}

@@ -30,5 +30,14 @@ return [
         'visits' => 'Besuche',
         'page_views' => 'Seitenaufrufe',
     ],
+    'chart' => [
+        'title' => 'Verlauf',
+        'label' => 'Besucher pro Tag vom :from bis :to; die gestrichelte Linie ist der Zeitraum davor.',
+        'legend_period' => 'Dieser Zeitraum',
+        'legend_previous' => 'Zeitraum davor',
+        'unit' => ['visitors' => 'Besucher', 'visits' => 'Besuche', 'page_views' => 'Seitenaufrufe'],
+        'bar' => ':day: :value :unit',
+        'bar_provisional' => ':day: :value :unit (kann sich noch ändern)',
+    ],
     'extension' => ['label' => 'Analytics'],
 ];

@@ -19,7 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * screen counts and queries nothing.
  *
  * The view's data: state ('off', 'not_migrated' or 'ready'), period (Period), periods (the preset
- * and metric names the form offers) and, once the chart and panels exist, what the reader answered.
+ * and metric names the form offers) and, once ready, what the reader answered: chart (TimelineChart::build()).
  *
  * @since 0.99.0
  */
@@ -42,16 +42,26 @@ final class Dashboard
             return $this->view('not_migrated');
         }
 
-        return $this->view('ready', Period::fromQuery($request->getQueryParams(), $this->reader));
+        $period = Period::fromQuery($request->getQueryParams(), $this->reader);
+        $previous = $this->reader->summary($period->from, $period->to)['previous'];
+        $chart = TimelineChart::build(
+            $this->reader->timeline($period->from, $period->to),
+            $this->reader->timeline($previous['from'], $previous['to']),
+            $period->metric,
+        );
+
+        return $this->view('ready', $period, ['chart' => $chart]);
     }
 
-    private function view(string $state, ?Period $period = null): ScreenView
+    /** @param array<string, mixed> $more what the reader answered, by name */
+    private function view(string $state, ?Period $period = null, array $more = []): ScreenView
     {
         return new ScreenView('@analytics/dashboard.twig', [
             'state' => $state,
             'period' => $period,
             'presets' => Period::PRESETS,
             'metrics' => Period::METRICS,
+            ...$more,
         ]);
     }
 }

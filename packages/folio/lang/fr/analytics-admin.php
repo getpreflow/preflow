@@ -30,5 +30,14 @@ return [
         'visits' => 'Visites',
         'page_views' => 'Pages vues',
     ],
+    'chart' => [
+        'title' => 'Évolution',
+        'label' => 'Visiteurs par jour du :from au :to ; la ligne en pointillés est la période précédente.',
+        'legend_period' => 'Cette période',
+        'legend_previous' => 'Période précédente',
+        'unit' => ['visitors' => 'visiteurs', 'visits' => 'visites', 'page_views' => 'pages vues'],
+        'bar' => ':day : :value :unit',
+        'bar_provisional' => ':day : :value :unit (peut encore changer)',
+    ],
     'extension' => ['label' => 'Analytics'],
 ];

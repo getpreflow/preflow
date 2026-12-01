@@ -30,5 +30,14 @@ return [
         'visits' => 'Visits',
         'page_views' => 'Page views',
     ],
+    'chart' => [
+        'title' => 'Chart over time',
+        'label' => 'Visitors per day from :from to :to; the dashed line is the period before.',
+        'legend_period' => 'This period',
+        'legend_previous' => 'Previous period',
+        'unit' => ['visitors' => 'visitors', 'visits' => 'visits', 'page_views' => 'page views'],
+        'bar' => ':day: :value :unit',
+        'bar_provisional' => ':day: :value :unit (may still change)',
+    ],
     'extension' => ['label' => 'Analytics'],
 ];

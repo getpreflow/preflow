@@ -1,0 +1,28 @@
+{# The chart over time (Analytics\TimelineChart): a bar per day of the visitors, the previous period as a dashed line.
+   All geometry is SVG attributes (the CSP refuses style attributes); colours are the folio-analytics-* classes in admin.css.
+   The first <title> of each bar is the tooltip and the accessible text. #}
+{% set unit = t('analytics-admin.chart.unit.' ~ period.metric) %}
+<section class="folio-panel folio-analytics-chart-panel" aria-label="{{ t('analytics-admin.chart.title') }}">
+    <svg class="folio-analytics-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ t('analytics-admin.chart.label', {from: period.from, to: period.to, unit: unit}) }}" focusable="false">
+        <defs>
+            <pattern id="folio-analytics-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="folio-analytics-hatch-line" width="2.5" height="6"/></pattern>
+        </defs>
+        {% for tick in chart.ticks %}
+        <line class="folio-analytics-grid" x1="0" x2="{{ chart.width }}" y1="{{ tick.y }}" y2="{{ tick.y }}"/>
+        <text class="folio-analytics-axis folio-analytics-axis-y" x="-8" y="{{ tick.y }}" dy="4" text-anchor="end">{{ tick.label }}</text>
+        {% endfor %}
+        {% for bar in chart.bars %}
+        <rect class="folio-analytics-bar{{ bar.provisional ? ' folio-analytics-bar--provisional' : '' }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"><title>{{ t(bar.provisional ? 'analytics-admin.chart.bar_provisional' : 'analytics-admin.chart.bar', {day: bar.day, value: bar.value, unit: unit}) }}</title></rect>
+        {% endfor %}
+        {% if chart.previous %}
+        <polyline class="folio-analytics-previous" points="{{ chart.previous }}" fill="none"/>
+        {% endif %}
+        {% for label in chart.labels %}
+        <text class="folio-analytics-axis" x="{{ label.x }}" y="{{ chart.height + 20 }}" text-anchor="{{ loop.first ? 'start' : (loop.last ? 'end' : 'middle') }}">{{ label.label }}</text>
+        {% endfor %}
+    </svg>
+    <p class="folio-analytics-legend">
+        <span><span class="folio-analytics-key folio-analytics-key--bar" aria-hidden="true"></span>{{ t('analytics-admin.chart.legend_period') }}</span>
+        {% if chart.previous %}<span><span class="folio-analytics-key folio-analytics-key--previous" aria-hidden="true"></span>{{ t('analytics-admin.chart.legend_previous') }}</span>{% endif %}
+    </p>
+</section>
