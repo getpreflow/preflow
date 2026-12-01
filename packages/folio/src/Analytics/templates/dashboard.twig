@@ -27,6 +27,8 @@
                 <input type="date" name="to" value="{{ period.to }}" aria-label="{{ t('analytics-admin.period.to') }}">
                 <button type="submit" class="btn btn-secondary btn-sm">{{ t('analytics-admin.period.apply') }}</button>
             </span>
+            <input type="hidden" name="pages" value="{{ tabs.pages }}">
+            <input type="hidden" name="devices" value="{{ tabs.devices }}">
             <select name="metric" aria-label="{{ t('analytics-admin.metric.label') }}">
                 {% for metric in metrics %}
                 <option value="{{ metric }}"{% if metric == period.metric %} selected{% endif %}>{{ t('analytics-admin.metric.' ~ metric) }}</option>
@@ -37,7 +39,20 @@
             <p class="folio-analytics-problem" role="alert">{{ t(period.problem) }}</p>
         {% endif %}
         <p class="folio-analytics-range">{{ period.from }} – {{ period.to }}</p>
-        {% block analytics_summary %}{% include '@analytics/_chart.twig' %}{% endblock %}
-        {% block analytics_panels %}{% endblock %}
+        {% block analytics_summary %}
+        <ul class="folio-analytics-stats">
+            {% for stat in stats %}
+            <li class="folio-analytics-stat">
+                <span class="folio-analytics-stat-label">{{ t('analytics-admin.stat.' ~ stat.label) }}</span>
+                <strong class="folio-analytics-stat-value">{{ folio_number(stat.value) }}</strong>
+                <span class="folio-analytics-stat-change folio-analytics-stat-change--{{ stat.kind }}">{% if stat.kind == 'percent' %}{{ stat.percent > 0 ? '+' : '' }}{{ stat.percent|round(1) }}%{% elseif stat.kind == 'new' %}{{ t('analytics-admin.change.new') }}{% else %}–{% endif %}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        <p class="folio-analytics-note">{{ note }}</p>
+        {% if provisional %}<p class="folio-analytics-note folio-analytics-note--provisional">{{ t('analytics-admin.provisional') }}</p>{% endif %}
+        {% include '@analytics/_chart.twig' %}
+        {% endblock %}
+        {% block analytics_panels %}{% include '@analytics/_panels.twig' %}{% endblock %}
     {% endif %}
 {% endblock %}

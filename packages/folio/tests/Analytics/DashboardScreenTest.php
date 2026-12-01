@@ -141,6 +141,210 @@ final class DashboardScreenTest extends TestCase
         $this->assertStringNotContainsString('style=', $html);
     }
 
+    private const string GPT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; +https://openai.com/gptbot)';
+    private const string GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    private const string FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
+    private const string CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+    /** Records one request through the app's Recorder, $ago seconds before now (today, in the default period). */
+    private function hit(string $ip, string $userAgent = self::CHROME, string $path = '/', string $kind = 'html', int $ago = 0, string $host = 'example.test'): void
+    {
+        $this->session->container()->get(\Preflow\Analytics\Counting\Recorder::class)->record([
+            'ip' => $ip, 'userAgent' => $userAgent, 'accept' => 'text/html', 'acceptLanguage' => 'de-CH',
+            'host' => $host, 'path' => $path, 'query' => '', 'referrer' => null, 'kind' => $kind, 'at' => time() - $ago,
+        ]);
+    }
+
+    /** The label's stat: [value, change text]. */
+    private function stat(string $html, string $label): array
+    {
+        $this->assertMatchesRegularExpression('#<li class="folio-analytics-stat">\s*<span class="folio-analytics-stat-label">' . preg_quote($label, '#') . '</span>\s*<strong class="folio-analytics-stat-value">([^<]*)</strong>\s*<span class="folio-analytics-stat-change[^"]*">([^<]*)</span>#', $html, "the $label stat");
+        preg_match('#<span class="folio-analytics-stat-label">' . preg_quote($label, '#') . '</span>\s*<strong class="folio-analytics-stat-value">([^<]*)</strong>\s*<span class="folio-analytics-stat-change[^"]*">([^<]*)</span>#', $html, $m);
+
+        return [$m[1], $m[2]];
+    }
+
+    private function seeded(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->hit('198.51.100.1', self::CHROME, '/', ago: 60);
+        $this->hit('198.51.100.1', self::CHROME, '/about', ago: 30);
+        $this->hit('198.51.100.2', self::FIREFOX, '/');
+        $this->hit('203.0.113.9', self::GOOGLEBOT, '/robots');
+        $this->hit('203.0.113.10', self::GPT, '/guide');
+        $this->hit('198.51.100.3', self::CHROME, '/gone', 'not_found');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_top_row_shows_totals_and_changes(): void
+    {
+        $this->seeded();
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertSame(['2', 'new'], $this->stat($html, 'Visitors'));
+        $this->assertSame(['2', 'new'], $this->stat($html, 'Visits'));
+        $this->assertSame(['3', 'new'], $this->stat($html, 'Page views'));
+        $this->assertSame(['1', 'new'], $this->stat($html, 'AI agent requests'));
+        $this->assertSame(['1', 'new'], $this->stat($html, 'Other bot requests'));
+        $this->assertSame(['0', '–'], $this->stat($html, 'Suspected requests'));
+        $this->assertSame(['1', 'new'], $this->stat($html, 'Pages not found'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_percentage_change_comes_from_the_previous_period(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->hit('198.51.100.1', ago: 31 * 86400);
+        $this->hit('198.51.100.1');
+        $this->hit('198.51.100.2');
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertSame(['2', '+100%'], $this->stat($html, 'Visitors'));
+        $this->assertSame(['2', '+100%'], $this->stat($html, 'Page views'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_previous_period_of_zero_shows_new_not_infinity(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->hit('198.51.100.1');
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertSame(['1', 'new'], $this->stat($html, 'Visitors'));
+        $this->assertSame(['0', '–'], $this->stat($html, 'Other bot requests'));
+        $this->assertStringNotContainsStringIgnoringCase('inf', preg_replace('#<(style|svg|form)\b.*?</\1>#s', '', $html));
+        $this->assertStringNotContainsString('NAN', $html);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_the_note_and_the_provisional_line(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertStringContainsString('<p class="folio-analytics-note">A person who comes back on another day counts again.</p>', $html);
+        $this->assertStringContainsString('<p class="folio-analytics-note folio-analytics-note--provisional">This period includes days that may still change.</p>', $html);
+
+        $past = $this->screen('/folio/analytics?period=custom&from=2020-01-01&to=2020-01-31');
+        $this->assertStringContainsString('counts again.</p>', $past);
+        $this->assertStringNotContainsString('may still change.</p>', $past);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_pages_default_to_top_and_the_entry_tab_lists_entry_pages(): void
+    {
+        $this->seeded();
+
+        $top = $this->screen('/folio/analytics');
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?pages=entry"', $top);
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?pages=exit"', $top);
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?pages=top" aria-current="page">', $top, 'top is the current tab');
+
+        $entry = $this->screen('/folio/analytics?pages=entry');
+        $panel = $this->panel($entry, 'pages');
+        $this->assertMatchesRegularExpression('#<span class="folio-analytics-row-name">/about</span>#', $this->panel($top, 'pages'), 'top pages has /about');
+        $this->assertStringNotContainsString('>/about<', $panel, 'an exit page is no entry page');
+        $this->assertStringContainsString('>/<', $panel);
+        $this->assertStringContainsString('visits', $panel);
+
+        $exit = $this->panel($this->screen('/folio/analytics?pages=exit'), 'pages');
+        $this->assertStringContainsString('>/about<', $exit);
+
+        $fallback = $this->screen('/folio/analytics?pages=nonsense');
+        $this->assertSame($this->panel($top, 'pages'), $this->panel($fallback, 'pages'), 'an unknown tab is top');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_tabs_keep_the_other_parameters_and_the_form_keeps_the_tabs(): void
+    {
+        $this->seeded();
+
+        $html = $this->screen('/folio/analytics?period=7d&metric=visits&devices=os');
+
+        $this->assertStringContainsString('href="?period=7d&amp;metric=visits&amp;pages=entry&amp;devices=os"', $html);
+        $this->assertStringContainsString('href="?period=7d&amp;metric=visits&amp;devices=browser"', $html);
+        $this->assertStringContainsString('<input type="hidden" name="devices" value="os">', $html);
+        $this->assertStringContainsString('<input type="hidden" name="pages" value="top">', $html);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_devices_tab_browser(): void
+    {
+        $this->seeded();
+
+        $device = $this->panel($this->screen('/folio/analytics'), 'devices');
+        $browser = $this->panel($this->screen('/folio/analytics?devices=browser'), 'devices');
+
+        $this->assertStringNotContainsString('>Firefox<', $device);
+        $this->assertStringContainsString('>Firefox<', $browser);
+        $this->assertStringContainsString('>Chrome<', $browser);
+        $this->assertStringContainsString('visitors', $browser);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_ai_panel_lists_families_with_their_split(): void
+    {
+        $this->seeded();
+        $this->hit('203.0.113.10', self::GPT, '/guide.md', 'markdown');
+
+        $panel = $this->panel($this->screen('/folio/analytics'), 'ai');
+
+        $this->assertStringContainsString('>OpenAI<', $panel);
+        $this->assertStringContainsString('HTML 1 · Markdown 1 · llms.txt 0', $panel);
+        $this->assertStringContainsString('2 requests', $panel);
+        $this->assertMatchesRegularExpression('#<rect [^>]*width="100(\.0)?%"#', $panel, 'the largest row fills the meter');
+        $this->assertStringContainsString('>Googlebot<', $this->panel($this->screen('/folio/analytics'), 'bots'));
+        $this->assertStringContainsString('>/gone<', $this->panel($this->screen('/folio/analytics'), 'not-found'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_an_empty_period_says_nothing_yet_in_every_panel(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+
+        $html = $this->screen('/folio/analytics');
+
+        foreach (['pages', 'devices', 'ai', 'bots', 'not-found'] as $name) {
+            $this->assertStringContainsString('<p class="folio-analytics-empty">Nothing in this period yet.</p>', $this->panel($html, $name), $name);
+        }
+        $this->assertSame(['0', '–'], $this->stat($html, 'Visitors'));
+        $this->assertStringNotContainsString('style=', $html);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_path_is_escaped_and_the_host_shows_only_with_several_hosts(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->hit('198.51.100.1', path: '/<script>alert(1)</script>');
+
+        $html = $this->screen('/folio/analytics');
+        $this->assertStringContainsString('/&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('<script>alert(1)', $html);
+        $this->assertStringNotContainsString('<a href="/&lt;', $html, 'never a link to the live site');
+        $this->assertStringNotContainsString('folio-analytics-row-host', $html);
+
+        $this->hit('198.51.100.2', path: '/x', host: 'other.test');
+        $this->assertStringContainsString('<span class="folio-analytics-row-host">other.test</span>', $this->screen('/folio/analytics'));
+    }
+
+    /** The HTML of the panel section with the id folio-analytics-panel-$name. */
+    private function panel(string $html, string $name): string
+    {
+        $this->assertMatchesRegularExpression('#<section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-' . $name . '".*?</section>#s', $html, "panel $name");
+        preg_match('#<section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-' . $name . '".*?</section>#s', $html, $m);
+
+        return $m[0];
+    }
+
     private function screen(string $uri): string
     {
         $response = $this->send($uri);

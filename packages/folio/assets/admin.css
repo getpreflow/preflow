@@ -4527,3 +4527,31 @@ code.folio-redirect-to { color: var(--c-accent-text); }
 .folio-swatch-choice { display: inline-flex; align-items: center; gap: 6px; font-weight: normal; }
 .folio-swatch-choice input:checked + .folio-swatch { outline: 2px solid var(--c-accent); outline-offset: 2px; }
 .folio-code-language { font-family: var(--font-mono); font-size: .8em; padding: 1px 6px; border-radius: 4px; background: var(--c-accent-soft); color: var(--c-accent-text); }
+
+/* Analytics: the top row and the panels. */
+.folio-analytics-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 8px; padding: 0; list-style: none; }
+.folio-analytics-stat { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border: 1px solid var(--c-border); border-radius: var(--r); background: var(--c-surface); box-shadow: var(--shadow-sm); }
+.folio-analytics-stat-label { color: var(--c-text-muted); font-size: 12.5px; }
+.folio-analytics-stat-value { font-size: 24px; font-weight: 620; font-variant-numeric: tabular-nums; }
+.folio-analytics-stat-change { color: var(--c-text-subtle); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.folio-analytics-stat-change--new { color: var(--c-accent); }
+.folio-analytics-note { margin: 0 0 6px; color: var(--c-text-subtle); font-size: 12.5px; }
+.folio-analytics-note--provisional { color: var(--c-warning); }
+.folio-analytics-note:last-of-type { margin-bottom: 16px; }
+.folio-analytics-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.folio-analytics-panel-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+.folio-analytics-panel-head .folio-panel-title { margin: 0; }
+.folio-analytics-tabs { display: inline-flex; gap: 2px; }
+.folio-analytics-tab { padding: 3px 8px; border-radius: var(--r-sm); color: var(--c-text-muted); font-size: 12.5px; text-decoration: none; }
+.folio-analytics-tab:hover { background: var(--c-row-hover); }
+.folio-analytics-tab[aria-current="page"] { background: var(--c-row-hover); color: var(--c-text); font-weight: 560; }
+.folio-analytics-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.folio-analytics-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; font-size: 13px; }
+.folio-analytics-row-label { min-width: 0; }
+.folio-analytics-row-name { overflow-wrap: anywhere; font-weight: 520; }
+.folio-analytics-row-host { color: var(--c-text-subtle); font-size: 12px; }
+.folio-analytics-row-value { grid-column: 2; grid-row: 1; color: var(--c-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.folio-analytics-row-meta { grid-column: 1 / -1; color: var(--c-text-subtle); font-size: 12px; }
+.folio-analytics-meter { grid-column: 1 / -1; display: block; width: 100%; height: 4px; border-radius: 999px; background: var(--c-row-hover); overflow: hidden; }
+.folio-analytics-meter rect { fill: var(--c-accent); }
+.folio-analytics-empty { margin: 0; color: var(--c-text-subtle); font-size: 13px; }

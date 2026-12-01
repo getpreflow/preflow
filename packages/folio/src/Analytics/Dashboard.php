@@ -19,7 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * screen counts and queries nothing.
  *
  * The view's data: state ('off', 'not_migrated' or 'ready'), period (Period), periods (the preset
- * and metric names the form offers) and, once ready, what the reader answered: chart (TimelineChart::build()).
+ * and metric names the form offers) and, once ready, what the reader answered: chart (TimelineChart::build()), stats (the top row), note, provisional, tabs, pages_tabs, devices_tabs, and the panels' rows with a meter width (pages, devices, agents, bots, not_found, show_host).
  *
  * @since 0.99.0
  */
@@ -43,14 +43,77 @@ final class Dashboard
         }
 
         $period = Period::fromQuery($request->getQueryParams(), $this->reader);
-        $previous = $this->reader->summary($period->from, $period->to)['previous'];
+        $summary = $this->reader->summary($period->from, $period->to);
+        $previous = $summary['previous'];
         $chart = TimelineChart::build(
             $this->reader->timeline($period->from, $period->to),
             $this->reader->timeline($previous['from'], $previous['to']),
             $period->metric,
         );
 
-        return $this->view('ready', $period, ['chart' => $chart]);
+        $query = $request->getQueryParams();
+        $tabs = [
+            'pages' => Panels::tab($query['pages'] ?? null, Panels::PAGES),
+            'devices' => Panels::tab($query['devices'] ?? null, Panels::DEVICES),
+        ];
+        [$from, $to, $limit] = [$period->from, $period->to, Panels::ROWS];
+        $pages = match ($tabs['pages']) {
+            'entry' => $this->reader->entryPages($from, $to, $limit),
+            'exit' => $this->reader->exitPages($from, $to, $limit),
+            default => $this->reader->topPages($from, $to, 'visitor', null, $limit),
+        };
+        $notFound = $this->reader->notFound($from, $to, $limit);
+        $devices = $this->reader->devices($from, $to, $tabs['devices'], $limit);
+
+        return $this->view('ready', $period, [
+            'chart' => $chart,
+            'stats' => $this->stats($summary),
+            'note' => $summary['note'],
+            'provisional' => $summary['provisional_days'] !== [],
+            'tabs' => $tabs,
+            'pages_tabs' => Panels::links($query, $tabs, 'pages', Panels::PAGES),
+            'devices_tabs' => Panels::links($query, $tabs, 'devices', Panels::DEVICES),
+            'pages' => Panels::meter($pages, $tabs['pages'] === 'top' ? 'views' : 'visits'),
+            'devices' => Panels::meter($devices, 'visitors'),
+            'agents' => Panels::meter($this->reader->aiAgents($from, $to), 'requests'),
+            'bots' => Panels::meter($this->reader->bots($from, $to, $limit), 'requests'),
+            'not_found' => Panels::meter($notFound, 'views'),
+            'show_host' => Panels::severalHosts($pages, $notFound),
+        ]);
+    }
+
+    /**
+     * The top row: label key, value, and the change against the previous period ("kind": percent
+     * from the reader's change(), "new" when there was nothing before, "none" when both are 0).
+     *
+     * @param array<string, mixed> $summary AnalyticsReader::summary()
+     * @return list<array{label: string, value: int, kind: string, percent: ?float}>
+     */
+    private function stats(array $summary): array
+    {
+        $now = $summary['totals'];
+        $before = $summary['previous_totals'];
+        $pairs = [
+            'visitors' => [$now['visitor']['visitors'], $before['visitor']['visitors']],
+            'visits' => [$now['visitor']['visits'], $before['visitor']['visits']],
+            'page_views' => [$now['visitor']['page_views'], $before['visitor']['page_views']],
+            'ai' => [$now['ai']['page_views'], $before['ai']['page_views']],
+            'bot' => [$now['bot']['page_views'], $before['bot']['page_views']],
+            'suspected' => [$now['suspected']['page_views'], $before['suspected']['page_views']],
+            'not_found' => [$now['not_found'], $before['not_found']],
+        ];
+        $stats = [];
+        foreach ($pairs as $label => [$value, $previous]) {
+            $percent = AnalyticsReader::change($value, $previous);
+            $stats[] = [
+                'label' => $label,
+                'value' => $value,
+                'percent' => $percent,
+                'kind' => $percent !== null ? 'percent' : ($value > 0 ? 'new' : 'none'),
+            ];
+        }
+
+        return $stats;
     }
 
     /** @param array<string, mixed> $more what the reader answered, by name */

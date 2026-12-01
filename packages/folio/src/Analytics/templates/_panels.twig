@@ -1,0 +1,87 @@
+{# The panels (Analytics\Dashboard, ten rows each): a name, a number and a thin meter. The meter is an SVG rect whose width is a percentage
+   of the panel's largest row (an attribute, never a style). Paths and names are text, never links to the live site; twig escapes them.
+   A host shows only when the rows span several hosts (show_host). Tabs are plain links that keep the other query parameters. #}
+{% macro meter(width) %}<svg class="folio-analytics-meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect x="0" y="0" width="{{ width }}%" height="4"/></svg>{% endmacro %}
+{% macro tabs(links, group) %}
+    <nav class="folio-analytics-tabs" aria-label="{{ t('analytics-admin.tabs.' ~ group) }}">
+        {% for link in links %}<a class="folio-analytics-tab" href="{{ link.href }}"{% if link.active %} aria-current="page"{% endif %}>{{ t('analytics-admin.tab.' ~ link.key) }}</a>{% endfor %}
+    </nav>
+{% endmacro %}
+{% import _self as ui %}
+<div class="folio-analytics-panels">
+    <section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-pages" aria-label="{{ t('analytics-admin.panel.pages') }}">
+        <header class="folio-analytics-panel-head"><h2 class="folio-panel-title">{{ t('analytics-admin.panel.pages') }}</h2>{{ ui.tabs(pages_tabs, 'pages') }}</header>
+        {% if pages %}
+        <ol class="folio-analytics-rows">
+            {% for row in pages %}
+            <li class="folio-analytics-row">
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.path }}</span>{% if show_host %} <span class="folio-analytics-row-host">{{ row.host }}</span>{% endif %}</span>
+                <span class="folio-analytics-row-value">{{ folio_number(tabs.pages == 'top' ? row.views : row.visits) }} {{ t('analytics-admin.unit.' ~ (tabs.pages == 'top' ? 'views' : 'visits')) }}</span>
+                {{ ui.meter(row.width) }}
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}<p class="folio-analytics-empty">{{ t('analytics-admin.empty') }}</p>{% endif %}
+    </section>
+
+    <section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-devices" aria-label="{{ t('analytics-admin.panel.devices') }}">
+        <header class="folio-analytics-panel-head"><h2 class="folio-panel-title">{{ t('analytics-admin.panel.devices') }}</h2>{{ ui.tabs(devices_tabs, 'devices') }}</header>
+        {% if devices %}
+        <ol class="folio-analytics-rows">
+            {% for row in devices %}
+            <li class="folio-analytics-row">
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.name }}</span></span>
+                <span class="folio-analytics-row-value">{{ folio_number(row.visitors) }} {{ t('analytics-admin.unit.visitors') }}</span>
+                {{ ui.meter(row.width) }}
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}<p class="folio-analytics-empty">{{ t('analytics-admin.empty') }}</p>{% endif %}
+    </section>
+
+    <section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-ai" aria-label="{{ t('analytics-admin.panel.ai') }}">
+        <header class="folio-analytics-panel-head"><h2 class="folio-panel-title">{{ t('analytics-admin.panel.ai') }}</h2></header>
+        {% if agents %}
+        <ol class="folio-analytics-rows">
+            {% for row in agents|slice(0, 10) %}
+            <li class="folio-analytics-row">
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.family }}</span> <span class="folio-analytics-row-host">{{ row.kind }}</span></span>
+                <span class="folio-analytics-row-value">{{ folio_number(row.requests) }} {{ t('analytics-admin.unit.requests') }}</span>
+                <span class="folio-analytics-row-meta">{{ t('analytics-admin.ai.split', {html: row.by_kind.html, markdown: row.by_kind.markdown, llms: row.by_kind.llms}) }}</span>
+                {{ ui.meter(row.width) }}
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}<p class="folio-analytics-empty">{{ t('analytics-admin.empty') }}</p>{% endif %}
+    </section>
+
+    <section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-bots" aria-label="{{ t('analytics-admin.panel.bots') }}">
+        <header class="folio-analytics-panel-head"><h2 class="folio-panel-title">{{ t('analytics-admin.panel.bots') }}</h2></header>
+        {% if bots %}
+        <ol class="folio-analytics-rows">
+            {% for row in bots %}
+            <li class="folio-analytics-row">
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.name }}</span></span>
+                <span class="folio-analytics-row-value">{{ folio_number(row.requests) }} {{ t('analytics-admin.unit.requests') }}</span>
+                {{ ui.meter(row.width) }}
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}<p class="folio-analytics-empty">{{ t('analytics-admin.empty') }}</p>{% endif %}
+    </section>
+
+    <section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-not-found" aria-label="{{ t('analytics-admin.panel.not_found') }}">
+        <header class="folio-analytics-panel-head"><h2 class="folio-panel-title">{{ t('analytics-admin.panel.not_found') }}</h2></header>
+        {% if not_found %}
+        <ol class="folio-analytics-rows">
+            {% for row in not_found %}
+            <li class="folio-analytics-row">
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ row.path }}</span>{% if show_host %} <span class="folio-analytics-row-host">{{ row.host }}</span>{% endif %}</span>
+                <span class="folio-analytics-row-value">{{ folio_number(row.views) }} {{ t('analytics-admin.unit.views') }}</span>
+                {{ ui.meter(row.width) }}
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}<p class="folio-analytics-empty">{{ t('analytics-admin.empty') }}</p>{% endif %}
+    </section>
+</div>
