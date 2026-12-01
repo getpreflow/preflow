@@ -6,6 +6,7 @@ namespace Preflow\Analytics;
 
 use Preflow\Analytics\Classify\AiAgents;
 use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Classify\FileCache;
 use Preflow\Analytics\Counting\AnalyticsObserver;
 use Preflow\Analytics\Counting\Recorder;
 use Preflow\Analytics\Http\AnalyticsRoutes;
@@ -94,7 +95,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
             self::timezone($c, $config),
             $config->retentionDays,
         ));
-        $container->singleton(Classifier::class, static fn (): Classifier => new Classifier(new AiAgents($config->aiAgents)));
+        $container->singleton(Classifier::class, static fn (): Classifier => new Classifier(
+            new AiAgents($config->aiAgents),
+            cache: new FileCache($basePath . '/storage/analytics/cache'),
+        ));
         $container->singleton(Recorder::class, static fn (Container $c): Recorder => new Recorder(
             store: $c->get(AnalyticsStore::class),
             classifier: $c->get(Classifier::class),

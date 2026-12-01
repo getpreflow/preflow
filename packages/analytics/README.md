@@ -86,6 +86,11 @@ Each request the site answers is looked at once, whoever answered it: a page, th
 Markdown view or `/llms.txt`. The work runs after the response has gone out, so a visitor never
 waits for it, and if it fails the page is unchanged (one warning is logged).
 
+What it costs: the user agent is read by DeviceDetector, whose rules are YAML that takes about
+0.3 s of CPU to parse. The parsed rules are kept as PHP files in `storage/analytics/cache`
+(written on the first counted request; opcache keeps them compiled), so a fresh PHP process
+classes a request in about 40 to 60 ms instead.
+
 - Counted: a `GET` answered `200` with HTML (`html`), Markdown (`markdown`), `/llms.txt` or
   `/llms-full.txt` (`llms`), or an RSS, Atom or JSON feed (`feed`). A `GET` answered `404` with
   HTML is counted as `not_found`, apart from page views.

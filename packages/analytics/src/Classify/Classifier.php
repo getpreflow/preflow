@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Analytics\Classify;
 
+use DeviceDetector\Cache\CacheInterface;
 use DeviceDetector\DeviceDetector;
 
 /**
@@ -26,6 +27,8 @@ use DeviceDetector\DeviceDetector;
  * without its signal as any non-empty value), since only whether a header is there counts.
  *
  * One classifier reuses one DeviceDetector; keep it for many requests (a re-score of a day).
+ * DeviceDetector parses its YAML rules on first use (about 0.3 s of CPU); give it a FileCache so
+ * the next process reads them parsed (the provider does, in storage/analytics/cache).
  *
  * @since 0.98.0
  */
@@ -36,11 +39,16 @@ final class Classifier
 
     private readonly DeviceDetector $detector;
 
+    /** @param CacheInterface|null $cache where DeviceDetector keeps its parsed rules (FileCache); null: this process only */
     public function __construct(
         private readonly AiAgents $agents = new AiAgents(),
         private readonly UserAgentRules $rules = new UserAgentRules(),
+        ?CacheInterface $cache = null,
     ) {
         $this->detector = new DeviceDetector();
+        if ($cache !== null) {
+            $this->detector->setCache($cache);
+        }
     }
 
     /**

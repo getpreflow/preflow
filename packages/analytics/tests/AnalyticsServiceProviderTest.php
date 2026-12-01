@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Tests;
 
 use Preflow\Analytics\AnalyticsConfig;
+use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\NullAnalyticsStore;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
@@ -41,6 +42,15 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->assertFileExists($this->dir . '/storage/analytics/analytics.sqlite');
         $site = $c->get(DataManager::class)->raw("SELECT name FROM sqlite_master WHERE name LIKE 'analytics_%'", [], 'sqlite');
         $this->assertSame([], $site, 'nothing in the site\'s own database');
+    }
+
+    public function test_the_classifier_keeps_its_parsed_rules_in_storage(): void
+    {
+        $this->analytics(['enabled' => true]);
+
+        $this->app()->container()->get(Classifier::class)->classify('Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0', [], null);
+
+        $this->assertNotEmpty(glob($this->dir . '/storage/analytics/cache/*.php') ?: [], 'DeviceDetector\'s rules, as PHP files');
     }
 
     public function test_a_named_sql_storage_is_used(): void
