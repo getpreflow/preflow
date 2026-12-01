@@ -162,7 +162,7 @@ final class AnalyticsReader
     }
 
     /**
-     * The visitors' devices by DEVICES dimension (device type, browser or operating system),
+     * The visitors' devices by dimension (device type, browser or operating system),
      * most visitors first, 'unknown' where the client was not recognised. The visitor class only.
      * Visitors are counted per day and added up over the period, like every visitor count here
      * (NOTE). A store without VisitStats answers [].
