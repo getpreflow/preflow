@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-01 (v0.98.1)
+> Last updated: 2026-12-01 (v0.99.0)
 
 ## Current State
 
-**v0.98.1** — 12645 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.99.0** — 12723 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,7 +525,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
-- **Analytics, release 2a (v0.99.0):** the Folio dashboard for analytics: *Dashboard → Analytics*.
+- **Analytics, release 2a (v0.99.0, released 2026-12-01):** the Folio dashboard for analytics: *Dashboard → Analytics*.
   - **Why:** the numbers were only reachable in PHP, GraphQL and REST. Staff now see them in the admin, with the same reader behind every figure.
   - **Added (analytics):**
     - Store schema 2: entry pages, exit pages and devices (device type, browser, operating system) per day, kept only for the `visitor` class. `preflow migrate` makes it and fills past days that still have raw rows.
