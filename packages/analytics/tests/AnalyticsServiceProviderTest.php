@@ -56,7 +56,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $db->execute('UPDATE analytics_meta SET value = ? WHERE name = ?', ['1', 'schema_version']);
 
         $this->assertSame(
-            ['created the analytics tables (schema 2)', 'filled entry, exit and device totals for 1 days'],
+            ['upgraded the analytics tables from schema 1 to 2', 'filled entry, exit and device totals for 1 day'],
             $step(),
             'only the final day that still has raw rows is rebuilt',
         );

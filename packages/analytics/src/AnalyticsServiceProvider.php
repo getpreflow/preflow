@@ -87,13 +87,16 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $container->singleton(AnalyticsStore::class, static fn (Container $c): AnalyticsStore => $c->get(SqlAnalyticsStore::class));
         $container->get(MigrationRegistry::class)->afterMigrate(
             'analytics.tables',
-            // migrate prints the lines a step returns: one when the tables were made, none when current.
+            // migrate prints the lines a step returns: one when the tables were made or upgraded, none when current.
             static function () use ($container): array {
                 $store = $container->get(SqlAnalyticsStore::class);
+                $before = Schema::version($store->db());
                 if (!Schema::ensure($store->db())) {
                     return [];
                 }
-                $lines = ['created the analytics tables (schema ' . Schema::VERSION . ')'];
+                $lines = [$before === 0
+                    ? 'created the analytics tables (schema ' . Schema::VERSION . ')'
+                    : "upgraded the analytics tables from schema {$before} to " . Schema::VERSION];
                 // Final days from before schema 2 have no entry, exit or device totals yet: rebuild
                 // those whose raw rows are still kept. Older days stay without them.
                 $filled = 0;
@@ -104,7 +107,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
                     }
                 }
                 if ($filled > 0) {
-                    $lines[] = "filled entry, exit and device totals for {$filled} days";
+                    $lines[] = "filled entry, exit and device totals for {$filled} " . ($filled === 1 ? 'day' : 'days');
                 }
 
                 return $lines;
