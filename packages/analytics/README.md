@@ -25,7 +25,8 @@ nothing per request.
   make the visitor hash and to look up the network it belongs to. Then it is dropped. It is not
   in a row, a log line or the debug toolbar. A failure is logged by its class name only, because
   a driver's message could quote the address.
-- **A cookie or a session.** Nothing is set, nothing is read.
+- **A cookie or a session.** Nothing is set or started. (To leave out signed-in staff, the
+  staff check reads a session the site already has.)
 
 A visitor is this hash, in words: the first 32 hex characters of an HMAC-SHA256 of the client's
 network and the user agent, keyed with the day's random salt and the site URL. The "network" is
@@ -41,23 +42,24 @@ and device the user agent names. Raw request rows are deleted after `retention_d
 
 ## Install
 
-```
-composer require preflow/analytics
-php preflow migrate
-```
+In this order:
 
-- Add `Preflow\Analytics\AnalyticsServiceProvider` to `config/providers.php`.
-- Turn it on in `config/analytics.php`:
+1. `composer require preflow/analytics`
+2. Add `Preflow\Analytics\AnalyticsServiceProvider` to `config/providers.php`.
+3. Turn it on in `config/analytics.php`:
 
-  ```php
-  return [
-      'enabled' => true,
-  ];
-  ```
+   ```php
+   return [
+       'enabled' => true,
+   ];
+   ```
 
-- `preflow migrate` creates the `analytics_*` tables (the step `analytics.tables`). A request
-  never creates a table. Until you have migrated, requests are not counted and one warning says
-  so.
+4. `php preflow migrate`
+
+Turn it on before you migrate: the step that creates the `analytics_*` tables
+(`analytics.tables`) is registered only while analytics is on. A request never creates a table.
+Until you have migrated, requests are not counted and one warning says so.
+
 - The cron line is the one the site already has for `preflow/devtools`. `pages:work` also runs
   the analytics background work (see "Days"):
 
@@ -139,7 +141,9 @@ its end plus 2 hours has passed. A date in the future comes back as a provisiona
   DB-IP's free ASN list (monthly) and the AWS, Google Cloud, Oracle and DigitalOcean ranges. A
   network is a datacenter when it comes from a cloud list or its name matches a datacenter name
   (the shipped list plus `datacenter_names`). A source that fails keeps its last import. Run it
-  monthly.
+  monthly, at a quiet hour: each source is imported in one transaction, and on the default
+  SQLite file a request counted during the import cannot write (it is not counted, and one
+  warning is logged).
 - `preflow analytics:rescore <from> [<to>]` (days as `YYYY-MM-DD`) classes the raw rows of those
   days again with the current lists and rules, then rebuilds their totals. A final day stays
   final. If any day of the range has lost its raw rows to pruning, nothing is re-scored and the
@@ -223,6 +227,10 @@ signed in without `analytics.view` gets 403.
 
 A resolver is a plain call to the reader. With any GraphQL library, a field resolves like this:
 
+`$container` is the app's container (`$app->container()`), and `$access` is
+`Preflow\Auth\Access\Access` from it (`$container->get(Access::class)`), which exists only with
+`preflow/auth`:
+
 ```php
 'analyticsTopPages' => static function (array $args) use ($container, $access): array {
     if (!$access->can('analytics.view')) {
@@ -239,7 +247,10 @@ The reader does not check who asks: the resolver does, as above.
 
 ## Permissions
 
-`analytics.view` reads the stats; `analytics.manage` re-scores days and updates lists. Both are
+`analytics.view` reads the stats: the REST routes check it, and a GraphQL resolver checks it
+itself (see above). `analytics.manage` is declared for the re-score and list actions, for an
+admin screen that offers them; the CLI commands (`analytics:rescore`, `analytics:lists`,
+`analytics:prune`) check no permission, as whoever runs them already has the server. Both are
 declared in the group "Analytics" when `preflow/auth` is installed. With the default access
 resolver every staff user holds `analytics.view`.
 

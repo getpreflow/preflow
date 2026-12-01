@@ -11,7 +11,9 @@ namespace Preflow\Core\Http;
  *     $container->get(ResponseObservers::class)->add(new CountVisits(...));
  *
  * The kernel takes the registry when boot ends, and only when it holds an observer: an app
- * without one pays nothing per request, and an observer added after boot is never called.
+ * without one pays nothing per request. So when no observer was added by the end of boot, one
+ * added later is never called; when one was, the kernel holds this registry and also calls
+ * observers added after boot.
  *
  * @since 0.98.0
  */
