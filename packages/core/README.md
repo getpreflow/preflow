@@ -1439,6 +1439,31 @@ app/pages/_errors/error.twig   any status without a page of its own (optional)
 - Error pages are never stored by the page cache, so every 404 (bots' probes too) renders your
   layout. Keep the 404 page light.
 
+### Response observers, background work and `ClientIp` (0.98)
+
+Some features need to look at every answer the site gives (counting visits) or do slow work
+outside any request (pruning old rows). Without a hook, each package would wrap the whole
+pipeline in a middleware, and a middleware never sees the 404 page, which the Kernel renders
+outside the pipeline.
+
+- **`Preflow\Core\Http\ResponseObserver`** has one method, `observe($request, $response)`. Add
+  one with `$container->get(ResponseObservers::class)->add($observer)`. The Kernel shows it the
+  final response of each request that came from outside, whoever answered it: a route, the page
+  cache, a 404 error page. Internal renders (a page cache rebuild, a preview, an audit) are not
+  shown. An observer only looks; it cannot change the response. One that throws is logged as a
+  warning and the response goes out as it was. For slow work, call `Application::afterResponse()`.
+- **`Preflow\Core\Work\BackgroundWork`** has `name()` and `run(float $budgetSeconds)`. Add one
+  with `$container->get(BackgroundWorks::class)->add($work)`. `preflow pages:work` (the cron)
+  runs each one after the page cache queue, with the time left of its budget. A work that throws
+  is printed and logged; the others still run.
+- **`Preflow\Core\Http\ClientIp::of($request)`** is the client's address: `REMOTE_ADDR`, never
+  a forwarded header, because any client can send those. A site behind a proxy sets
+  `REMOTE_ADDR` in its server config. `ClientIp::network($ip)` is the network a client counts as:
+  an IPv6 address by its /64 prefix, an IPv4-mapped address as IPv4, IPv4 as it is. Keep the
+  address in memory; hash it before anything is stored or logged.
+
+`preflow/analytics` is built on these three.
+
 ### Non-public paths
 
 `Preflow\Core\Http\NonPublicPaths` is a list of path prefixes that are not public pages. The

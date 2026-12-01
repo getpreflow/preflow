@@ -307,6 +307,11 @@ default). Run it every minute from the cron:
 The queue's leases keep it and the after-response work from building one page twice. With
 the cache off, or `app.debug` on, it rebuilds nothing.
 
+After the queue, `pages:work` runs the background work the app registered
+(`Preflow\Core\Work\BackgroundWorks`, since 0.98), such as analytics finalising finished days. Each
+gets what is left of the budget, also with the page cache off. A work that throws is printed and
+logged, the others still run, and the exit code is 1.
+
 ```
 php preflow pages:work
 # Rebuilt 12 page(s) in 1.4 s; 0 queued.
