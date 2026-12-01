@@ -11,8 +11,8 @@ use Preflow\Analytics\Store\AnalyticsStore;
  * (AnalyticsStore::replaceNetworks()), one source each:
  *
  * - dbip-asn: DB-IP's free ASN list (CSV, monthly: this month's file, or last month's while this
- *   month's is not out yet). A range is a datacenter when its name matches a datacenter name:
- *   the shipped DATACENTER_NAMES plus the site's datacenter_names;
+ *   month's is not out yet). A range is a datacenter when its name matches a datacenter name
+ *   (DatacenterNames: the shipped names plus the site's datacenter_names);
  * - aws, google-cloud, oracle-cloud, digitalocean: the clouds' published ranges, each a
  *   datacenter, named after the cloud.
  *
@@ -26,12 +26,6 @@ use Preflow\Analytics\Store\AnalyticsStore;
  */
 final class NetworkLists
 {
-    /** Network names that mark a datacenter, matched in a range's name without case, spaces or punctuation. */
-    public const array DATACENTER_NAMES = [
-        'Amazon', 'Google', 'Microsoft', 'Oracle', 'DigitalOcean', 'Hetzner', 'OVH', 'Linode', 'Akamai', 'Contabo',
-        'Tencent', 'Alibaba', 'Huawei Cloud', 'Scaleway', 'Vultr', 'Leaseweb', 'M247', 'Choopa', 'Hostinger', 'IONOS',
-    ];
-
     /** The DB-IP list's URL; %s is the month (YYYY-MM). */
     public const string DBIP_URL = 'https://download.db-ip.com/free/dbip-asn-lite-%s.csv.gz';
 
@@ -48,6 +42,8 @@ final class NetworkLists
 
     private readonly \Closure $fetch;
 
+    private readonly DatacenterNames $datacenters;
+
     /**
      * @param list<string> $datacenterNames the site's datacenter_names
      * @param (\Closure(string): string)|null $fetch url → body, throwing on a failure (default: get())
@@ -55,10 +51,11 @@ final class NetworkLists
     public function __construct(
         private readonly AnalyticsStore $store,
         private readonly string $dir,
-        private readonly array $datacenterNames = [],
+        array $datacenterNames = [],
         ?\Closure $fetch = null,
     ) {
         $this->fetch = $fetch ?? self::get(...);
+        $this->datacenters = new DatacenterNames($datacenterNames);
     }
 
     /**
@@ -94,27 +91,6 @@ final class NetworkLists
         }
 
         return $results;
-    }
-
-    /**
-     * Whether a network's name matches a datacenter name (the shipped ones and $extra).
-     *
-     * @param list<string> $extra the site's datacenter_names
-     */
-    public static function isDatacenter(string $name, array $extra): bool
-    {
-        $name = self::squash($name);
-        if ($name === '') {
-            return false;
-        }
-        foreach ([...self::DATACENTER_NAMES, ...$extra] as $datacenter) {
-            $datacenter = self::squash($datacenter);
-            if ($datacenter !== '' && str_contains($name, $datacenter)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /** An address as the 32 hex characters of its 16 bytes (IPv4 as IPv4-mapped IPv6); null if it is none. */
@@ -258,7 +234,7 @@ final class NetworkLists
                     'end_hex' => $end,
                     'asn' => $asn === 0 ? null : $asn,
                     'name' => $name === '' ? ($asn !== null ? 'AS' . $asn : 'unknown') : $name,
-                    'datacenter' => self::isDatacenter($name, $this->datacenterNames),
+                    'datacenter' => $this->datacenters->matches($name),
                 ];
             }
         } finally {
@@ -296,11 +272,5 @@ final class NetworkLists
                 yield ['start_hex' => $range[0], 'end_hex' => $range[1], 'asn' => null, 'name' => $name, 'datacenter' => true];
             }
         }
-    }
-
-    /** Lowercase letters and digits only: "Huawei Cloud" matches "HUAWEI-CLOUDS". */
-    private static function squash(string $name): string
-    {
-        return (string) preg_replace('/[^a-z0-9]/', '', strtolower($name));
     }
 }

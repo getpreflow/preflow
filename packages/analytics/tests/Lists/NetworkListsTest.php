@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Tests\Lists;
 
 use Preflow\Analytics\Console\ListsCommand;
+use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Lists\NetworkLists;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Tests\AnalyticsAppTestCase;
@@ -61,11 +62,19 @@ final class NetworkListsTest extends AnalyticsAppTestCase
         $this->assertSame(['name' => 'Example Hosting', 'asn' => 64502, 'datacenter' => true], $this->network('203.0.113.100'));
         $this->assertSame(['name' => 'Example Telecom, Inc.', 'asn' => 64501, 'datacenter' => false], $this->network('198.51.100.7'));
 
-        $this->assertTrue(NetworkLists::isDatacenter('HETZNER-AS', []));
-        $this->assertTrue(NetworkLists::isDatacenter('DIGITALOCEAN-ASN', []));
-        $this->assertTrue(NetworkLists::isDatacenter('Huawei Clouds', []));
-        $this->assertTrue(NetworkLists::isDatacenter('example-hosting ltd', ['Example Hosting']));
-        $this->assertFalse(NetworkLists::isDatacenter('Example Telecom', ['Example Hosting']));
+        // Whole tokens, in order; a plural or suffix only on the last ("Huawei Cloud" in "HUAWEI-CLOUDS").
+        $shipped = new DatacenterNames();
+        foreach (['AMAZON-02', 'Hetzner Online GmbH', 'HUAWEI-CLOUDS', 'OVH SAS', 'HETZNER-AS', 'DIGITALOCEAN-ASN', 'M247 Europe SRL', 'IONOS SE'] as $name) {
+            $this->assertTrue($shipped->matches($name), $name);
+        }
+        // Residential and other networks whose names merely contain a datacenter name.
+        foreach (['Google Fiber', 'GOOGLE-FIBER', 'Amazonas Telecom', 'Amazonia Net', 'Telecommunication Osnabrück', 'NOVHOST', 'XM2470 Net', ''] as $name) {
+            $this->assertFalse($shipped->matches($name), $name);
+        }
+        $site = new DatacenterNames(['Example Hosting']);
+        $this->assertTrue($site->matches('example-hosting ltd'));
+        $this->assertFalse($site->matches('Example Telecom'));
+        $this->assertFalse($site->matches('Example Hostingplus'));
     }
 
     public function test_a_failed_source_keeps_its_last_import(): void

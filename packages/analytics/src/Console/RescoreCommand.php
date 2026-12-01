@@ -7,7 +7,7 @@ namespace Preflow\Analytics\Console;
 use Preflow\Analytics\AnalyticsConfig;
 use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\DayTotals;
-use Preflow\Analytics\Lists\NetworkLists;
+use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Core\Application;
 use Preflow\DevTools\Command\CommandInterface;
@@ -107,10 +107,11 @@ final class RescoreCommand implements CommandInterface
                 return 0;
             }
 
+            $datacenters = new DatacenterNames($config->datacenterNames);
             $reclassify = static fn (array $row): array => $classifier->classify(
                 (string) $row['userAgent'],
                 self::headers($row['signals']),
-                self::network($row, $config->datacenterNames),
+                self::network($row, $datacenters),
             )->toArray();
             foreach ($rescore as $day) {
                 $store->rebuild($day, $reclassify);
@@ -161,16 +162,15 @@ final class RescoreCommand implements CommandInterface
      * signal or its name matches a datacenter name now.
      *
      * @param array<string, mixed> $row
-     * @param list<string> $datacenterNames
      * @return array{name: string, asn: ?int, datacenter: bool}|null
      */
-    private static function network(array $row, array $datacenterNames): ?array
+    private static function network(array $row, DatacenterNames $datacenters): ?array
     {
         $name = $row['network'] ?? null;
         if (!is_string($name) || $name === '') {
             return null;
         }
-        $datacenter = NetworkLists::isDatacenter($name, $datacenterNames);
+        $datacenter = $datacenters->matches($name);
         foreach (is_array($row['signals'] ?? null) ? $row['signals'] : [] as $signal) {
             if (is_string($signal) && str_starts_with($signal, 'net:dc:')) {
                 $datacenter = true;
