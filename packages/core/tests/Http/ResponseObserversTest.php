@@ -169,6 +169,34 @@ final class ResponseObserversTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_a_throwing_logger_leaves_the_response_unchanged(): void
+    {
+        $logger = new class extends AbstractLogger {
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                throw new \RuntimeException('the log file is not writable');
+            }
+        };
+        $throwing = new class implements ResponseObserver {
+            public function observe(ServerRequestInterface $request, ResponseInterface $response): void
+            {
+                throw new \RuntimeException('the store is locked');
+            }
+        };
+        $after = self::recorder();
+        $plain = self::get($this->app([]), '/a');
+
+        $response = self::get($this->app([$throwing, $after], $logger), '/a');
+
+        $this->assertSame($plain->getStatusCode(), $response->getStatusCode());
+        $this->assertSame((string) $plain->getBody(), (string) $response->getBody());
+        $this->assertCount(1, $after->seen, 'the next observer still runs');
+        $log = (string) @file_get_contents($this->dir . '/php.log');
+        $this->assertStringContainsString('the store is locked', $log, 'PHP\'s error log gets the same message');
+        $this->assertStringNotContainsString('192.0.2.4', $log);
+    }
+
+    #[RunInSeparateProcess]
     public function test_without_observers_nothing_is_called(): void
     {
         $app = $this->app([]);

@@ -126,10 +126,16 @@ final class Kernel
             try {
                 $observer->observe($request, $response);
             } catch (\Throwable $e) {
-                $message = sprintf('Response observer %s failed: %s', $observer::class, $e->getMessage());
-                if (interface_exists(\Psr\Log\LoggerInterface::class) && $this->container->has(\Psr\Log\LoggerInterface::class)) {
-                    $this->container->get(\Psr\Log\LoggerInterface::class)->warning($message, ['exception' => $e]);
-                } else {
+                // An anonymous class's name holds a NUL byte, which would cut PHP's error log line.
+                $message = sprintf('Response observer %s failed: %s', explode("\0", $observer::class)[0], $e->getMessage());
+                // A logger that throws must not change the response either: PHP's error log then.
+                try {
+                    if (interface_exists(\Psr\Log\LoggerInterface::class) && $this->container->has(\Psr\Log\LoggerInterface::class)) {
+                        $this->container->get(\Psr\Log\LoggerInterface::class)->warning($message, ['exception' => $e]);
+                    } else {
+                        error_log($message);
+                    }
+                } catch (\Throwable) {
                     error_log($message);
                 }
             }
