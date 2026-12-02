@@ -398,8 +398,10 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
     public function agents(string $from, string $to): array
     {
         $agents = [];
+        [$family, $agentKind] = [$this->exact('family'), $this->exact('agent_kind')];
         $rows = $this->db->rawQuery(
-            'SELECT family, agent_kind, kind, SUM(requests) AS total FROM analytics_agent_days WHERE day >= ? AND day <= ? GROUP BY family, agent_kind, kind',
+            "SELECT {$family} AS family, {$agentKind} AS agent_kind, kind, SUM(requests) AS total FROM analytics_agent_days
+             WHERE day >= ? AND day <= ? GROUP BY {$family}, {$agentKind}, kind",
             [$from, $to],
         );
         foreach ($rows as $row) {
@@ -416,8 +418,10 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
 
     public function bots(string $from, string $to, int $limit): array
     {
+        $name = $this->exact('name');
         $rows = $this->db->rawQuery(
-            'SELECT name, SUM(requests) AS total FROM analytics_bot_days WHERE day >= ? AND day <= ? GROUP BY name ORDER BY total DESC, name ASC LIMIT ' . max(0, $limit),
+            "SELECT {$name} AS name, SUM(requests) AS total FROM analytics_bot_days WHERE day >= ? AND day <= ?
+             GROUP BY {$name} ORDER BY total DESC, {$name} ASC LIMIT " . max(0, $limit),
             [$from, $to],
         );
 
@@ -438,7 +442,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $rows = $this->db->rawQuery(
             "SELECT page_key, MAX(host) AS page_host, MAX(path) AS page_path, SUM(views) AS total_views, SUM(visitors) AS total_visitors
              FROM {$table} WHERE {$where} GROUP BY page_key
-             ORDER BY total_views DESC, page_path ASC, page_key ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
+             ORDER BY total_views DESC, {$this->exact('MAX(path)')} ASC, page_key ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
             $bindings,
         );
 
@@ -457,7 +461,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $rows = $this->db->rawQuery(
             "SELECT page_key, MAX(host) AS page_host, MAX(path) AS page_path, SUM(visits) AS total
              FROM ({$union}) u GROUP BY page_key
-             ORDER BY total DESC, page_path ASC, page_key ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
+             ORDER BY total DESC, {$this->exact('MAX(path)')} ASC, page_key ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
             $bindings,
         );
 
@@ -474,14 +478,16 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $bindings = [$dimension, $from, $to];
         $open = $this->openDaysOf($from, $to);
         if ($open !== []) {
-            $union .= " UNION ALL SELECT COALESCE(NULLIF(h.{$column}, ''), 'unknown') AS name, COUNT(DISTINCT h.visitor) AS visitors FROM analytics_hits h
+            $named = $this->exact("COALESCE(NULLIF(h.{$column}, ''), 'unknown')");
+            $union .= " UNION ALL SELECT {$named} AS name, COUNT(DISTINCT h.visitor) AS visitors FROM analytics_hits h
                  WHERE h.day IN (" . self::marks($open) . ') AND ' . self::STILL_OPEN . " AND h.class = 'visitor' AND h.kind <> 'not_found'
-                 GROUP BY COALESCE(NULLIF(h.{$column}, ''), 'unknown'), h.day";
+                 GROUP BY {$named}, h.day";
             $bindings = [...$bindings, ...$open];
         }
+        $name = $this->exact('u.name');
         $rows = $this->db->rawQuery(
-            "SELECT name, SUM(visitors) AS total FROM ({$union}) u GROUP BY name
-             ORDER BY total DESC, name ASC LIMIT " . max(0, $limit),
+            "SELECT {$name} AS name, SUM(u.visitors) AS total FROM ({$union}) u GROUP BY {$name}
+             ORDER BY total DESC, {$name} ASC LIMIT " . max(0, $limit),
             $bindings,
         );
 
@@ -553,9 +559,11 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
             $classes,
         ));
 
+        // Names group by their exact characters, as record() keys them (MySQL's collation would merge 'Bot' and 'bot').
+        $family = $this->exact("COALESCE(family, '')");
         $pages = $this->db->rawQuery(
-            "SELECT class, COALESCE(family, '') AS fam, page_key, MAX(host) AS page_host, MAX(path) AS page_path, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors
-             FROM analytics_hits WHERE day = ? AND kind <> 'not_found' GROUP BY class, COALESCE(family, ''), page_key",
+            "SELECT class, {$family} AS fam, page_key, MAX(host) AS page_host, MAX(path) AS page_path, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors
+             FROM analytics_hits WHERE day = ? AND kind <> 'not_found' GROUP BY class, {$family}, page_key",
             [$day],
         );
         $this->insertRows('analytics_page_days', ['id', 'day', 'class', 'family', 'page_key', 'host', 'path', 'views', 'visitors'], array_map(
@@ -574,8 +582,8 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         ));
 
         $agents = $this->db->rawQuery(
-            "SELECT COALESCE(family, '') AS fam, COALESCE(agent_kind, '') AS ak, kind, COUNT(*) AS n
-             FROM analytics_hits WHERE day = ? AND class = 'ai' GROUP BY COALESCE(family, ''), COALESCE(agent_kind, ''), kind",
+            "SELECT {$family} AS fam, {$this->exact("COALESCE(agent_kind, '')")} AS ak, kind, COUNT(*) AS n
+             FROM analytics_hits WHERE day = ? AND class = 'ai' GROUP BY {$family}, {$this->exact("COALESCE(agent_kind, '')")}, kind",
             [$day],
         );
         $this->insertRows('analytics_agent_days', ['id', 'day', 'family', 'agent_kind', 'kind', 'requests'], array_map(
@@ -584,7 +592,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         ));
 
         $bots = $this->db->rawQuery(
-            "SELECT COALESCE(bot_name, '') AS bot, COUNT(*) AS n FROM analytics_hits WHERE day = ? AND class = 'bot' GROUP BY COALESCE(bot_name, '')",
+            "SELECT {$this->exact("COALESCE(bot_name, '')")} AS bot, COUNT(*) AS n FROM analytics_hits WHERE day = ? AND class = 'bot' GROUP BY {$this->exact("COALESCE(bot_name, '')")}",
             [$day],
         );
         $this->insertRows('analytics_bot_days', ['id', 'day', 'name', 'requests'], array_map(
@@ -602,8 +610,8 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
             $this->insertRows('analytics_device_days', ['id', 'day', 'dimension', 'name', 'visitors'], array_map(
                 static fn (array $r): array => [self::id($day, $dimension, (string) $r['name']), $day, $dimension, $r['name'], (int) $r['visitors']],
                 $this->db->rawQuery(
-                    "SELECT COALESCE(NULLIF({$column}, ''), 'unknown') AS name, COUNT(DISTINCT visitor) AS visitors FROM analytics_hits
-                     WHERE day = ? AND class = 'visitor' AND kind <> 'not_found' GROUP BY COALESCE(NULLIF({$column}, ''), 'unknown')",
+                    "SELECT {$this->exact("COALESCE(NULLIF({$column}, ''), 'unknown')")} AS name, COUNT(DISTINCT visitor) AS visitors FROM analytics_hits
+                     WHERE day = ? AND class = 'visitor' AND kind <> 'not_found' GROUP BY {$this->exact("COALESCE(NULLIF({$column}, ''), 'unknown')")}",
                     [$day],
                 ),
             ));
@@ -696,6 +704,12 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $run = $db instanceof Transactions ? static fn (): mixed => $db->transaction($fn) : $fn;
 
         return $db instanceof ExclusiveWrites ? $db->exclusive('analytics_hits', $run) : $run();
+    }
+
+    /** A text expression that groups, compares and sorts by its exact characters, whatever the collation. */
+    private function exact(string $expression): string
+    {
+        return $this->db->dialect()->exactText($expression);
     }
 
     /** @param list<mixed> $bindings */

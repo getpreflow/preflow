@@ -433,6 +433,34 @@ trait AnalyticsStoreScenarios
         $this->assertPages([['path' => '/a', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'entry', 1, 1));
     }
 
+    public function test_names_that_differ_only_in_case_stay_apart_when_a_day_is_rebuilt(): void
+    {
+        $store = $this->store();
+        $at = self::T0;
+        foreach (['Examplebot', 'examplebot', 'examplebot'] as $i => $bot) {
+            $store->record($this->hit(['class' => 'bot', 'botName' => $bot, 'visitor' => self::visitor(['a', 'b', 'c'][$i]), 'at' => $at++]));
+        }
+        foreach (['Agent', 'agent'] as $i => $family) {
+            $store->record($this->hit(['class' => 'ai', 'family' => $family, 'agentKind' => 'crawler', 'visitor' => self::visitor(['d', 'e'][$i]), 'at' => $at++]));
+        }
+        foreach (['Safari', 'safari'] as $i => $browser) {
+            $store->record($this->hit(['visitor' => self::visitor((string) ($i + 1)), 'at' => $at++, 'path' => '/p' . $i, 'browser' => $browser]));
+        }
+        $read = static fn (SqlAnalyticsStore $s): array => [
+            array_map(static fn ($row): array => $row->toArray(), $s->bots(self::DAY, self::DAY, 10)),
+            array_map(static fn ($row): array => [$row->family, $row->requests], $s->agents(self::DAY, self::DAY)),
+            $s->devices(self::DAY, self::DAY, 'browser', 10),
+        ];
+        $counted = $read($store);
+
+        $this->assertSame([['name' => 'examplebot', 'requests' => 2], ['name' => 'Examplebot', 'requests' => 1]], $counted[0]);
+        $this->assertSame([['Agent', 1], ['agent', 1]], $counted[1]);
+        $this->assertSame([['name' => 'Safari', 'visitors' => 1], ['name' => 'safari', 'visitors' => 1]], $counted[2]);
+
+        $store->finalise(self::DAY);
+        $this->assertSame($counted, $read($store), 'the rebuilt day equals what was counted');
+    }
+
     public function test_a_day_finalised_during_a_list_read_counts_once(): void
     {
         $store = $this->store();
