@@ -23,14 +23,14 @@ final class ComposerConstraintsTest extends TestCase
 
         $this->assertSame('>=8.4', $composer['require']['php'] ?? null);
         $this->assertSame('^0.98.0 || @dev', $composer['require']['preflow/core'] ?? null);
-        $this->assertSame('^0.98.0 || @dev', $composer['require']['preflow/data'] ?? null);
+        $this->assertSame('^0.99.3 || @dev', $composer['require']['preflow/data'] ?? null, 'Driver\\MissingTable since 0.99.3');
         $this->assertSame('^6.4', $composer['require']['matomo/device-detector'] ?? null);
         $this->assertSame('^0.98.0 || @dev', $composer['require']['preflow/devtools'] ?? null, 'pages:work runs background work since 0.98.0');
         $this->assertSame('^0.59 || @dev', $composer['require']['preflow/routing'] ?? null, 'Router::compiled() since 0.59');
         $this->assertArrayNotHasKey('preflow/auth', $composer['require']);
         $this->assertArrayHasKey('preflow/auth', $composer['suggest'] ?? []);
         $this->assertSame('<0.98.0', $composer['conflict']['preflow/core'] ?? null);
-        $this->assertSame('<0.98.0', $composer['conflict']['preflow/data'] ?? null);
+        $this->assertSame('<0.99.3', $composer['conflict']['preflow/data'] ?? null);
         $this->assertSame('<0.98.0', $composer['conflict']['preflow/devtools'] ?? null);
         $this->assertSame('<0.59', $composer['conflict']['preflow/routing'] ?? null);
         foreach (array_keys($composer['require']) as $package) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Analytics\Store;
 
+use Preflow\Data\Driver\MissingTable;
 use Preflow\Data\RunsSql;
 
 /**
@@ -113,7 +114,7 @@ final class Schema
         try {
             $rows = $db->rawQuery('SELECT value FROM analytics_meta WHERE name = ?', ['schema_version']);
         } catch (\PDOException $e) {
-            if (!self::isMissingTable($e)) {
+            if (MissingTable::of($e, $db->dialect()) === null) {
                 throw $e;
             }
 
@@ -121,12 +122,6 @@ final class Schema
         }
 
         return isset($rows[0]['value']) ? (int) $rows[0]['value'] : 0;
-    }
-
-    /** A missing table: SQLSTATE 42S02 (MySQL), 42P01 (PostgreSQL), SQLite's "no such table". */
-    private static function isMissingTable(\PDOException $e): bool
-    {
-        return in_array((string) $e->getCode(), ['42S02', '42P01'], true) || str_contains($e->getMessage(), 'no such table');
     }
 
     private static function createIndex(RunsSql $db, string $name, string $on): void

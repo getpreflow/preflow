@@ -652,7 +652,7 @@ abstract class PdoDriver implements VersionedStorage, ExclusiveWrites, Aggregati
             return $stmt;
         } catch (\PDOException $e) {
             $stmt?->closeCursor();
-            if (preg_match('/no such table|base table or view not found|relation .* does not exist/i', $e->getMessage()) === 1) {
+            if (MissingTable::of($e, $this->dialect) !== null) {
                 throw new \RuntimeException("Table {$table} does not exist; run `preflow migrate`.", 0, $e);
             }
             throw $e;

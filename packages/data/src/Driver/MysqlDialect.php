@@ -6,7 +6,7 @@ namespace Preflow\Data\Driver;
 
 use Preflow\Data\UniqueViolation;
 
-final class MysqlDialect implements Dialect, PatternMatching, TextComparison, FailsOverflow
+final class MysqlDialect implements Dialect, PatternMatching, TextComparison, FailsOverflow, DetectsMissingTable
 {
     /**
      * The text rule's collations (ignore case, respect accents, NO PAD), in order of preference:
@@ -298,6 +298,16 @@ final class MysqlDialect implements Dialect, PatternMatching, TextComparison, Fa
     public function missingColumn(\PDOException $e): ?string
     {
         return preg_match('/Unknown column\s*[\'"`]?([A-Za-z0-9_]+)/', $e->getMessage(), $m) === 1 ? $m[1] : null;
+    }
+
+    /** "Table 'db.t' doesn't exist" (error 1146, SQLSTATE 42S02). @since 0.99.3 */
+    public function missingTable(\PDOException $e): ?string
+    {
+        if (($e->errorInfo[1] ?? null) !== 1146 && (string) $e->getCode() !== '42S02') {
+            return null;
+        }
+
+        return preg_match('/Table [\'"`](?:[^\'"`.]+\.)?([^\'"`.]+)[\'"`]/', $e->getMessage(), $m) === 1 ? $m[1] : null;
     }
 
     /** "+ 0" makes stored text numeric. */

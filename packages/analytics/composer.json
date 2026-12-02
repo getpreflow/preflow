@@ -7,7 +7,7 @@
         "php": ">=8.4",
         "matomo/device-detector": "^6.4",
         "preflow/core": "^0.98.0 || @dev",
-        "preflow/data": "^0.98.0 || @dev",
+        "preflow/data": "^0.99.3 || @dev",
         "preflow/devtools": "^0.98.0 || @dev",
         "preflow/routing": "^0.59 || @dev"
     },
@@ -19,7 +19,7 @@
     },
     "conflict": {
         "preflow/core": "<0.98.0",
-        "preflow/data": "<0.98.0",
+        "preflow/data": "<0.99.3",
         "preflow/devtools": "<0.98.0",
         "preflow/routing": "<0.59"
     },

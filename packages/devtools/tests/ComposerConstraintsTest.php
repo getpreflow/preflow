@@ -31,7 +31,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame('^0.98.0 || @dev', $composer['require']['preflow/core'] ?? null);
-        $this->assertSame('^0.95.0 || @dev', $composer['require']['preflow/data'] ?? null);
-        $this->assertSame(['preflow/auth' => '<0.62', 'preflow/core' => '<0.98.0', 'preflow/data' => '<0.95.0'], $composer['conflict'] ?? null);
+        $this->assertSame('^0.99.3 || @dev', $composer['require']['preflow/data'] ?? null, 'auth:token reads Driver\\MissingTable since 0.99.3');
+        $this->assertSame(['preflow/auth' => '<0.62', 'preflow/core' => '<0.98.0', 'preflow/data' => '<0.99.3'], $composer['conflict'] ?? null);
     }
 }

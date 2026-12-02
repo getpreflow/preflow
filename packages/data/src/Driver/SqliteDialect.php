@@ -7,7 +7,7 @@ namespace Preflow\Data\Driver;
 use Preflow\Data\Text\TextMatch;
 use Preflow\Data\UniqueViolation;
 
-final class SqliteDialect implements Dialect, PatternMatching, TextComparison, FailsOverflow
+final class SqliteDialect implements Dialect, PatternMatching, TextComparison, FailsOverflow, DetectsMissingTable
 {
     /** The Unicode LIKE function prepare() registers on a connection: ulike(pattern, value[, escape]). @since 0.77 */
     public const string LIKE_FUNCTION = 'ulike';
@@ -267,6 +267,12 @@ final class SqliteDialect implements Dialect, PatternMatching, TextComparison, F
     public function missingColumn(\PDOException $e): ?string
     {
         return preg_match('/(?:no such column:|has no column named)\s*[\'"`]?([A-Za-z0-9_]+)/', $e->getMessage(), $m) === 1 ? $m[1] : null;
+    }
+
+    /** "no such table: t" (also "no such table: main.t"). @since 0.99.3 */
+    public function missingTable(\PDOException $e): ?string
+    {
+        return preg_match('/no such table:\s*(?:\w+\.)?(\w+)/', $e->getMessage(), $m) === 1 ? $m[1] : null;
     }
 
     /** "+ 0" makes stored text numeric. */
