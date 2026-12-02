@@ -192,7 +192,7 @@ final class FinaliseDaysTest extends AnalyticsAppTestCase
         // analytics:prune applies the same rule now.
         [$code, $out] = $this->atTime('2026-11-29 12:00:00', fn (): array => self::exec(fn (): int => (new PruneCommand(fn (): Application => $this->app()))->execute([])));
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('1', $out);
+        $this->assertStringContainsString('analytics:prune deleted 1 raw row', $out);
         $this->assertSame(['2026-11-27'], $this->rawDays());
     }
 

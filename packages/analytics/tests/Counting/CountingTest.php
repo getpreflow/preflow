@@ -262,8 +262,10 @@ final class CountingTest extends AnalyticsAppTestCase
         );
     }
 
-    private function auth(): void
+    /** @param list<string>|null $sessionPaths session.paths: where a new session starts (null: every request) */
+    private function auth(?array $sessionPaths = null): void
     {
+        $session = ['cookie' => 'analytics_test', 'secure' => false] + ($sessionPaths === null ? [] : ['paths' => $sessionPaths]);
         $this->write('config/auth.php', "<?php\nreturn " . var_export([
             'default_guard' => 'session',
             'guards' => [
@@ -271,7 +273,7 @@ final class CountingTest extends AnalyticsAppTestCase
                 'members' => ['class' => \Preflow\Auth\SessionGuard::class, 'provider' => 'users', 'population' => 'members'],
             ],
             'providers' => ['users' => ['class' => \Preflow\Auth\ConfigUserProvider::class, 'users' => []]],
-            'session' => ['cookie' => 'analytics_test', 'secure' => false],
+            'session' => $session,
         ], true) . ";\n");
     }
 
@@ -428,6 +430,8 @@ final class CountingTest extends AnalyticsAppTestCase
     #[RunInSeparateProcess]
     public function test_no_cookie_and_no_session_are_started(): void
     {
+        // Sessions only under /admin, as on a site: on a public page the staff check must not start one.
+        $this->auth(['/admin']);
         $this->counting();
 
         $response = $this->get('/about');
@@ -435,9 +439,8 @@ final class CountingTest extends AnalyticsAppTestCase
         $this->assertCount(1, $this->hits());
         $this->assertSame([], $response->getHeader('Set-Cookie'));
         $c = $this->app()->container();
-        if ($c->bound(SessionInterface::class)) {
-            $this->assertFalse($c->get(SessionInterface::class)->isStarted());
-        }
+        $this->assertTrue($c->bound(SessionInterface::class), 'the app has a session');
+        $this->assertFalse($c->get(SessionInterface::class)->isStarted());
         $this->assertNotSame(PHP_SESSION_ACTIVE, session_status());
     }
 }

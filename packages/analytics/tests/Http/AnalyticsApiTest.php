@@ -194,6 +194,20 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_routes_absent_without_an_api_prefix(): void
+    {
+        // On, with auth, but the site has no API prefix (config/api.php): nowhere to put them.
+        $this->write('config/api.php', "<?php\nreturn ['prefixes' => []];\n");
+        $app = $this->on();
+
+        foreach (['/api/analytics/summary', '/analytics/summary'] as $path) {
+            $this->assertSame(404, $this->get($path, 'viewer@example.test', $app)->getStatusCode(), $path);
+        }
+        // The reader is still there for PHP.
+        $this->assertInstanceOf(AnalyticsReader::class, $app->container()->get(AnalyticsReader::class));
+    }
+
+    #[RunInSeparateProcess]
     public function test_routes_absent_when_off(): void
     {
         // Off (no config/analytics.php): no routes, though auth is there.
