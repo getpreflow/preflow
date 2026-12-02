@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-01 (v0.99.1)
+> Last updated: 2026-12-02 (v0.99.2)
 
 ## Current State
 
-**v0.99.1** — 12723 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.99.2** — 12724 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,11 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Upgrade patch (v0.99.2, released 2026-12-02):** two Folio components that lost their look to a later component with the same class name.
+  - **Fixed:** the detected colours in the asset detail panel overlapped: the colour field (0.91) reused `.folio-swatch` for its 24px chips, and its rule, later in `admin.css`, shrank each asset swatch (chip, hex and RGB button) into a 24px box. The colour field's classes are now `folio-color-swatch*`.
+  - **Fixed:** active filter chips in lists looked like the translations screen's dashed "changed only" toggle, which reused `.folio-filter-chip`. That toggle is now `folio-translations-toggle`.
+  - **Added:** a test that keeps each class in `admin.css` to one top-level rule of its own, unless a second rule for the same element is listed with what it adds.
+  - **Upgrading:** nothing to do, unless your own CSS targets the colour field's `.folio-swatch*` classes or the translations toggle's `.folio-filter-chip`: use the new names.
 - **Upgrade patch (v0.99.1, released 2026-12-01):** a fix found on the first look at the Analytics page.
   - **Fixed:** the chart's y labels (0, 10, 20 …) stood on the panel's left edge. `.folio-panel` sets its padding later in `admin.css` with the same specificity, so the chart panel's left padding for the labels was lost. The rule is now `.folio-panel.folio-analytics-chart-panel`, with 52px so five-digit labels fit.
   - **Upgrading:** nothing to do.
