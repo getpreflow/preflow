@@ -29,7 +29,7 @@
             </label>
             <button type="submit" class="btn btn-secondary btn-sm" data-translations-apply>{{ t('folio.common.search') }}</button>
             {% if changed_count > 0 or changed_only %}
-                <a class="folio-filter-chip{% if changed_only %} is-on{% endif %}" href="{{ changed_href }}"{% if changed_only %} aria-current="page"{% endif %}>{{ t('folio.translations.changed_only', {count: folio_number(changed_count)}) }}</a>
+                <a class="folio-translations-toggle{% if changed_only %} is-on{% endif %}" href="{{ changed_href }}"{% if changed_only %} aria-current="page"{% endif %}>{{ t('folio.translations.changed_only', {count: folio_number(changed_count)}) }}</a>
             {% endif %}
         </form>
         {% if ai_translate|default(null) and rows is not empty %}

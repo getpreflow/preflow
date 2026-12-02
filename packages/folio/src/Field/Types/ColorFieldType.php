@@ -65,7 +65,7 @@ final class ColorFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio
             $html .= '  <div class="folio-color-swatches" role="group" aria-label="' . $t('palette') . '">';
             foreach ($options->palette as $entry) {
                 $name = $entry['label'] !== null ? $entry['label'] . ' ' . $entry['value'] : $entry['value'];
-                $html .= '<button type="button" class="folio-swatch-button" data-folio-swatch="' . $e($entry['value']) . '" aria-label="' . $e($name) . '" title="' . $e($name) . '">' . self::swatch($entry['value']) . '</button>';
+                $html .= '<button type="button" class="folio-color-swatch-button" data-folio-swatch="' . $e($entry['value']) . '" aria-label="' . $e($name) . '" title="' . $e($name) . '">' . self::swatch($entry['value']) . '</button>';
             }
             $html .= "</div>\n";
         }
@@ -82,9 +82,9 @@ final class ColorFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio
             $entries[] = ['value' => $current, 'label' => FolioText::get('folio.fields.color.outside', ['color' => $current])];
         }
         $choice = static function (string $value, string $text, ?string $swatch, bool $checked) use ($e, $ctx): string {
-            return '<label class="folio-swatch-choice"><input type="radio" name="' . $e($ctx->name) . '" value="' . $e($value) . '"' . ($checked ? ' checked' : '') . '>'
-                . ($swatch !== null && Color::parse($swatch) !== null ? self::swatch($swatch) : '<span class="folio-swatch folio-swatch-none"></span>')
-                . '<span class="folio-swatch-name">' . $e($text) . '</span></label>';
+            return '<label class="folio-color-swatch-choice"><input type="radio" name="' . $e($ctx->name) . '" value="' . $e($value) . '"' . ($checked ? ' checked' : '') . '>'
+                . ($swatch !== null && Color::parse($swatch) !== null ? self::swatch($swatch) : '<span class="folio-color-swatch folio-color-swatch-none"></span>')
+                . '<span class="folio-color-swatch-name">' . $e($text) . '</span></label>';
         };
 
         $html = '<fieldset class="form-group folio-color folio-color-palette' . ($hasError ? ' has-error' : '') . '">' . "\n";
@@ -108,7 +108,7 @@ final class ColorFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio
             return '';
         }
 
-        return '<svg class="folio-swatch' . ($class !== '' ? ' ' . $class : '') . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="5" fill="' . $color->hex . '"/></svg>';
+        return '<svg class="folio-color-swatch' . ($class !== '' ? ' ' . $class : '') . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="5" fill="' . $color->hex . '"/></svg>';
     }
 
     private function foot(FieldContext $ctx): string

@@ -215,13 +215,13 @@ final class TranslationOverridesTest extends TestCase
         $this->overrides()->set('de', 'folio.nav.dashboard', 'Start', null);
 
         $all = $this->html('/folio/translations?group=folio&locale=de&q=common.s');
-        $this->assertMatchesRegularExpression('~<a class="folio-filter-chip" href="/folio/translations\?group=folio&amp;locale=de&amp;q=common.s&amp;changed=1">Nur geänderte · 2</a>~', $all, 'the count within the search');
+        $this->assertMatchesRegularExpression('~<a class="folio-translations-toggle" href="/folio/translations\?group=folio&amp;locale=de&amp;q=common.s&amp;changed=1">Nur geänderte · 2</a>~', $all, 'the count within the search');
         $this->assertGreaterThan(2, count(explode(',', $this->listed('/folio/translations?group=folio&locale=de&q=common.s'))));
 
         $changed = '/folio/translations?group=folio&locale=de&q=common.s&changed=1';
         $this->assertSame('folio.common.save,folio.common.search', $this->listed($changed));
         $screen = $this->html($changed);
-        $this->assertStringContainsString('<a class="folio-filter-chip is-on" href="/folio/translations?group=folio&amp;locale=de&amp;q=common.s" aria-current="page">Nur geänderte · 2</a>', $screen, 'turned on: equals the total; the link turns it off');
+        $this->assertStringContainsString('<a class="folio-translations-toggle is-on" href="/folio/translations?group=folio&amp;locale=de&amp;q=common.s" aria-current="page">Nur geänderte · 2</a>', $screen, 'turned on: equals the total; the link turns it off');
         $this->assertStringContainsString('<input type="hidden" name="changed" value="1">', $screen, 'the search keeps it, and so do the saves');
         $this->assertMatchesRegularExpression('~<a href="/folio/translations\?group=folio&amp;locale=fr&amp;q=common.s&amp;changed=1" hreflang="fr" title="Français">~', $screen, 'the language switch keeps group, search and filter');
 
