@@ -43,13 +43,10 @@ final class Dashboard
         }
 
         $period = Period::fromQuery($request->getQueryParams(), $this->reader);
-        $summary = $this->reader->summary($period->from, $period->to);
-        $previous = $summary['previous'];
-        $chart = TimelineChart::build(
-            $this->reader->timeline($period->from, $period->to),
-            $this->reader->timeline($previous['from'], $previous['to']),
-            $period->metric,
-        );
+        // The totals and both periods' days in one read (the chart draws the days).
+        $overview = $this->reader->overview($period->from, $period->to);
+        $summary = $overview['summary'];
+        $chart = TimelineChart::build($overview['timeline'], $overview['previous_timeline'], $period->metric);
 
         $query = $request->getQueryParams();
         $tabs = [

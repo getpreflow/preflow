@@ -26,8 +26,8 @@ final class TimelineChart
     private const float BAR_SHARE = 0.7;
 
     /**
-     * @param list<array<string, mixed>> $timeline AnalyticsReader::timeline() of the period
-     * @param list<array<string, mixed>> $previous  AnalyticsReader::timeline() of summary()['previous']
+     * @param list<array<string, mixed>> $timeline AnalyticsReader::overview()["timeline"]: the period's days
+     * @param list<array<string, mixed>> $previous  AnalyticsReader::overview()["previous_timeline"]: the comparison period's days
      * @return array{
      *     width: int, height: int,
      *     bars: list<array{x: float, y: float, width: float, height: float, day: string, value: int, provisional: bool}>,

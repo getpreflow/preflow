@@ -70,6 +70,37 @@ final class AnalyticsReaderTest extends AnalyticsAppTestCase
         $this->assertSame(['from' => '2024-02-29', 'to' => '2024-02-29'], $oneDay['previous'], 'across a leap month end');
     }
 
+    public function test_overview_is_the_summary_and_both_timelines_from_one_read(): void
+    {
+        $this->migrate();
+        $this->hitAt('2026-11-03 10:00', self::A); // first day of the previous period
+        $this->hitAt('2026-11-09 10:00', self::B); // last day of the previous period
+        $this->hitAt('2026-11-10 10:00', self::A); // first day of the period
+        $this->hitAt('2026-11-16 10:00', self::B); // last day of the period
+
+        [$overview, $summary, $timeline, $previous] = $this->atTime('2026-11-20 12:00', fn () => [
+            $this->reader()->overview('2026-11-10', '2026-11-16'),
+            $this->reader()->summary('2026-11-10', '2026-11-16'),
+            $this->reader()->timeline('2026-11-10', '2026-11-16'),
+            $this->reader()->timeline('2026-11-03', '2026-11-09'),
+        ]);
+
+        $this->assertSame(['summary', 'timeline', 'previous_timeline'], array_keys($overview));
+        $this->assertSame($summary, $overview['summary']);
+        $this->assertSame($timeline, $overview['timeline']);
+        $this->assertSame($previous, $overview['previous_timeline']);
+        $this->assertSame(1, $overview['timeline'][0]['visitors']['visitor']);
+        $this->assertSame(1, $overview['previous_timeline'][6]['visitors']['visitor']);
+
+        // One store read covers both periods.
+        $store = $this->createMock(AnalyticsStore::class);
+        $store->expects($this->once())->method('days')->with('2026-11-03', '2026-11-16')->willReturn([]);
+        $reader = new AnalyticsReader($store, new \DateTimeZone('UTC'));
+        $empty = $this->atTime('2026-11-20 12:00', fn () => $reader->overview('2026-11-10', '2026-11-16'));
+        $this->assertCount(7, $empty['timeline']);
+        $this->assertCount(7, $empty['previous_timeline']);
+    }
+
     public function test_provisional_days_are_listed(): void
     {
         $this->migrate();

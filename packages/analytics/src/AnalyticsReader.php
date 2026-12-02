@@ -79,14 +79,70 @@ final class AnalyticsReader
      */
     public function summary(string $from, string $to): array
     {
-        $days = $this->days($from, $to);
-        $length = $this->length($from, $to);
-        $previousTo = self::date('from', $from)->modify('-1 day');
-        $previousFrom = $previousTo->modify('-' . ($length - 1) . ' days')->format('Y-m-d');
-        $previousTo = $previousTo->format('Y-m-d');
+        return $this->overview($from, $to)['summary'];
+    }
 
-        $timeline = $this->filled($from, $to, $days);
-        $previous = $this->filled($previousFrom, $previousTo, $this->days($previousFrom, $previousTo));
+    /**
+     * summary() together with the days behind it, read once: the period's days and the
+     * comparison period's, as timeline() answers them. For a page that shows the totals and the
+     * chart of both periods (Folio's Analytics page) without reading the same days again.
+     *
+     * @since 0.99.3
+     * @return array{
+     *     summary: array{
+     *         period: array{from: string, to: string},
+     *         previous: array{from: string, to: string},
+     *         totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
+     *         previous_totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
+     *         visitors_counted_per_day: true,
+     *         note: string,
+     *         provisional_days: list<string>
+     *     },
+     *     timeline: list<array{day: string, final: bool, visitors: array<string, int>, visits: array<string, int>, page_views: array<string, int>, not_found: int}>,
+     *     previous_timeline: list<array{day: string, final: bool, visitors: array<string, int>, visits: array<string, int>, page_views: array<string, int>, not_found: int}>
+     * }
+     */
+    public function overview(string $from, string $to): array
+    {
+        $length = $this->length($from, $to);
+        $previousEnd = self::date('from', $from)->modify('-1 day');
+        $previousFrom = $previousEnd->modify('-' . ($length - 1) . ' days')->format('Y-m-d');
+        $previousTo = $previousEnd->format('Y-m-d');
+
+        // Both periods are one run of days: one read, split at the period's first day.
+        $current = $before = [];
+        foreach ($this->store->days($previousFrom, $to) as $day) {
+            if ($day->day < $from) {
+                $before[] = $day;
+            } else {
+                $current[] = $day;
+            }
+        }
+        $timeline = $this->filled($from, $to, $current);
+        $previous = $this->filled($previousFrom, $previousTo, $before);
+
+        return [
+            'summary' => $this->summarised($from, $to, $previousFrom, $previousTo, $timeline, $previous),
+            'timeline' => array_map(static fn (DayTotals $day): array => $day->toArray(), $timeline),
+            'previous_timeline' => array_map(static fn (DayTotals $day): array => $day->toArray(), $previous),
+        ];
+    }
+
+    /**
+     * @param list<DayTotals> $timeline
+     * @param list<DayTotals> $previous
+     * @return array{
+     *     period: array{from: string, to: string},
+     *     previous: array{from: string, to: string},
+     *     totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
+     *     previous_totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
+     *     visitors_counted_per_day: true,
+     *     note: string,
+     *     provisional_days: list<string>
+     * }
+     */
+    private function summarised(string $from, string $to, string $previousFrom, string $previousTo, array $timeline, array $previous): array
+    {
         $provisional = [];
         foreach ([...$previous, ...$timeline] as $day) {
             if (!$day->final) {
