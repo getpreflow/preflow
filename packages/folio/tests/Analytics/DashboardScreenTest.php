@@ -182,10 +182,40 @@ final class DashboardScreenTest extends TestCase
         $this->assertSame(3, substr_count($html, 'folio-analytics-axis-x--minor'), 'of seven date labels, 2, 4 and 6 are minor');
         $css = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/admin.css');
         $this->assertMatchesRegularExpression('#\.folio-analytics-axis \{[^}]*font-size: 12px#', $css);
-        $this->assertMatchesRegularExpression('#@media \(max-width: 600px\) \{[^}]*\}\s*\.folio-analytics-axis-x--minor \{ display: none; \}#', $css);
+        // On a phone the minor date labels go: inside a (max-width: 600px) block, wherever in it.
+        $this->assertContains(true, array_map(
+            static fn (string $block): bool => str_contains($block, '.folio-analytics-axis-x--minor { display: none; }'),
+            self::mediaBlocks($css, '(max-width: 600px)'),
+        ));
         // The y labels stand in the panel's left padding. .folio-panel sets padding later in the file, so the
         // chart panel's rule must be more specific than it, or the labels spill over the panel's edge.
         $this->assertMatchesRegularExpression('#\.folio-panel\.folio-analytics-chart-panel \{[^}]*padding: [0-9]+px [0-9]+px [0-9]+px (4[4-9]|[5-9][0-9])px#', $css);
+    }
+
+    /**
+     * The bodies of the stylesheet's @media blocks with $query, read brace by brace (a block holds
+     * rules, so its end is not the first "}").
+     *
+     * @return list<string>
+     */
+    private static function mediaBlocks(string $css, string $query): array
+    {
+        $blocks = [];
+        $offset = 0;
+        while (($start = strpos($css, '@media ' . $query . ' {', $offset)) !== false) {
+            $open = strpos($css, '{', $start);
+            $depth = 0;
+            for ($i = $open, $n = strlen($css); $i < $n; $i++) {
+                $depth += $css[$i] === '{' ? 1 : ($css[$i] === '}' ? -1 : 0);
+                if ($depth === 0) {
+                    break;
+                }
+            }
+            $blocks[] = substr($css, $open + 1, $i - $open - 1);
+            $offset = $i;
+        }
+
+        return $blocks;
     }
 
     private const string GPT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; +https://openai.com/gptbot)';
