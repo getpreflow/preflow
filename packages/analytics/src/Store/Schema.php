@@ -104,16 +104,29 @@ final class Schema
         return true;
     }
 
-    /** The stored schema version; 0 when the tables are not there. */
+    /**
+     * The stored schema version; 0 when the tables are not there. Any other database error (a
+     * lost connection, a refused login) is thrown, not read as "not migrated".
+     */
     public static function version(RunsSql $db): int
     {
         try {
             $rows = $db->rawQuery('SELECT value FROM analytics_meta WHERE name = ?', ['schema_version']);
-        } catch (\PDOException) {
+        } catch (\PDOException $e) {
+            if (!self::isMissingTable($e)) {
+                throw $e;
+            }
+
             return 0;
         }
 
         return isset($rows[0]['value']) ? (int) $rows[0]['value'] : 0;
+    }
+
+    /** A missing table: SQLSTATE 42S02 (MySQL), 42P01 (PostgreSQL), SQLite's "no such table". */
+    private static function isMissingTable(\PDOException $e): bool
+    {
+        return in_array((string) $e->getCode(), ['42S02', '42P01'], true) || str_contains($e->getMessage(), 'no such table');
     }
 
     private static function createIndex(RunsSql $db, string $name, string $on): void

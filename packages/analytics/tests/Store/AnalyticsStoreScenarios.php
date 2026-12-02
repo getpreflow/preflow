@@ -407,6 +407,18 @@ trait AnalyticsStoreScenarios
         $this->assertSame(1, $store->days(self::DAY, self::DAY)[0]->pageViews['visitor'], 'nothing was reset');
     }
 
+    public function test_schema_ensure_passes_over_indexes_of_a_run_that_stopped_half_way(): void
+    {
+        $db = $this->db();
+        Schema::ensure($db);
+        // A run that made the tables and indexes, then stopped before it stored the version.
+        $db->execute('DELETE FROM analytics_meta WHERE name = ?', ['schema_version']);
+        $this->assertSame(0, Schema::version($db));
+
+        $this->assertTrue(Schema::ensure($db));
+        $this->assertSame(Schema::VERSION, Schema::version($db));
+    }
+
     /** @param list<array{path: string, visits: int}> $expected */
     private function assertPages(array $expected, array $rows): void
     {

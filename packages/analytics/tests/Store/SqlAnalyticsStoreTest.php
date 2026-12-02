@@ -30,6 +30,16 @@ final class SqlAnalyticsStoreTest extends TestCase
         return SqliteFile::open($this->dir . '/analytics.sqlite');
     }
 
+    public function test_schema_version_throws_a_database_error_that_is_no_missing_table(): void
+    {
+        $db = $this->createStub(RunsSql::class);
+        $db->method('rawQuery')->willThrowException(new \PDOException('SQLSTATE[HY000] [2002] Connection refused'));
+
+        $this->expectException(\PDOException::class);
+        $this->expectExceptionMessage('Connection refused');
+        Schema::version($db);
+    }
+
     /** A site storage built with the debug collector: the network lookup leaves no address in it. */
     public function test_the_network_lookup_leaves_no_ip_in_the_query_log(): void
     {
