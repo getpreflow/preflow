@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-02 (v0.99.2)
+> Last updated: 2026-12-02 (v0.99.3)
 
 ## Current State
 
-**v0.99.2** — 12724 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.99.3** — 12742 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,21 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Analytics tidy-up (v0.99.3, released 2026-12-02):** the small follow-ups left from analytics releases 1 and 2a.
+  - **Added (analytics):** `AnalyticsReader::overview($from, $to)`: `summary` with `timeline` and `previous_timeline`, from one read of the store, and the route `GET {prefix}/analytics/overview` that answers it. `summary()` uses the same single read (it read twice).
+  - **Added (data):** `Driver\DetectsMissingTable`, an optional dialect capability (the SQLite and MySQL dialects have it), and `Driver\MissingTable::of($e, $dialect)`, which uses it or falls back to the SQLite, MySQL and PostgreSQL messages. `PdoDriver`, analytics' `Schema::version()` and `auth:token` each told a missing table apart their own way; they all ask it now, so a driver with other messages teaches it once.
+  - **Faster:** Folio's Analytics page reads its days once instead of four times (`overview()`).
+  - **Fixed (analytics):**
+    - A day finalised by `pages:work` while a request read the entry pages, exit pages or devices could count twice in that answer. The raw rows of a day now count only while the day is still open, decided in the same statement as the stored totals.
+    - On MySQL, bot names, AI families, agent kinds and device names that differ only in case (`Bot`, `bot`) were merged when read and when a day was rebuilt, though counting kept them apart. They group and sort by their exact characters now (`Dialect::exactText()`), so a rebuilt day equals what was counted, and equal lists order the same on SQLite and MySQL.
+    - `Schema::version()` read every database error as "not migrated", so a lost connection showed the Analytics page as not migrated. Only a missing table does now; other errors are thrown.
+    - A Windows `lists_dir` (`C:\…`, `D:/…`, `\\server\…`) is absolute.
+    - `analytics:lists` reports a list file it imported but could not keep (before, a failed `rename()` went unnoticed); a cloud list's format comes from its configured file name.
+    - The store reads the imported network sources on each lookup, so a long-running process sees lists imported after it started.
+  - **Fixed (devtools):** `pages:work` runs the remaining background work when the logger itself fails while logging a failure; it prints the logger's error.
+  - **Tests:** a session test that asserted nothing without auth, a prune assertion that matched any "1", the missing "no API prefix" case, and a CSS test that depended on rule order.
+  - **Parked on purpose:** `forgetSaltsBefore()` also drops the salt of a day that failed to finalise; a hit back-dated by a clock step of more than two hours could then count that day's visitor twice. Keeping salts longer would weaken the privacy promise, so it stays.
+  - **Upgrading:** nothing to do. `preflow/analytics` and `preflow/devtools` now need `preflow/data` 0.99.3, which `composer update "preflow/*"` brings along.
 - **Upgrade patch (v0.99.2, released 2026-12-02):** two Folio components that lost their look to a later component with the same class name.
   - **Fixed:** the detected colours in the asset detail panel overlapped: the colour field (0.91) reused `.folio-swatch` for its 24px chips, and its rule, later in `admin.css`, shrank each asset swatch (chip, hex and RGB button) into a 24px box. The colour field's classes are now `folio-color-swatch*`.
   - **Fixed:** active filter chips in lists looked like the translations screen's dashed "changed only" toggle, which reused `.folio-filter-chip`. That toggle is now `folio-translations-toggle`.
