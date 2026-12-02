@@ -2398,7 +2398,9 @@ final class FolioServiceProvider extends ServiceProvider
      * permissions of its model types and settings type. Those of an extension that is not
      * enabled (or of a disabled part) are declared and disabled: denied and logged once, never
      * a 500; an opt-in model the site hasn't switched on (and its type part) declares none. A name Folio declares itself (folio.*, assets.*, a non-extension type's) is an
-     * ExtensionException, except one a built-in extension names for its screen or declares itself (its package declared it).
+     * ExtensionException, except one a built-in extension (ExtensionRegistry::BUILT_IN) names for its screen or with
+     * #[DeclaresPermission]. That exemption is not checked against what the package declared: it trusts the
+     * built-ins, which ship with Folio (members.access, analytics.view); a site's or a third party's extension never gets it.
      */
     private function declareExtensionPermissions(\Preflow\Auth\Access\PermissionRegistry $registry, ExtensionRegistry $extensions, TypeCatalog $catalog): void
     {

@@ -180,6 +180,7 @@ $reader = $container->get(AnalyticsReader::class);
 [$from, $to] = $reader->range(null, null);            // the last 30 days, ending today
 $summary  = $reader->summary($from, $to);             // totals, previous period, note
 $days     = $reader->timeline($from, $to);            // one entry per day
+$overview = $reader->overview($from, $to);            // summary + both periods' days, one read
 $pages    = $reader->topPages($from, $to, 'visitor'); // class, family, limit, offset
 $entries  = $reader->entryPages($from, $to);          // limit, offset; visitors only
 $exits    = $reader->exitPages($from, $to);           // limit, offset; visitors only
@@ -197,6 +198,9 @@ What to know about the numbers:
 - **`summary()`** gives totals per class (`visitors`, `visits`, `page_views`) plus `not_found`,
   and the same for the previous period of equal length directly before. `not_found` counts
   visitors only: a scan by a bot does not bury the broken links people hit.
+- **`overview()`** answers `summary` together with `timeline` and `previous_timeline` (the
+  previous period's days), from one read. Use it when a page shows the totals and a chart of both
+  periods (Folio's Analytics page does), instead of `summary()` plus two `timeline()` calls.
 - **`AnalyticsReader::change($now, $before)`** gives the change in percent, rounded to one
   decimal, or `null` when `$before` is 0 (show "new", not a percentage).
 - **`entryPages()`, `exitPages()` and `devices()`** count the visitor class only. A visit is one
