@@ -18,7 +18,8 @@ use Preflow\Analytics\Store\AnalyticsStore;
  *
  * Each source is downloaded, kept as a file in lists_dir and imported, on its own: a source that
  * fails to download, or whose file has no range in it, keeps its last import and its last file,
- * and the result says why. HTTP goes through the $fetch closure (url → body; it throws on a
+ * and the result says why. A download is held in memory once (the largest, DB-IP's, is a few
+ * megabytes compressed); parsing and importing stream from the file, a range at a time. HTTP goes through the $fetch closure (url → body; it throws on a
  * failure, with the HTTP status as the code), so tests never reach the network; get() is the
  * production fetch.
  *
@@ -86,7 +87,7 @@ final class NetworkLists
                 $source,
                 $file,
                 fn (): array => [$url, ($this->fetch)($url)],
-                static fn (string $path): \Generator => self::cloud($path, $name),
+                static fn (string $path): \Generator => self::cloud($path, $name, str_ends_with($file, '.json')),
             );
         }
 
@@ -194,7 +195,12 @@ final class NetworkLists
                 throw new \RuntimeException("{$url} held no network range.");
             }
             $segments = $this->store->replaceNetworks($source, $ranges);
-            rename($part, $this->dir . '/' . $file);
+            if (!@rename($part, $this->dir . '/' . $file)) {
+                // Imported; only the copy kept for the next run is the old one.
+                @unlink($part);
+
+                return ['source' => $source, 'ok' => true, 'segments' => $segments, 'detail' => "{$url} (imported; {$file} could not be replaced in {$this->dir})"];
+            }
 
             return ['source' => $source, 'ok' => true, 'segments' => $segments, 'detail' => $url];
         } catch (\Throwable $e) {
@@ -243,15 +249,16 @@ final class NetworkLists
     }
 
     /**
-     * A cloud's list: JSON (AWS, Google Cloud, Oracle) or CSV with the CIDR first (DigitalOcean).
+     * A cloud's list: JSON (AWS, Google Cloud, Oracle) or CSV with the CIDR first (DigitalOcean),
+     * as $json says (CLOUDS' file names: .json or .csv).
      *
      * @return \Generator<int, array{start_hex: string, end_hex: string, asn: ?int, name: string, datacenter: bool}>
      */
-    private static function cloud(string $path, string $name): \Generator
+    private static function cloud(string $path, string $name, bool $json): \Generator
     {
         $content = (string) file_get_contents($path);
         $blocks = [];
-        if (str_ends_with($path, '.json.part')) {
+        if ($json) {
             $data = json_decode($content, true);
             if (!is_array($data)) {
                 throw new \RuntimeException('The file is no JSON.');

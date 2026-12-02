@@ -289,6 +289,18 @@ trait AnalyticsStoreScenarios
         $this->assertSame(0, $store->pruneRawRows(self::DAY));
     }
 
+    public function test_a_long_lived_store_sees_lists_imported_by_another_process(): void
+    {
+        $worker = $this->store();
+        $this->assertNull($worker->network(self::ipHex('192.0.2.10')));
+
+        (new SqlAnalyticsStore($this->db(false)))->replaceNetworks('asn', [
+            ['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64500, 'name' => 'Example', 'datacenter' => false],
+        ]);
+
+        $this->assertSame('Example', $worker->network(self::ipHex('192.0.2.10'))['name'] ?? null);
+    }
+
     public function test_network_lookup_finds_v4_and_v6_ranges(): void
     {
         $store = $this->store();

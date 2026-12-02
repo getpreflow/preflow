@@ -109,6 +109,24 @@ final class NetworkListsTest extends AnalyticsAppTestCase
         $this->assertSame('Amazon Web Services', $this->network('203.0.113.9')['name'] ?? null);
     }
 
+    public function test_a_file_that_cannot_be_kept_still_imports_and_says_so(): void
+    {
+        $this->migrate();
+        $dir = $this->dir . '/storage/analytics/lists';
+        @mkdir($dir . '/aws.json/blocked', 0777, true); // a folder where the kept file goes: rename() fails
+
+        $aws = array_values(array_filter(
+            $this->atTime('2026-12-01 04:00:00', fn (): array => $this->lists()->update(new \DateTimeImmutable('2026-12-01 04:00:00'))),
+            static fn (array $r): bool => $r['source'] === 'aws',
+        ))[0];
+
+        $this->assertTrue($aws['ok']);
+        $this->assertGreaterThan(0, $aws['segments']);
+        $this->assertStringContainsString('aws.json could not be replaced', $aws['detail']);
+        $this->assertSame('Amazon Web Services', $this->network('203.0.113.9')['name'] ?? null);
+        $this->assertFileDoesNotExist($dir . '/aws.json.part', 'no part file is left');
+    }
+
     /** @return array{name: string, asn: ?int, datacenter: bool}|null */
     private function network(string $ip): ?array
     {

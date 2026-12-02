@@ -62,9 +62,6 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
 
     private const array NETWORK_COLUMNS = ['source', 'seq', 'start_hex', 'end_hex', 'asn', 'name', 'datacenter', 'width_hex'];
 
-    /** @var list<string>|null the network sources imported, read once */
-    private ?array $sources = null;
-
     public function __construct(private readonly RunsSql $db)
     {
     }
@@ -287,7 +284,6 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
                 sort($sources);
             }
             $this->add('analytics_meta', 'network_sources', [], ['value' => json_encode($sources, JSON_THROW_ON_ERROR)], replace: true, idColumn: 'name');
-            $this->sources = $sources;
 
             return $count;
         };
@@ -782,16 +778,18 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         }
     }
 
-    /** @return list<string> */
+    /**
+     * The network sources imported, read on each lookup (one small row), so a long-lived process
+     * sees a list analytics:lists imported after it started.
+     *
+     * @return list<string>
+     */
     private function sources(): array
     {
-        if ($this->sources === null) {
-            $rows = $this->db->rawQuery('SELECT value FROM analytics_meta WHERE name = ?', ['network_sources']);
-            $sources = $rows === [] ? [] : json_decode((string) $rows[0]['value'], true);
-            $this->sources = is_array($sources) ? array_values(array_filter($sources, 'is_string')) : [];
-        }
+        $rows = $this->db->rawQuery('SELECT value FROM analytics_meta WHERE name = ?', ['network_sources']);
+        $sources = $rows === [] ? [] : json_decode((string) $rows[0]['value'], true);
 
-        return $this->sources;
+        return is_array($sources) ? array_values(array_filter($sources, 'is_string')) : [];
     }
 
     private function check(Hit $hit): void
