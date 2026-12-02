@@ -170,6 +170,34 @@ final class PagesWorkCommandTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_a_failing_logger_does_not_stop_the_next_work(): void
+    {
+        file_put_contents($this->dir . '/config/page_cache.php', "<?php\nreturn ['enabled' => false];\n");
+        $logger = new class extends AbstractLogger {
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                throw new \RuntimeException('the log disk is full');
+            }
+        };
+        $ran = [];
+        $command = new PagesWorkCommand($this->console([
+            self::work('broken', static function (): void {
+                throw new \RuntimeException('the lists are locked');
+            }),
+            self::work('next', static function () use (&$ran): void {
+                $ran[] = 'next';
+            }),
+        ], $logger));
+
+        [$code, $out] = $this->exec($command, []);
+
+        $this->assertSame(1, $code, $out);
+        $this->assertSame(['next'], $ran, 'the next work runs although logging the failure failed');
+        $this->assertStringContainsString('the lists are locked', $out);
+        $this->assertStringContainsString('The logger failed too: the log disk is full', $out);
+    }
+
+    #[RunInSeparateProcess]
     public function test_a_failing_queue_still_runs_the_background_work_and_exits_non_zero(): void
     {
         $logger = new class extends AbstractLogger {

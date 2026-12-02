@@ -71,13 +71,21 @@ final class PagesWorkCommand implements CommandInterface
         return $queued && $worked ? 0 : 1;
     }
 
-    /** Prints $line and logs it as an error, where the app has a logger. */
+    /**
+     * Prints $line and logs it as an error, where the app has a logger. A logger that fails is
+     * said on the output, never thrown: the next work still runs.
+     */
     private function failed(Application $app, string $line, \Throwable $e): void
     {
         echo $line . "\n";
         $container = $app->container();
-        if (interface_exists(LoggerInterface::class) && $container->bound(LoggerInterface::class)) {
+        if (!interface_exists(LoggerInterface::class) || !$container->bound(LoggerInterface::class)) {
+            return;
+        }
+        try {
             $container->get(LoggerInterface::class)->error($line, ['exception' => $e]);
+        } catch (\Throwable $logged) {
+            echo 'The logger failed too: ' . $logged->getMessage() . "\n";
         }
     }
 
