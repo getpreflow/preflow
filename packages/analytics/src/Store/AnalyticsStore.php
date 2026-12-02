@@ -94,7 +94,12 @@ interface AnalyticsStore
      */
     public function network(string $ipHex): ?array;
 
-    /** @return list<DayTotals> the days that have totals, oldest first */
+    /**
+     * The days of the range (both ends included) that have totals. One call may span up to twice
+     * AnalyticsReader::MAX_DAYS: overview() reads a period and its comparison period at once.
+     *
+     * @return list<DayTotals> oldest first
+     */
     public function days(string $from, string $to): array;
 
     /**

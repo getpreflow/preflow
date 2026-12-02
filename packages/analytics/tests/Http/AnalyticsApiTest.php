@@ -95,6 +95,7 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
 
         $routes = [
             '/api/analytics/summary' . $range => [$reader->summary(self::FROM, self::TO), null],
+            '/api/analytics/overview' . $range => [$reader->overview(self::FROM, self::TO), null],
             '/api/analytics/timeline' . $range => [$reader->timeline(self::FROM, self::TO), $period],
             '/api/analytics/pages' . $range => [$reader->topPages(self::FROM, self::TO), $period + $perDay],
             '/api/analytics/pages' . $range . '&class=ai&family=OpenAI&limit=5&offset=1' => [$reader->topPages(self::FROM, self::TO, 'ai', 'OpenAI', 5, 1), $period + $perDay],
@@ -110,6 +111,10 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
             $this->assertSame(json_encode($expected), json_encode(self::json($response)), $path);
         }
         $this->assertSame(2, self::json($this->get('/api/analytics/summary' . $range, 'viewer@example.test'))['data']['totals']['visitor']['visitors']);
+        $overview = self::json($this->get('/api/analytics/overview' . $range, 'viewer@example.test'))['data'];
+        $this->assertSame(2, $overview['summary']['totals']['visitor']['visitors']);
+        $this->assertSame([self::FROM, self::TO], array_column($overview['timeline'], 'day'));
+        $this->assertSame(['2026-01-08', '2026-01-09'], array_column($overview['previous_timeline'], 'day'));
 
         // Without from and to: the last 30 days ending today.
         $summary = self::json($this->get('/api/analytics/summary', 'viewer@example.test'))['data'];

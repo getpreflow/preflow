@@ -39,6 +39,12 @@ final class AnalyticsController
         return $this->answer($request, fn (string $from, string $to): array => [$this->reader->summary($from, $to), []]);
     }
 
+    /** summary with both periods' days, from one read (AnalyticsReader::overview()). @since 0.99.3 */
+    public function overview(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->answer($request, fn (string $from, string $to): array => [$this->reader->overview($from, $to), []]);
+    }
+
     public function timeline(ServerRequestInterface $request): ResponseInterface
     {
         return $this->answer($request, fn (string $from, string $to): array => [$this->reader->timeline($from, $to), self::period($from, $to)]);

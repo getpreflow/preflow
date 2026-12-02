@@ -457,6 +457,7 @@ trait AnalyticsStoreScenarios
         $this->assertPages([['path' => '/a', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'entry', 1, 1));
     }
 
+    /** SQLite compares exactly anyway: the MySQL run (SqlAnalyticsStoreMysqlTest) is the one that proves it. */
     public function test_names_that_differ_only_in_case_stay_apart_when_a_day_is_rebuilt(): void
     {
         $store = $this->store();
@@ -479,6 +480,7 @@ trait AnalyticsStoreScenarios
 
         $this->assertSame([['name' => 'examplebot', 'requests' => 2], ['name' => 'Examplebot', 'requests' => 1]], $counted[0]);
         $this->assertSame([['Agent', 1], ['agent', 1]], $counted[1]);
+        $this->assertSame(1, $store->pages(self::DAY, self::DAY, 'ai', 'Agent', 10, 0)[0]->views, 'one family\'s view, not both');
         $this->assertSame([['name' => 'Safari', 'visitors' => 1], ['name' => 'safari', 'visitors' => 1]], $counted[2]);
 
         $store->finalise(self::DAY);

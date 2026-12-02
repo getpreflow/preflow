@@ -78,15 +78,18 @@ final class AnalyticsReaderTest extends AnalyticsAppTestCase
         $this->hitAt('2026-11-10 10:00', self::A); // first day of the period
         $this->hitAt('2026-11-16 10:00', self::B); // last day of the period
 
-        [$overview, $summary, $timeline, $previous] = $this->atTime('2026-11-20 12:00', fn () => [
+        [$overview, $timeline, $previous] = $this->atTime('2026-11-20 12:00', fn () => [
             $this->reader()->overview('2026-11-10', '2026-11-16'),
-            $this->reader()->summary('2026-11-10', '2026-11-16'),
             $this->reader()->timeline('2026-11-10', '2026-11-16'),
             $this->reader()->timeline('2026-11-03', '2026-11-09'),
         ]);
 
         $this->assertSame(['summary', 'timeline', 'previous_timeline'], array_keys($overview));
-        $this->assertSame($summary, $overview['summary']);
+        $summary = $overview['summary'];
+        $this->assertSame(['from' => '2026-11-03', 'to' => '2026-11-09'], $summary['previous']);
+        $this->assertSame(['visitors' => 2, 'visits' => 2, 'page_views' => 2], $summary['totals']['visitor']);
+        $this->assertSame(['visitors' => 2, 'visits' => 2, 'page_views' => 2], $summary['previous_totals']['visitor']);
+        $this->assertSame(['2026-11-03', '2026-11-09', '2026-11-10', '2026-11-16'], $summary['provisional_days'], 'the days with hits, not finalised yet');
         $this->assertSame($timeline, $overview['timeline']);
         $this->assertSame($previous, $overview['previous_timeline']);
         $this->assertSame(1, $overview['timeline'][0]['visitors']['visitor']);

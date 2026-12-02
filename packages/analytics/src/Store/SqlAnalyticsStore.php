@@ -384,7 +384,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $where = 'day >= ? AND day <= ? AND class = ?';
         $bindings = [$from, $to, $class];
         if ($family !== null) {
-            $where .= ' AND family = ?';
+            $where .= ' AND ' . $this->exact('family') . ' = ?'; // 'Agent' is not 'agent', on MySQL too
             $bindings[] = $family;
         }
 

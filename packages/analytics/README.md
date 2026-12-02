@@ -222,6 +222,7 @@ the last 30 days ending today).
 | Route | Answers | Extra query |
 |---|---|---|
 | `/api/analytics/summary` | totals, previous period, `provisional_days` | |
+| `/api/analytics/overview` | `summary`, `timeline` and `previous_timeline` (the previous period's days), from one read | |
 | `/api/analytics/timeline` | one entry per day | |
 | `/api/analytics/pages` | the pages a class viewed most | `class` (`visitor`), `family`, `limit` (10), `offset` (0) |
 | `/api/analytics/entry-pages` | the pages visits started on (visitors only) | `limit` (10), `offset` (0) |

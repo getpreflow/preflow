@@ -19,7 +19,8 @@ use Preflow\Analytics\Store\AnalyticsStore;
  * Each source is downloaded, kept as a file in lists_dir and imported, on its own: a source that
  * fails to download, or whose file has no range in it, keeps its last import and its last file,
  * and the result says why. A download is held in memory once (the largest, DB-IP's, is a few
- * megabytes compressed); parsing and importing stream from the file, a range at a time. HTTP goes through the $fetch closure (url → body; it throws on a
+ * megabytes compressed). The DB-IP list is parsed from the file a line at a time; a cloud's list
+ * (well under a megabyte) is read whole. Importing takes the ranges one at a time either way. HTTP goes through the $fetch closure (url → body; it throws on a
  * failure, with the HTTP status as the code), so tests never reach the network; get() is the
  * production fetch.
  *
