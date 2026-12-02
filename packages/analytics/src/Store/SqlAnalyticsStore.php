@@ -47,6 +47,13 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
     /** The days with stored totals, as a condition on a day column named "day". */
     private const string FINAL_DAY = 'day IN (SELECT day FROM analytics_days WHERE is_final = 1)';
 
+    /**
+     * The open days a list read first that are still open, as a condition on the raw rows (alias
+     * h). In the same statement as FINAL_DAY, so a day finalised between the two reads counts
+     * from its stored totals only, never from both.
+     */
+    private const string STILL_OPEN = 'h.day NOT IN (SELECT day FROM analytics_days WHERE is_final = 1)';
+
     /** @var array<string, string> dimension => hit column */
     private const array DIMENSIONS = ['device' => 'device', 'browser' => 'browser', 'os' => 'os'];
 
@@ -444,7 +451,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $bindings = [$role, $from, $to];
         $open = $this->openDaysOf($from, $to);
         if ($open !== []) {
-            $union .= ' UNION ALL ' . $this->visitPagesSql('h.day IN (' . self::marks($open) . ')', $role);
+            $union .= ' UNION ALL ' . $this->visitPagesSql('h.day IN (' . self::marks($open) . ') AND ' . self::STILL_OPEN, $role);
             $bindings = [...$bindings, ...$open];
         }
         $rows = $this->db->rawQuery(
@@ -468,7 +475,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $open = $this->openDaysOf($from, $to);
         if ($open !== []) {
             $union .= " UNION ALL SELECT COALESCE(NULLIF(h.{$column}, ''), 'unknown') AS name, COUNT(DISTINCT h.visitor) AS visitors FROM analytics_hits h
-                 WHERE h.day IN (" . self::marks($open) . ") AND h.class = 'visitor' AND h.kind <> 'not_found'
+                 WHERE h.day IN (" . self::marks($open) . ') AND ' . self::STILL_OPEN . " AND h.class = 'visitor' AND h.kind <> 'not_found'
                  GROUP BY COALESCE(NULLIF(h.{$column}, ''), 'unknown'), h.day";
             $bindings = [...$bindings, ...$open];
         }

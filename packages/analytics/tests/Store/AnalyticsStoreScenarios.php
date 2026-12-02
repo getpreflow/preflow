@@ -433,6 +433,31 @@ trait AnalyticsStoreScenarios
         $this->assertPages([['path' => '/a', 'visits' => 1]], $store->visitPages(self::DAY, self::DAY, 'entry', 1, 1));
     }
 
+    public function test_a_day_finalised_during_a_list_read_counts_once(): void
+    {
+        $store = $this->store();
+        $this->recordJourneys($store);
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'at' => self::T0 + 40, 'device' => 'smartphone']));
+        $entry = [['path' => '/', 'visits' => 1], ['path' => '/a', 'visits' => 1]];
+        $devices = $store->devices(self::DAY, self::DAY, 'device', 10);
+
+        // Another process finalises the day after a list has read the open days, before its totals read.
+        foreach (['entry', 'devices'] as $list) {
+            $db = $this->db(false);
+            $racing = new SqlAnalyticsStore(new RacingStorage($db, 'is_final = 0', static function () use ($db): void {
+                (new SqlAnalyticsStore($db))->finalise(self::DAY);
+            }));
+            if ($list === 'entry') {
+                $this->assertPages($entry, $racing->visitPages(self::DAY, self::DAY, 'entry', 10, 0));
+            } else {
+                $this->assertSame($devices, $racing->devices(self::DAY, self::DAY, 'device', 10));
+            }
+            $this->assertNotSame([], $db->rawQuery('SELECT 1 AS f FROM analytics_days WHERE day = ? AND is_final = 1', [self::DAY]), 'the race ran');
+            // Open again for the next list (its totals stay stored, as on a day finalised then read).
+            $db->execute('UPDATE analytics_days SET is_final = 0 WHERE day = ?', [self::DAY]);
+        }
+    }
+
     public function test_a_second_visit_has_its_own_entry(): void
     {
         $store = $this->store();
