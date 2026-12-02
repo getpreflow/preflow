@@ -51,7 +51,7 @@ final readonly class AnalyticsConfig
     public static function from(array $config, string $basePath): self
     {
         $listsDir = self::string($config, 'lists_dir', 'storage/analytics/lists');
-        if (!str_starts_with($listsDir, '/')) {
+        if (!self::isAbsolute($listsDir)) {
             $listsDir = rtrim($basePath, '/') . '/' . $listsDir;
         }
         $aiAgents = [];
@@ -82,6 +82,12 @@ final readonly class AnalyticsConfig
             aiAgents: $aiAgents,
             datacenterNames: self::strings($config, 'datacenter_names'),
         );
+    }
+
+    /** An absolute path: /… , C:\… or C:/…, or a UNC path (\\server\share). */
+    private static function isAbsolute(string $path): bool
+    {
+        return str_starts_with($path, '/') || str_starts_with($path, '\\\\') || preg_match('#^[A-Za-z]:[\\\\/]#', $path) === 1;
     }
 
     /** @param array<string, mixed> $config */

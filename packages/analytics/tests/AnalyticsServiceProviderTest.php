@@ -158,6 +158,11 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->assertSame(['NewAgent' => ['family' => 'New', 'kind' => 'user']], $set->aiAgents);
         $this->assertSame(['Example Hosting'], $set->datacenterNames);
 
+        // Absolute on Windows too; anything else is relative to the app.
+        foreach (['C:\\lists' => 'C:\\lists', 'D:/lists' => 'D:/lists', '\\\\server\\lists' => '\\\\server\\lists', 'lists' => '/site/lists'] as $dir => $expected) {
+            $this->assertSame($expected, AnalyticsConfig::from(['lists_dir' => $dir], '/site')->listsDir, $dir);
+        }
+
         $this->expectExceptionMessage('retention_days');
         AnalyticsConfig::from(['retention_days' => 'soon'], '/site');
     }
