@@ -153,8 +153,8 @@ type and the published copies (`(posts__published)`); with a type key, that type
 With `--fix` it changes those values:
 
 1. It writes a backup first: `storage/backups/richtext-check-<date>-<time>.json`, with each row it
-   is about to change, whole and as stored, and prints the path (`Backup: …`). If the backup cannot
-   be written, nothing is changed.
+   is about to change, whole and as stored, and prints the path (`Backup: …`) before it writes
+   anything. If the backup cannot be written, nothing is changed.
 2. It saves those fields again through the data layer, which tidies them. This works the same on
    JSON files, SQLite and MySQL. Only the rich text fields are written: the record's version, its
    change date and its publish state stay. A published record whose working copy and published copy
@@ -164,7 +164,23 @@ With `--fix` it changes those values:
 
 It prints `tidied …` for each value, and exits 1 if a value was left (`left …`): a record that
 changed while it ran, or a field of your own type whose value lists rich text but does not clean
-it on write. Open those in the editor and save them.
+it on write. Open those in the editor and save them. If a write fails (a database that went away),
+it stops there, still lists what it tidied, names the error and the backup, and exits 1.
+
+**Restoring from the backup.** Each entry holds `storage`, `table`, `type`, `id`, the `fields` it
+rewrote and the whole `row` as it was. Put a row back with its storage driver, not with
+`saveType()`: a write through the data layer tidies the text again.
+
+```php
+$dm = $app->container()->get(\Preflow\Data\DataManager::class);
+foreach (json_decode(file_get_contents($backupFile), true)['rows'] as $entry) {
+    $idField = $dm->getTypeRegistry()->get($entry['type'])->idField;
+    $dm->driver($entry['storage'])->save($entry['table'], $entry['id'], $entry['row'], $idField);
+}
+```
+
+Restore only the rows you need: a record edited since the fix loses that edit. With the page cache
+on, run `php preflow pages:refresh --all` afterwards: a driver write is not reported to it.
 
 What the tidy changes, and nothing else: empty paragraphs at the very start and end of a text, line
 breaks at the start of the first and the end of the last paragraph, and `<div>` paragraphs without
@@ -172,8 +188,11 @@ attributes, which become `<p>` (without the line breaks at their end; line break
 Empty paragraphs between other paragraphs stay, since they may be meant as spacing. A bold line
 stays a bold paragraph; no heading is guessed.
 
-A field type of your own is checked when its value implements `Values\ListsRichText`, and fixed
-when it also cleans on write (`Values\CleansOnWrite`) through the core's rich text value.
+It also reads the rich text in a page's areas (`_areas`, `page home: _areas › main.<uid>.body`),
+which preflow/blocks registers. A field type of your own is checked when its value implements
+`Values\ListsRichText`, and fixed when it also cleans on write (`Values\CleansOnWrite`) through the
+core's rich text value. A package that keeps rich text in a system key of its own registers it with
+`$dm->cleaning()->systemKeyRichText()` (data README).
 
 `richtext:blank-starts`, the name in 0.102.1, still works in 0.102.x and runs `richtext:check`
 (it says so on stderr). It goes in 0.103.

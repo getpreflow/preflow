@@ -142,6 +142,29 @@ final class RichTextCheckCommandTest extends TestCase
         $this->assertSame([0, "richtext:check — all rich text is tidy.\n"], [$code, $out]);
     }
 
+    /** A write that fails stops the fix: what was written is named, the backup path was printed first, exit 1. */
+    public function test_a_failing_write_stops_the_fix_and_says_what_was_done(): void
+    {
+        $this->seed('post');
+        $this->seed('spost');
+        chmod($this->dir . '/storage/db.sqlite', 0444);
+
+        try {
+            [$code, $out, $err] = $this->command(['--fix']);
+        } finally {
+            chmod($this->dir . '/storage/db.sqlite', 0644);
+        }
+
+        $this->assertSame(1, $code, $out);
+        $this->assertMatchesRegularExpression('~^Backup: \\S+/storage/backups/richtext-check-[\\d-]+\\.json\\n'
+            . 'tidied post p1: body \\[de\\] — leading empty line, div paragraphs\\n'
+            . 'left   spost p1: body \\[de\\] — leading empty line, div paragraphs\\n~u', $out);
+        $this->assertStringContainsString('richtext:check — stopped:', $err);
+        $this->assertStringContainsString('The backup holds every row as it was', $err);
+        $body = $this->row('post', 'p1')['body'];
+        $this->assertSame('<p>Kaputt</p>', $body['de'], 'the first record was written');
+    }
+
     public function test_fix_with_nothing_to_tidy_changes_nothing(): void
     {
         [$code, $out] = $this->command(['--fix']);

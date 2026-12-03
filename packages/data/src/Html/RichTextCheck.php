@@ -124,34 +124,52 @@ final class RichTextCheck
     /**
      * Writes every value find() lists again through the data layer, which tidies it, after a
      * backup of the rows to $backupDir (created when missing). Nothing found: nothing written, no
-     * backup. "fixed" are the hits written and tidy now, "left" those still untidy after the
-     * write, or not written because the record changed in between.
+     * backup. $backedUp hears the backup's path as soon as it is written, before any write.
      *
-     * @return array{backup: ?string, fixed: list<array{type: string, table: string, id: string, field: string, locale: ?string, path: string, reasons: list<string>}>, left: list<array{type: string, table: string, id: string, field: string, locale: ?string, path: string, reasons: list<string>}>}
+     * "fixed" are the hits written and tidy now, "left" those still untidy after the write, not
+     * written because the record changed in between, or not reached. A write that fails stops the
+     * run: "error" says why (null when none failed), what was written before stays written and is
+     * in "fixed", the rest is in "left"; the backup holds every row as it was before.
+     *
+     * @param (\Closure(string $path): void)|null $backedUp
+     * @return array{backup: ?string, fixed: list<array{type: string, table: string, id: string, field: string, locale: ?string, path: string, reasons: list<string>}>, left: list<array{type: string, table: string, id: string, field: string, locale: ?string, path: string, reasons: list<string>}>, error: ?string}
      * @throws \RuntimeException the backup cannot be written (then nothing is changed)
      * @throws \InvalidArgumentException $type names no type
      */
-    public function fix(string $backupDir, ?string $type = null): array
+    public function fix(string $backupDir, ?string $type = null, ?\Closure $backedUp = null): array
     {
         $found = iterator_to_array($this->untidy($type), false);
         if ($found === []) {
-            return ['backup' => null, 'fixed' => [], 'left' => []];
+            return ['backup' => null, 'fixed' => [], 'left' => [], 'error' => null];
         }
         $backup = $this->backup($backupDir, $found);
+        if ($backedUp !== null) {
+            $backedUp($backup);
+        }
 
         $fixed = [];
         $left = [];
+        $error = null;
         foreach ($found as [$def, $row, $hits]) {
-            $id = (string) $row[$def->idField];
-            $fields = self::fieldsOf($hits);
-            $written = $this->dm->updateWhen($def, $row[$def->idField], $this->unchanged($def, $row, $fields), array_intersect_key($row, array_flip($fields)));
+            if ($error !== null) {
+                array_push($left, ...$hits);
+                continue;
+            }
+            try {
+                $id = (string) $row[$def->idField];
+                $fields = self::fieldsOf($hits);
+                $written = $this->dm->updateWhen($def, $row[$def->idField], $this->unchanged($def, $row, $fields), array_intersect_key($row, array_flip($fields)));
+                $now = $written ? $this->dm->driver($def->storage)->findOne($def->table, $id, $def->idField) : null;
+            } catch (\Throwable $e) {
+                $error = $def->table . ' ' . ($row[$def->idField] ?? '?') . ': ' . $e->getMessage();
+                array_push($left, ...$hits);
+                continue;
+            }
             if (!$written) {
                 array_push($left, ...$hits);
                 continue;
             }
-            $now = $this->dm->driver($def->storage)->findOne($def->table, $id, $def->idField);
-            $still = $now === null ? [] : $this->rowHits($def, $now);
-            $remaining = array_map(self::place(...), $still);
+            $remaining = array_map(self::place(...), $now === null ? [] : $this->rowHits($def, $now));
             foreach ($hits as $hit) {
                 if (in_array(self::place($hit), $remaining, true)) {
                     $left[] = $hit;
@@ -161,7 +179,7 @@ final class RichTextCheck
             }
         }
 
-        return ['backup' => $backup, 'fixed' => $fixed, 'left' => $left];
+        return ['backup' => $backup, 'fixed' => $fixed, 'left' => $left, 'error' => $error];
     }
 
     /**
@@ -225,7 +243,8 @@ final class RichTextCheck
             $rows[] = ['storage' => $def->storage, 'table' => $def->table, 'type' => $def->key, 'id' => (string) $row[$def->idField], 'fields' => self::fieldsOf($hits), 'row' => $row];
         }
         $json = json_encode([
-            'what' => 'Rich text rows before `preflow richtext:check --fix` rewrote them: each row whole, as stored. To undo one, write its "fields" back from "row".',
+            'what' => 'Rich text rows before `preflow richtext:check --fix` rewrote them: each row whole, as stored.',
+            'restore' => 'To undo a row, write it back with its storage driver, not through the DataManager (a write through the data layer tidies the text again): $dm->driver($storage)->save($table, $id, $row, $idField), with the id field of its type (the key of "id" in "row"). Restore only the rows you need; a record edited since loses that edit.',
             'written_at' => date(DATE_ATOM), // clock: stamp
             'rows' => $rows,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);

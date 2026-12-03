@@ -2084,11 +2084,30 @@ saved again or `php preflow richtext:check --fix` rewrites it. Rich text inside 
 exception: preflow/blocks cleans block values with the write step on the way to the template too,
 so it renders tidied already.
 
-`Html\RichTextCheck` (`find()`, `lines()`, `fix($backupDir)`) is the check behind the command.
-`fix()` writes a JSON backup of the rows first, then writes each untidy field again with
-`DataManager::updateWhen()` (only those fields; version, change date and publish state stay; a
-record changed in between is left), so it works on every storage driver and the page cache hears
-of each write.
+Code that compares a text with what a write stored (a translation that checks its text arrived)
+compares with `RichTextTidy::stored($dm->htmlCleaner(), $text)`, the write step itself, not with
+the cleaner alone.
+
+`Html\RichTextCheck` (`find()`, `lines()`, `fix($backupDir, $type, $backedUp)`) is the check behind
+the command. `fix()` writes a JSON backup of the rows first (and hands its path to `$backedUp`
+before any write), then writes each untidy field again with `DataManager::updateWhen()` (only those
+fields; version, change date and publish state stay; a record changed in between is left), so it
+works on every storage driver and the page cache hears of each write. A failing write stops it with
+`error` set. To restore a row from the backup, write it with its driver
+(`$dm->driver($storage)->save($table, $id, $row, $idField)`): a write through the data layer tidies
+it again.
+
+**Rich text in a system key.** A package that stores rich text in a key beside the fields registers
+it, so the check reads and fixes it too (preflow/blocks does it for a page's `_areas`):
+
+```php
+$dm->cleaning()->systemKey('_notes', $cleanStep);              // its write step (tidies, as every write)
+$dm->cleaning()->systemKeyRichText(
+    '_notes',
+    fn (mixed $stored, TypeDefinition $def): array => [/* ['path' => …, 'locale' => …, 'html' => …] */],
+    fn (TypeDefinition $def): bool => $def->key === 'note',  // the types that hold it (optional)
+);
+```
 
 ## Records saved by code (seeding)
 

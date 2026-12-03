@@ -140,9 +140,15 @@ final class RichTextCheckTest extends TestCase
         $before = ['posts' => self::row($dm, 'posts', 'p1'), 'posts__published' => self::row($dm, 'posts__published', 'p1')];
         $untouched = self::row($dm, 'posts', 'p2');
 
-        $result = $this->check($dm)->fix($this->dir . '/backups');
+        $told = [];
+        $result = $this->check($dm)->fix($this->dir . '/backups', null, function (string $path) use (&$told, $dm): void {
+            $told[] = $path;
+            $this->assertNotSame('<p>Intro &amp; mehr</p>', self::row($dm, 'posts', 'p1')['intro'], 'told before any write');
+        });
 
         $this->assertIsString($result['backup']);
+        $this->assertSame([$result['backup']], $told, 'the backup path is given as soon as it is written');
+        $this->assertNull($result['error']);
         $this->assertStringStartsWith($this->dir . '/backups/richtext-check-', $result['backup']);
         $backup = json_decode((string) file_get_contents($result['backup']), true);
         $this->assertSame([
@@ -173,7 +179,7 @@ final class RichTextCheckTest extends TestCase
 
         $result = $this->check($dm)->fix($this->dir . '/backups');
 
-        $this->assertSame(['backup' => null, 'fixed' => [], 'left' => []], $result);
+        $this->assertSame(['backup' => null, 'fixed' => [], 'left' => [], 'error' => null], $result);
         $this->assertDirectoryDoesNotExist($this->dir . '/backups');
     }
 

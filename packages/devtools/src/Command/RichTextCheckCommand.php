@@ -19,10 +19,11 @@ use Preflow\Data\Schema\RecordTables;
  * that type's tables only.
  *
  * Without --fix it writes nothing and exits 0 with or without findings. With --fix it first
- * writes a backup of the rows it changes to storage/backups/richtext-check-<date>.json (and says
- * where), then writes those values again through the data layer, which tidies them, keeping each
- * record's version, change date and publish state; cached pages that show them are renewed. It
- * exits 1 when a value is left (see RichTextCheck::fix()) or nothing could be read or written.
+ * writes a backup of the rows it changes to storage/backups/richtext-check-<date>.json and prints
+ * its path at once, then writes those values again through the data layer, which tidies them,
+ * keeping each record's version, change date and publish state; cached pages that show them are
+ * renewed. It exits 1 when a value is left (see RichTextCheck::fix()), when a write fails (it
+ * stops there, names what was written, and points at the backup), or when nothing could be read.
  *
  * Also registered as richtext:blank-starts, its name in 0.102.1, which says so on stderr and goes
  * in 0.103.
@@ -120,7 +121,10 @@ final class RichTextCheckCommand implements CommandInterface
 
     private function fix(RichTextCheck $check, string $backups, ?string $type, ?ChangeLog $changes): int
     {
-        $result = $check->fix($backups, $type);
+        $result = $check->fix($backups, $type, static function (string $path): void {
+            // Said before anything is written: whatever happens next, the backup is known.
+            echo 'Backup: ' . $path . "\n";
+        });
         if ($result['backup'] === null) {
             echo self::NAME . " — all rich text is tidy; nothing was changed.\n";
 
@@ -128,7 +132,6 @@ final class RichTextCheckCommand implements CommandInterface
         }
         // Cached pages that show the rewritten text are renewed now, not only when the process ends.
         $changes?->flush();
-        echo 'Backup: ' . $result['backup'] . "\n";
         foreach ($result['fixed'] as $hit) {
             echo 'tidied ' . $check->line($hit) . "\n";
         }
@@ -137,6 +140,12 @@ final class RichTextCheckCommand implements CommandInterface
         }
         $fixed = count($result['fixed']);
         echo self::NAME . ' — tidied ' . $fixed . ' rich text ' . ($fixed === 1 ? 'value' : 'values') . '.';
+        if ($result['error'] !== null) {
+            echo "\n";
+            $this->error(self::NAME . ' — stopped: ' . $result['error'] . '. The values above marked "tidied" were written; the rest were not. The backup holds every row as it was: ' . $result['backup']);
+
+            return 1;
+        }
         if ($result['left'] !== []) {
             echo ' ' . count($result['left']) . " left as they are: changed while this ran, or a field this cannot rewrite; open them in the editor and save.\n";
 
