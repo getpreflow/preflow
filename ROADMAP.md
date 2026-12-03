@@ -525,6 +525,25 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **One-pager blocks (v0.100.0, released 2026-12-03):** what a one-page site needs: sections with a menu, icons, a map that loads on a click, and a few more blocks.
+  - **Why:** a one-page site is one long page of sections, and its menu links to them. Written by hand, the menu and the sections drift apart, and a duplicated section answers to the same `#anchor` as the first.
+  - **Added (blocks):**
+    - `Menu\MenuSection` (a block names its title, anchor and menu label fields), `Menu\MenuEntry`, `Menu\BlockMenu`, `Menu\Anchors`, and the template function `blocks_menu()`: the menu is built from the same blocks the page renders, so it never points to a section that is gone. The anchor is the stored one as a slug (`Slug::clean()`), else the title's.
+    - The rule `UniqueAnchors`: two sections of one list with one anchor are refused on every write path (`validation.blocks.anchor_taken`).
+    - The `except` option of blocks fields (`BlockRegistry::grouped($allowed, $except)`): blocks a field does not take, refused for a newly placed block on every write path (`validation.blocks.excepted`); a stored one keeps saving.
+    - `BlockFieldConfigSources`: a package fills a block field's config from the site's config; applied every time the registry is made, so a config change needs no cache clear.
+  - **Added (fields):**
+    - The `icon` field type with icon sets from `config/icons.php` (`IconSet`, `FolderIconSet`, `IconSets`); a custom set is a class. The template function `icon_svg()` prints the icon inline; each SVG is cleaned to an allowlist of drawing elements, with no scripts, styles or external links.
+    - `location_map()` with `Maps\MapProvider` (Google Maps built in, `placeUrl()` for the open link): a map that loads nothing from the provider until a visitor clicks; the site allows the provider in `frame-src`.
+  - **Added (block-library):**
+    - `section`: anchor, menu label, background variants from `section_backgrounds` in `config/blocks.php`, an image with optional parallax, and inner blocks (every block but `section`).
+    - `icon_list` with `icon_list_item`, `flip_cards` with `flip_card`, and `quotes` (several `quote` blocks in one to three columns).
+    - `cards` got `image_style` (`cover` or `logo`), and `card` a richtext `body`.
+  - **Added (folio):** an icon picker for the `icon` field (a searchable grid); Duplicate gives a copy of a menu section the next free anchor (`kontakt-2`); the Add-block picker and the "+" lines honour `except`.
+  - **Added (validation):** the messages `validation.blocks.anchor_taken` and `validation.blocks.excepted`, in every shipped language.
+  - **Fixed (folio):** the analytics chart test pinned the clock; after midnight, before the nightly finalise, yesterday is provisional too (product behaviour is right, only the test used the real clock).
+  - **Constraints:** `preflow/blocks`, `preflow/fields` and `preflow/validation` need each other at 0.100; `preflow/block-library` and `preflow/folio` require and conflict below 0.100.0 with `preflow/blocks` and `preflow/fields`.
+  - **Upgrading:** nothing to do; `config/icons.php` and `section_backgrounds` are optional. A site that adds a map allows the provider's origin in `frame-src`.
 - **Analytics tidy-up (v0.99.3, released 2026-12-02):** the small follow-ups left from analytics releases 1 and 2a.
   - **Added (analytics):** `AnalyticsReader::overview($from, $to)`: `summary` with `timeline` and `previous_timeline`, from one read of the store, and the route `GET {prefix}/analytics/overview` that answers it. `summary()` uses the same single read (it read twice).
   - **Added (data):** `Driver\DetectsMissingTable`, an optional dialect capability (the SQLite and MySQL dialects have it), and `Driver\MissingTable::of($e, $dialect)`, which uses it or falls back to the SQLite, MySQL and PostgreSQL messages. `PdoDriver`, analytics' `Schema::version()` and `auth:token` each told a missing table apart their own way; they all ask it now, so a driver with other messages teaches it once.
