@@ -172,6 +172,12 @@ label:
 As with nested-only blocks, the refusal is for a newly placed block only: one already stored in that
 list keeps saving, so adding `except` to a field later does not lock existing records.
 
+**`allowed` holds on every write too (0.101).** Before 0.101 only Folio's picker kept a block out of
+a field whose `allowed` does not list it; a save through the DataManager or an API stored it anyway.
+Now the core refuses it on every write path, with the same message and key as an excepted block
+(`validation.blocks.excepted` at `<field>.<uid>._block`). A block already stored in that list keeps
+saving, so narrowing `allowed` later never locks an existing page.
+
 ### Field config from the site's config: `BlockFieldConfigSources`
 
 An attribute holds fixed values only. When a block field's config depends on the site, for example
@@ -672,6 +678,41 @@ that wants the menu as the page shows it asks the `BlockMenu` service:
 `$container->get(BlockMenu::class)->entries($sections, 'de')` gives a list of `MenuEntry`.
 
 The menu is part of the content, so it can never point to a section that is gone.
+
+## Hiding a block (0.101)
+
+### The problem it solves
+
+An editor wants a section off the page for a while: the summer offer in winter, a team member on
+leave, a block not ready yet. Deleting it loses the text and images; copying it somewhere "to keep"
+leaves stray content around. The block should stay where it is, and the page should not show it.
+
+### The idea: one reserved key, `_hidden`
+
+A block value may carry `"_hidden": true`, beside the reserved keys `_uid` and `_block`
+(`BlockLists::HIDDEN`). The block stays in the stored list, in its place; the page leaves it out.
+
+```json
+{"_uid": "a1b2c3d4e5f60718", "_block": "section", "_hidden": true, "title": {"de": "Sommerangebot"}}
+```
+
+| Question | Answer |
+|---|---|
+| Is it rendered? | No. `blocks()` skips it, and the blocks nested in it. A block's template gets its lists without hidden blocks, so a data-only child it prints itself is left out too. |
+| In the menu? | No. `BlockMenu::entries()` and `blocks_menu()` leave a hidden section out. |
+| In `folio_get()`, `folio_list()`, a page's record, a layout's areas? | No. `BlockRegistry::visibleBlocksIn()` and the layout's areas leave hidden blocks out, at any depth (`shownList()`, `shownBlock()`). |
+| Is its anchor still taken? | Yes. `UniqueAnchors` still counts a hidden section, so showing it again can never break a save. |
+| Is it saved? | Yes. `true` is kept on every write; any other value (`false`, `"yes"`) is dropped, so a block shown again stores nothing. Only `true` hides (`BlockLists::isHidden()`). |
+| In the API? | It travels with the record: RecordOutput gives `"_hidden": true`, a write takes it, `"_hidden": false` shows the block again. The description's `blocks` and `area_map` shapes name it. |
+| In the live preview? | Left out, as on the page: the preview renders through `blocks()`. |
+
+In Folio, a block card's "…" menu has **Hide** and **Show**. A hidden card is muted, with a "Hidden"
+badge, and keeps all its fields editable.
+
+You write none of this: a template that calls `blocks()` and `blocks_menu()` already leaves hidden
+blocks out.
+
+A hidden block is still content: it waits in its place until someone shows it again.
 
 ## Type preview (0.94)
 

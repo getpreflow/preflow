@@ -212,6 +212,16 @@ $median = $n === 0 ? null : ($n % 2 ? $values[intdiv($n, 2)] : ($values[$n / 2 -
 | `SqliteDriver` | PDO-based SQLite via `PdoDriver` + `QueryCompiler` |
 | `MysqlDriver` | PDO-based MySQL / MariaDB via `PdoDriver` + `QueryCompiler` (see [MySQL and MariaDB](#mysql-and-mariadb)) |
 
+**A list field reads as a list on every driver (0.101).** A SQL column holds a list as JSON text, a
+JSON file holds the list. Before 0.101 a record read from SQL gave the text
+(`'["p2","p3"]'`), one read from a JSON file the list, so a template written on one broke on the
+other. Now every typed read (`findType()`, `findIn()`, `queryType()`, `queryIn()`) goes through
+`DataManager::recordOf()`, which decodes the JSON text of each field whose value is a list
+(`fieldKinds()->holdsList()`: tags, a multiple relation, a multiple asset). Nothing else changes: a
+text field holding `["a"]` stays text, and blocks and translatable maps are read by their own
+values. Code that decoded such a value itself should do it only when it is a string
+(`is_string($value)`).
+
 **One format for JSON record files (0.78).** Every save through `DataManager` (and so through
 Folio, a CLI command or a script) writes a record in one canonical form, so an unchanged record
 is written to the same bytes: the type's fields in their order, then the id and the system keys
@@ -1028,6 +1038,10 @@ final class Job extends Model { … }
   driver are not cleaned; the read side cleans rich text again. **Upgrading to 0.93:** HTML that is
   safe but not in the cleaner's canonical form (`<br>` instead of `<br />`) is rewritten once on its
   next save, which moves that record's change date once.
+  **Since 0.101 rich text of any length is kept.** Through 0.100 the standard cleaner kept
+  symfony/html-sanitizer's default input cap, so a text over 20 000 bytes lost its end on every save
+  and render, in a field and in a block. Now it sets no cap (`withMaxInputLength(-1)`). A text
+  already cut stays cut; restore it from a revision or a backup.
 - A date's stored rule is the core's (since 0.93): every `DataManager` checks a `date` field on
   save with `Validation\StoredDate`, which takes exactly what `Values\Core\DateValue::read()`
   reads (`Y-m-d`, `Y-m-d\TH:i`, `Y-m-d\TH:i:s` and ISO 8601 with an offset, a real date and
