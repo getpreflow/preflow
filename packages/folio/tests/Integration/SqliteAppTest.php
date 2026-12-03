@@ -185,12 +185,12 @@ final class SqliteAppTest extends TestCase
         // Without script: the comma string.
         $this->assertSame(302, $this->post('/folio/reference', ['name' => 'Atlas', 'uses' => 'Folio, Übersetzung, folio'])->getStatusCode());
         $atlas = $this->dm()->queryType('reference')->where('name', 'Atlas')->first();
-        $this->assertSame('["Folio","Übersetzung"]', $atlas?->get('uses'));
+        $this->assertSame(['Folio', 'Übersetzung'], $atlas?->get('uses'), 'stored as JSON text, read as a list (0.101)');
 
         // With script: the list.
         $this->assertSame(302, $this->post('/folio/reference', ['name' => 'Games', 'uses' => ['Members', ' AI ']])->getStatusCode());
         $games = $this->dm()->queryType('reference')->where('name', 'Games')->first();
-        $this->assertSame('["Members","AI"]', $games?->get('uses'));
+        $this->assertSame(['Members', 'AI'], $games?->get('uses'));
 
         $body = (string) $this->get('/folio/reference?q=bersetzung')->getBody();
         $this->assertStringContainsString('Atlas', $body);

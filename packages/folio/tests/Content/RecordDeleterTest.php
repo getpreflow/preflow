@@ -511,7 +511,7 @@ final class RecordDeleterTest extends TestCase
 
         $this->assertNull($this->stored('designer', 'd1'));
         $this->assertNull($this->stored('game', 'g2'));
-        $this->assertSame('["g3"]', $this->stored('page', 'p1')['games']);
+        $this->assertSame(['g3'], $this->stored('page', 'p1')['games'], 'a record reads its list on SQL too (0.101)');
         $this->assertContains('AfterSave:page:p2', $this->log);
     }
 
@@ -538,7 +538,7 @@ final class RecordDeleterTest extends TestCase
 
         $this->assertNotNull($this->stored('designer', 'd1'));
         $this->assertNotNull($this->stored('game', 'g1'));
-        $this->assertSame('["g1","g3"]', $this->stored('page', 'p1')['games']);
+        $this->assertSame(['g1', 'g3'], $this->stored('page', 'p1')['games']);
         $this->assertNotContains('AfterSave:page:p1', $this->log);
     }
 
