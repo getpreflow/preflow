@@ -52,6 +52,32 @@ final class AnchorsTest extends TestCase
         $this->assertSame('ueber-mich', Anchors::effective(['_block' => 'menu_part', 'heading' => ['de' => 'Über mich']], MenuPart::class, 'en'), 'a missing translation: the first value');
     }
 
+    /**
+     * The stored block read through the locale chain (the page's language, its fallback, the
+     * default), a blank value counting as missing, so it falls through to the next.
+     */
+    public function test_from_stored_follows_the_locale_chain_past_blank_values(): void
+    {
+        $locales = new \Preflow\Data\Locales(['en', 'de'], 'en');
+        $of = static fn (array $values, string $locale = 'de'): string => Anchors::fromStored(['_block' => 'menu_part'] + $values, MenuPart::class, $locales, $locale);
+
+        $this->assertSame('about', $of(['heading' => ['fr' => 'À propos', 'en' => 'About']]), 'a language the site lacks comes after the chain');
+        $this->assertSame('about', $of(['heading' => ['en' => 'About', 'de' => '  ']]), 'blank in the page\'s language: the default\'s');
+        $this->assertSame('ueber-mich', $of(['heading' => ['en' => 'About', 'de' => 'Über mich']]));
+        $this->assertSame('a-propos', $of(['heading' => ['fr' => 'À propos', 'de' => ' ', 'en' => '']]), 'every language of the site blank: another one the map has');
+        $this->assertSame('', $of(['heading' => ['fr' => 'À propos']]), 'no language of the site at all: no locale map (LocaleValue::map(), as everywhere), so no text');
+        $this->assertSame('kontakt', $of(['heading' => ['de' => 'Schreib uns'], 'hash' => ' Kontakt ']), 'the stored anchor first');
+        $this->assertSame('schreib-uns', $of(['heading' => 'Schreib uns', 'hash' => "\u{00A0}"]), 'a blank anchor (a no-break space): the title');
+        $this->assertSame('ueber-mich', $of(['heading' => '{"de":"Über mich","en":"About"}']), 'a map stored as JSON text');
+        $this->assertSame('', $of([]));
+    }
+
+    public function test_from_stored_refuses_a_class_that_is_no_menu_section(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Anchors::fromStored(['heading' => 'X'], MenuPlain::class, new \Preflow\Data\Locales(['en'], 'en'), 'en');
+    }
+
     public function test_effective_refuses_a_class_that_is_no_menu_section(): void
     {
         $this->expectException(\InvalidArgumentException::class);

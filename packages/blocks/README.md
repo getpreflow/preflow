@@ -640,7 +640,8 @@ The template builds the menu from the same blocks it renders:
 | Question | Answer |
 |---|---|
 | Which blocks get an entry? | Top-level blocks whose class is a `MenuSection` and whose menu label is not blank, in the list's order. Nested blocks never do. |
-| What is the anchor? | The stored anchor as a slug, else the title's slug (`Anchors::effective()`). |
+| What is the anchor? | The stored anchor as a slug, else the title's slug (`Anchors::fromStored()`). Each is read in the page's language, then its fallback, then the default; a blank value (only spaces) counts as missing and falls through. |
+| Do the menu and the page agree? | Yes. `BlockRegistry::localizedBlock()` writes that anchor into the section's anchor field, and the menu, `UniqueAnchors`, Folio's Duplicate and the rendered block all read the block through it, so the `id` a section prints is the anchor its menu entry links to. |
 | How is a title slugged? | `Anchors::of()`: `ä → ae`, `ß → ss`, other letters folded to ASCII, anything else a hyphen. `Über mich` → `ueber-mich`, `Straße & Co.` → `strasse-co`. |
 | In which language? | The one `blocks()` renders in. A translatable label is read there. |
 | What does an entry hold? | `anchor`, `label` and the block's `uid`. |

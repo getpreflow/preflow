@@ -86,4 +86,25 @@ final class BlockMenuTest extends BlocksAppTestCase
         $this->assertSame('', $this->render($template, ['sections' => ''], 'de'), 'an empty text');
         $this->assertInstanceOf(BlockMenu::class, $this->app()->container()->get(BlockMenu::class));
     }
+
+    /**
+     * A section's values read in a locale carry its anchor as fromStored() gives it, so the menu,
+     * the uniqueness rule, Folio's Duplicate and the rendered id read one anchor (since 0.100).
+     */
+    public function test_a_localized_section_carries_its_anchor_from_the_stored_block(): void
+    {
+        $registry = new BlockRegistry([MenuPart::class, MenuPlain::class]);
+        $locales = new Locales(['en', 'de'], 'en');
+        $block = ['_uid' => self::A, '_block' => 'menu_part', 'heading' => ['en' => 'About', 'de' => '  '], 'nav' => ['en' => 'About', 'de' => 'Über'], 'inner' => [
+            ['_uid' => self::B, '_block' => 'menu_part', 'heading' => ['fr' => 'À propos', 'en' => 'Inner']],
+        ]];
+
+        $read = $registry->localizedBlock($block, $locales, 'de');
+
+        $this->assertSame('about', $read['hash']);
+        $this->assertSame('  ', $read['heading'], 'the title itself is read as before');
+        $this->assertSame('inner', $read['inner'][0]['hash'], 'nested sections too');
+        $this->assertSame([['about', 'Über']], array_map(static fn (MenuEntry $e): array => [$e->anchor, $e->label], (new BlockMenu($registry, new DefaultBlockLocale($locales)))->entries([$block], 'de')));
+        $this->assertSame('kein anker', $registry->localizedBlock(['_block' => 'menu_plain', 'heading' => 'X', 'hash' => 'kein anker'], $locales, 'de')['hash'], 'a block that is no section keeps its value as stored');
+    }
 }

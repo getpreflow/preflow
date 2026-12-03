@@ -64,6 +64,33 @@ final class SectionBlockTest extends BlockLibraryAppTestCase
         $this->assertSame([['ueber-mich', 'Über', self::A]], array_map(static fn ($entry): array => [$entry->anchor, $entry->label, $entry->uid], $entries), 'a section without a menu label is not in the menu');
     }
 
+    /** @return array<string, array{array<string, string>}> titles whose language the page does not have, or has blank */
+    public static function titlesInOtherLanguages(): array
+    {
+        return [
+            'only languages the page lacks' => [['fr' => 'À propos', 'en' => 'About']],
+            'blank in the page\'s language' => [['en' => 'About', 'de' => '  ']],
+            'unconfigured language first, page language blank' => [['fr' => 'À propos', 'de' => ' ', 'en' => 'About']],
+        ];
+    }
+
+    /**
+     * The rendered id is the anchor the menu links to, however the title's languages fall back.
+     *
+     * @param array<string, string> $title
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('titlesInOtherLanguages')]
+    public function test_the_id_is_the_menus_anchor(array $title): void
+    {
+        $page = [self::section(self::A, ['title' => $title, 'menu_label' => ['en' => 'About', 'de' => 'Über']])];
+
+        $html = $this->render('page.twig', '{% for entry in blocks_menu(page) %}<a href="#{{ entry.anchor }}">{% endfor %}{{ blocks(page) }}', ['page' => $page], 'de');
+
+        $this->assertSame(1, preg_match('#<a href="\#([^"]*)">#', $html, $menu), $html);
+        $this->assertNotSame('', $menu[1], 'the menu links to an anchor');
+        $this->assertStringContainsString('<section id="' . $menu[1] . '" class="pf-section', $html, 'the section carries the anchor the menu links to');
+    }
+
     public function test_background_variant_from_config_becomes_a_class(): void
     {
         $html = $this->render('page.twig', '{{ blocks(page) }}{{ head() }}', ['page' => [self::section('s1', ['title' => 'Team', 'background' => 'cream'])]]);

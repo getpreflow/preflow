@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks\Menu;
 
+use Preflow\Data\LocaleValue;
+use Preflow\Data\Locales;
+use Preflow\Validation\Blank;
 use Preflow\Validation\Rules\Slug;
 
 /**
@@ -11,6 +14,11 @@ use Preflow\Validation\Rules\Slug;
  * The slug is the framework's (Preflow\Validation\Rules\Slug::clean()): lower case a-z and 0-9 with
  * single hyphens between, German umlauts and ß spelled out (ä → ae, ß → ss), other letters folded to
  * ASCII (é → e, ø → o), everything else a hyphen. The same on every platform (Normalizer, not iconv).
+ *
+ * One reading for every caller: fromStored() reads the stored block through the locale chain, and
+ * BlockRegistry::localizedBlock() puts its result into a section's anchor field, so the menu
+ * (BlockMenu), the uniqueness rule (Rules\UniqueAnchors), Folio's Duplicate and the rendered id all
+ * see the same anchor.
  *
  * @since 0.100.0
  */
@@ -23,11 +31,11 @@ final class Anchors
     }
 
     /**
-     * The anchor of a stored block of $class (a MenuSection) in $locale: its anchor field's value
-     * as a slug, else its title's slug; '' when both are blank. A translatable value (a locale map)
-     * is read in $locale, else its first value that is not blank: a caller that knows the site's
-     * locales gives the block in its locale already (BlockRegistry::localizedBlock()), as BlockMenu
-     * and UniqueAnchors do.
+     * The anchor of a block of $class (a MenuSection) in $locale: its anchor field's value as a
+     * slug, else its title's slug; '' when both are blank. A locale map is read in $locale, else its
+     * first value that is not blank. A block read through BlockRegistry::localizedBlock() carries its
+     * anchor from fromStored() already (BlockMenu, UniqueAnchors and Folio's Duplicate read it so);
+     * for a stored block with the site's locales, use fromStored().
      *
      * @param array<string, mixed> $block a stored block ("_block", "_uid", its fields)
      * @param class-string $class the block's class
@@ -41,6 +49,29 @@ final class Anchors
         $anchor = self::of(self::text($block[$class::anchorField()] ?? null, $locale));
 
         return $anchor !== '' ? $anchor : self::of(self::text($block[$class::titleField()] ?? null, $locale));
+    }
+
+    /**
+     * The anchor of a stored block of $class (a MenuSection) in $locale, with the site's locales:
+     * its anchor field as a slug, else its title's slug; '' when both are blank. Each value is read
+     * through the locale chain ($locale, the fallback, the default; Locales::chain()), a blank value
+     * (spaces, no-break or zero-width characters: Blank::text()) counting as missing, then any other
+     * value that is not blank (a language the site no longer has). A map stored as JSON text is read
+     * as a map.
+     *
+     * @param array<string, mixed> $block a stored block ("_block", "_uid", its fields)
+     * @param class-string $class the block's class
+     * @throws \InvalidArgumentException when $class is no MenuSection
+     * @since 0.100.0
+     */
+    public static function fromStored(array $block, string $class, Locales $locales, string $locale): string
+    {
+        if (!is_subclass_of($class, MenuSection::class)) {
+            throw new \InvalidArgumentException(sprintf('%s is no %s: it names no title and anchor fields.', $class, MenuSection::class));
+        }
+        $anchor = self::of(self::chained($block[$class::anchorField()] ?? null, $locales, $locale));
+
+        return $anchor !== '' ? $anchor : self::of(self::chained($block[$class::titleField()] ?? null, $locales, $locale));
     }
 
     /**
@@ -60,6 +91,21 @@ final class Anchors
         for ($n = 2; in_array($base . '-' . $n, $taken, true); $n++);
 
         return $base . '-' . $n;
+    }
+
+    /** A stored value as text through the locale chain, blank values skipped; '' when every one is blank. */
+    private static function chained(mixed $value, Locales $locales, string $locale): string
+    {
+        $map = LocaleValue::map($value, $locales);
+        $order = array_unique([...$locales->chain($locale), ...array_map('strval', array_keys($map))]);
+        foreach ($order as $candidate) {
+            $one = $map[$candidate] ?? null;
+            if ((is_string($one) || is_int($one) || is_float($one)) && !Blank::text((string) $one)) {
+                return trim((string) $one);
+            }
+        }
+
+        return '';
     }
 
     /** A stored value as text: a string, or a locale map's value for $locale (else its first that is not blank). */

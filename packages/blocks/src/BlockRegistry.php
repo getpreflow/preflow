@@ -9,6 +9,8 @@ use Preflow\Components\ComponentMap;
 use Preflow\Data\FieldVisibility;
 use Preflow\Data\LocaleValue;
 use Preflow\Data\Locales;
+use Preflow\Blocks\Menu\Anchors;
+use Preflow\Blocks\Menu\MenuSection;
 use Preflow\Data\SelectOptionsFrom;
 use Preflow\Data\ShowWhenException;
 use Preflow\Data\TypeFamily;
@@ -274,7 +276,9 @@ final class BlockRegistry
     }
 
     /**
-     * One block in one locale, as localized() reads each.
+     * One block in one locale, as localized() reads each. A section (Menu\MenuSection, since 0.100)
+     * gets its anchor field set to its anchor (Anchors::fromStored()): the stored anchor as a slug,
+     * else its title's slug, each read through the locale chain with blank values skipped.
      *
      * @param array<string, mixed> $block a block ("_block", "_uid", its fields)
      * @return array<string, mixed>
@@ -286,6 +290,11 @@ final class BlockRegistry
         if ($definition === null) {
             return LocaleValue::resolveTree($block, $locales, $locale);
         }
+        // A section (Menu\MenuSection, since 0.100) carries its anchor as read from the stored block
+        // (Anchors::fromStored()), so the menu, the rule, Folio's Duplicate and its rendered id agree.
+        $anchor = is_subclass_of($definition->class, MenuSection::class)
+            ? [$definition->class::anchorField(), Anchors::fromStored($block, $definition->class, $locales, $locale)]
+            : null;
         foreach ($block as $name => $value) {
             $field = $definition->fields[$name] ?? null;
             if ($field === null) {
@@ -302,6 +311,10 @@ final class BlockRegistry
             } else {
                 $block[$name] = LocaleValue::resolveTree($value, $locales, $locale);
             }
+        }
+
+        if ($anchor !== null) {
+            $block[$anchor[0]] = $anchor[1];
         }
 
         return $block;

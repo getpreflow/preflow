@@ -23,8 +23,11 @@ use Preflow\View\JsPosition;
  * page from sections, and its menu from them (MenuSection: blocks_menu() lists each section with a
  * menu label, linking to its anchor).
  *
- * The section's id is its anchor (Anchors::effective(), in the page's language): the anchor field
- * as a slug, else the title's slug ("Über mich" → "ueber-mich"); no id when both are blank. Its
+ * The section's id is its anchor: the anchor field as a slug, else the title's slug ("Über mich" →
+ * "ueber-mich"), each read through the locale chain with blank values skipped; no id when both are
+ * blank. The renderer reads the block through BlockRegistry::localizedBlock(), which fills the
+ * anchor field from the stored block (Anchors::fromStored()), so the id is the anchor the menu
+ * (blocks_menu()) links to. Its
  * background is "none" or a variant the site names in config/blocks.php 'section_backgrounds'
  * (SectionBackgrounds): the class pf-section--<variant> the site styles; a variant the config no
  * longer has renders as "none". An image (from the media library) lies behind the content as a
@@ -96,7 +99,8 @@ final class Section extends BlockComponent implements MenuSection
     public function resolveState(): void
     {
         $this->title = Blank::text($this->title) ? '' : trim($this->title);
-        // The props are in the page's language already (the render's locale only reads a value left as a map).
+        // The anchor prop is the section's anchor already (localizedBlock()); a block rendered without it
+        // (renderBlock() on stored values) falls back to the props it has. Values are in the page's language.
         $this->anchor = Anchors::effective(['title' => $this->title, 'anchor' => $this->anchor], self::class, $this->locale->localeOf(Contexts::current()));
         $this->variant = $this->backgrounds->resolve($this->background);
         $image = trim($this->image);
