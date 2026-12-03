@@ -7,7 +7,7 @@
 :where(.preflow-map-frame) { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border: 0; }
 
 /* The load button and its note work only with map.js, which marks the page (data-preflow-maps on
-   <html>); without it they stay hidden and the open link is the way to the map. This rule keeps its
-   specificity, so a site's display rule for the button does not bring a dead one back. */
+   the html element); without it they stay hidden and the open link is the way to the map. This rule
+   keeps its specificity, so a site's display rule for the button does not bring a dead one back. */
 :root:not([data-preflow-maps]) [data-preflow-map-load],
 :root:not([data-preflow-maps]) [data-preflow-map-note] { display: none; }

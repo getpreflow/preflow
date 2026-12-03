@@ -1,9 +1,9 @@
 /* preflow/fields: loads a location map on a click (PrivacyMap's markup, or a site's own with the same
    hooks). Until then the page holds no iframe: the map's address waits in the box's data-map-src.
    One listener on the document serves every map, also those a later swap (live preview, htmx) adds.
-   The script marks the page (data-preflow-maps on <html>): map.css shows the load button and its note
-   only then, so without the script the box holds the address and the open link, nothing dead. The
-   map loads with no referrer: the provider is not told which page shows it. */
+   The script marks the page (data-preflow-maps on the html element): map.css shows the load button
+   and its note only then, so without the script the box holds the address and the open link,
+   nothing dead. The map loads with no referrer: the provider is not told which page shows it. */
 function preflowMaps(doc) {
     if (doc.preflowMaps) {
         return;
