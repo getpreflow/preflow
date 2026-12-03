@@ -24,7 +24,7 @@ final class MysqlRichTextCheckTest extends TestCase
 
     private DataManager $dm;
 
-    private string $dir;
+    private string $dir = '';
 
     protected function setUp(): void
     {
@@ -39,6 +39,9 @@ final class MysqlRichTextCheckTest extends TestCase
     {
         if (isset($this->pdo)) {
             MysqlTestDatabase::dropAllTables($this->pdo);
+        }
+        if ($this->dir === '') {
+            return;
         }
         foreach (glob($this->dir . '/*') ?: [] as $file) {
             unlink($file);
