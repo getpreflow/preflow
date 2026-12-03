@@ -1,0 +1,1 @@
+{% if quotes is not empty %}<div class="pf-quotes pf-quotes--cols-{{ columns }}"><ul class="pf-quotes__list">{% for quote in quotes %}<li class="pf-quotes__item">{{ blocks([quote]) }}</li>{% endfor %}</ul></div>{% endif %}

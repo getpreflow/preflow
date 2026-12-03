@@ -51,7 +51,10 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
             'title' => ['string', 'block-library.cards.fields.title.label', true, false],
             'cards' => ['blocks', 'block-library.cards.fields.cards.label', false, false],
             'columns' => ['select', 'block-library.cards.fields.columns.label', false, false],
+            'image_style' => ['select', 'block-library.cards.fields.image_style.label', false, false],
         ], array_map($shape, $cards['fields']));
+        $this->assertSame('cover', $cards['fields']['image_style']['config']['default']);
+        $this->assertSame(['cover', 'logo'], array_map('strval', array_keys($cards['fields']['image_style']['config']['options'])));
         $this->assertSame(['card'], $cards['fields']['cards']['config']['allowed']);
         $this->assertSame(1, $cards['fields']['cards']['config']['min']);
         $this->assertSame('3', $cards['fields']['columns']['config']['default']);
@@ -60,6 +63,7 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertSame([
             'title' => ['string', 'block-library.card.fields.title.label', true, false],
             'text' => ['text', 'block-library.card.fields.text.label', true, false],
+            'body' => ['richtext', 'block-library.card.fields.body.label', true, false],
             'image' => ['asset', 'block-library.card.fields.image.label', false, false],
             'link' => ['link', 'block-library.card.fields.link.label', false, false],
         ], array_map($shape, $card['fields']));
@@ -141,6 +145,69 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertStringNotContainsString('Orphan', $html);
         $this->assertStringNotContainsString('<a', $html);
         $this->assertSame(1, substr_count($head, 'The cards block (preflow/block-library)'), 'the CSS once');
+    }
+
+    public function test_the_default_image_style_renders_as_before(): void
+    {
+        $id = $this->image('boat', ['en' => 'A boat']);
+        $cards = [['_uid' => 'k1', '_block' => 'card', 'title' => 'Boats', 'text' => 'Built here.', 'image' => $id]];
+        $plain = $this->render('plain.twig', '{{ blocks(page) }}', ['page' => [['_uid' => 'c1', '_block' => 'cards', 'cards' => $cards]]]);
+        $cover = $this->render('cover.twig', '{{ blocks(page) }}', ['page' => [['_uid' => 'c1', '_block' => 'cards', 'image_style' => 'cover', 'cards' => $cards]]]);
+        $unknown = $this->render('unknown.twig', '{{ blocks(page) }}', ['page' => [['_uid' => 'c1', '_block' => 'cards', 'image_style' => 'bogus', 'cards' => $cards]]]);
+
+        $this->assertStringContainsString('<div class="pf-cards pf-cards--columns-3"><ul class="pf-cards__list">', $plain);
+        $this->assertStringNotContainsString('pf-cards--logo', $plain);
+        $this->assertStringNotContainsString('pf-cards__rich', $plain);
+        $this->assertSame($plain, $cover);
+        $this->assertSame($plain, $unknown, 'an unknown style reads as cover');
+    }
+
+    public function test_the_logo_style_adds_its_class_and_keeps_the_card_link(): void
+    {
+        $id = $this->image('mark', ['en' => 'A mark']);
+        $page = [['_uid' => 'c1', '_block' => 'cards', 'image_style' => 'logo', 'columns' => '4', 'cards' => [
+            ['_uid' => 'k1', '_block' => 'card', 'title' => 'Partner', 'image' => $id, 'link' => ['kind' => 'url', 'target' => '/partner']],
+            ['_uid' => 'k2', '_block' => 'card', 'title' => 'Other', 'image' => $id],
+        ]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}<!--head-->{{ head() }}{{ assets() }}', ['page' => $page]);
+        [$html, $head] = explode('<!--head-->', $html);
+
+        $this->assertStringContainsString('<div class="pf-cards pf-cards--columns-4 pf-cards--logo">', $html);
+        $this->assertSame(1, substr_count($html, '<a '), 'the card with a link is linked (one link over the whole card), the other is not');
+        $this->assertSame(2, substr_count($html, 'class="pf-cards__media"'));
+        $css = (string) preg_replace('~/\*.*?\*/~s', '', (string) file_get_contents(dirname(__DIR__) . '/src/Cards/Cards.css'));
+        $this->assertMatchesRegularExpression('/\.pf-cards--logo \.pf-cards__media img\s*\{[^}]*object-fit:\s*contain/', $css);
+        $this->assertStringContainsString('--pf-cards-logo-height', $head);
+    }
+
+    public function test_a_rich_body_follows_the_text_and_is_printed_cleaned(): void
+    {
+        $page = [['_uid' => 'c1', '_block' => 'cards', 'cards' => [
+            ['_uid' => 'k1', '_block' => 'card', 'title' => 'Both', 'text' => 'Intro.', 'body' => ['en' => '<p>Rich <strong>text</strong></p><ul><li>One</li></ul>', 'de' => '<p>Reich</p>']],
+            ['_uid' => 'k2', '_block' => 'card', 'title' => 'Body only', 'body' => '<p>Only this.</p>'],
+        ]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringContainsString('<p class="pf-cards__text">Intro.</p><div class="pf-cards__rich"><p>Rich <strong>text</strong></p><ul><li>One</li></ul></div></div></li>', $html);
+        $this->assertStringContainsString('<h2 class="pf-cards__title">Body only</h2><div class="pf-cards__rich"><p>Only this.</p></div></div></li>', $html);
+        $this->assertStringNotContainsString('<p class="pf-cards__text"></p>', $html);
+        $this->assertStringContainsString('<div class="pf-cards__rich"><p>Reich</p></div>', $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de'));
+    }
+
+    public function test_a_card_with_neither_text_nor_body_prints_no_empty_paragraph_or_body(): void
+    {
+        $page = [['_uid' => 'c1', '_block' => 'cards', 'cards' => [
+            ['_uid' => 'k1', '_block' => 'card', 'title' => 'Bare', 'text' => '  ', 'body' => '<p> </p>'],
+            ['_uid' => 'k2', '_block' => 'card', 'title' => 'Bare too'],
+        ]]];
+
+        $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
+
+        $this->assertStringNotContainsString('<p', $html);
+        $this->assertStringNotContainsString('pf-cards__rich', $html);
+        $this->assertSame(2, substr_count($html, '<div class="pf-cards__body"><h3 class="pf-cards__title">') + substr_count($html, '<div class="pf-cards__body"><h2 class="pf-cards__title">'));
     }
 
     public function test_record_card_shows_the_records_title(): void

@@ -49,6 +49,15 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
                 ['_uid' => 'k12', '_block' => 'card', 'title' => 'Nets', 'text' => 'Mended by hand.'],
                 ['_uid' => 'k13', '_block' => 'card', 'text' => 'Left out: no title.'],
             ]]]],
+            'cards logo with a rich body' => [[['_uid' => 'k3', '_block' => 'cards', 'image_style' => 'logo', 'cards' => [
+                ['_uid' => 'k31', '_block' => 'card', 'title' => 'One', 'text' => 'Plain', 'body' => ['en' => '<p>Rich & <b>bold</b></p>', 'de' => '<p>Reich</p>'], 'image' => 'asset:noalt-rope', 'link' => ['kind' => 'url', 'target' => '/one']],
+                ['_uid' => 'k32', '_block' => 'card', 'title' => 'Two', 'body' => '<p> </p>'],
+            ]]]],
+            'quotes in two columns' => [[['_uid' => 'qs1', '_block' => 'quotes', 'columns' => '2', 'quotes' => [
+                ['_uid' => 'qs11', '_block' => 'quote', 'quote' => ['en' => "Fine & <good>.\n\nTruly.", 'de' => 'Gut.'], 'author' => 'Ada', 'source' => 'Notes'],
+                ['_uid' => 'qs12', '_block' => 'quote', 'quote' => 'Second'],
+                ['_uid' => 'qs13', '_block' => 'quote', 'quote' => ' '],
+            ]]]],
             'cards without a title' => [[['_uid' => 'k2', '_block' => 'cards', 'cards' => [['_uid' => 'k21', '_block' => 'card', 'title' => 'One', 'link' => ['kind' => 'url', 'target' => '/one']], ['_uid' => 'k22', '_block' => 'card', 'title' => 'Two', 'image' => 'asset:noalt-rope']]]]],
             'video with caption' => [[['_uid' => 'v1', '_block' => 'video', 'video' => ['provider' => 'youtube', 'id' => 'aqz-KE-bpKQ', 'url' => 'https://youtu.be/aqz-KE-bpKQ', 'poster' => null], 'caption' => ['en' => 'Our <harbour> & more', 'de' => 'Unser Hafen']]]],
             'video without caption' => [[['_uid' => 'v2', '_block' => 'video', 'video' => 'https://vimeo.com/76979871']]],

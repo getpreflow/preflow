@@ -83,6 +83,17 @@ return [
             'source' => ['label' => 'Source', 'help' => 'Where it comes from, such as a book, a talk or a website.'],
         ],
     ],
+    'quotes' => [
+        'label' => 'Quotes',
+        'description' => 'Several quotes side by side, in one to three columns.',
+        'fields' => [
+            'quotes' => ['label' => 'Quotes'],
+            'columns' => ['label' => 'Columns'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 column', '2' => '2 columns', '3' => '3 columns'],
+        ],
+    ],
     'divider' => [
         'label' => 'Divider',
         'description' => 'A line or some space between two sections.',
@@ -113,9 +124,11 @@ return [
             'title' => ['label' => 'Title'],
             'cards' => ['label' => 'Cards'],
             'columns' => ['label' => 'Columns'],
+            'image_style' => ['label' => 'Image style', 'help' => 'Logos show the whole image, not cropped.'],
         ],
         'options' => [
             'columns' => ['2' => '2 columns', '3' => '3 columns', '4' => '4 columns'],
+            'image_style' => ['cover' => 'Cover (cropped to fill)', 'logo' => 'Logo (whole image)'],
         ],
     ],
     'card' => [
@@ -124,6 +137,7 @@ return [
         'fields' => [
             'title' => ['label' => 'Title', 'help' => 'Empty: the title of the linked page. A card without a title is not shown.'],
             'text' => ['label' => 'Text'],
+            'body' => ['label' => 'Body', 'help' => 'Rich text under the text: bold, links, lists.'],
             'image' => ['label' => 'Image', 'help' => 'Above the title. Its alt text comes from the media library.'],
             'link' => ['label' => 'Link', 'help' => 'A click anywhere on the card follows it. The card\'s title names the link; the link\'s own label is not shown.'],
         ],

@@ -1,0 +1,1 @@
+@if ($quotes !== [])<div class="pf-quotes pf-quotes--cols-{{ $columns }}"><ul class="pf-quotes__list">@foreach ($quotes as $quote)<li class="pf-quotes__item">@blocks([$quote])</li>@endforeach</ul></div>@endif

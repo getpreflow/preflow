@@ -29,8 +29,11 @@ use Preflow\View\AssetCollector;
  * record it does not publish, no card links without a name, and no record card links nowhere.
  *
  * The template gets title (trimmed), heading ("h3" under a title, else "h2"), columns ("2", "3"
- * or "4") and items, the cards to show in the editor's order, each {title, paragraphs (the text
- * split at blank lines), image (the asset id, '' without one or when the library no longer has
+ * or "4"), image_style ("cover", the default and the reading of any unknown value, or "logo": since
+ * 0.100 the whole image, not cropped, on the card's surface; the block then has pf-cards--logo) and
+ * items, the cards to show in the editor's order, each {title, paragraphs (the text split at blank
+ * lines), body (the card's rich text, cleaned as every block's rich text is, printed as it is after
+ * the paragraphs; '' for none, so no empty element), image (the asset id, '' without one or when the library no longer has
  * it), link (the stored link, [] without one)}. The template prints one <a> per card, around its
  * title, when link_href() gives an address; Cards.css stretches it over the whole card (no nested
  * links: the image is not a link of its own). The link's own label is not shown: the card's title
@@ -42,6 +45,9 @@ use Preflow\View\AssetCollector;
 final class Cards extends BlockComponent
 {
     public const array COLUMNS = ['2', '3', '4'];
+
+    /** @since 0.100.0 */
+    public const array IMAGE_STYLES = ['cover', 'logo'];
 
     #[BlockField(type: 'string', label: 'block-library.cards.fields.title.label', translatable: true)]
     public string $title = '';
@@ -56,9 +62,15 @@ final class Cards extends BlockComponent
     ])]
     public string $columns = '3';
 
+    #[BlockField(type: 'select', label: 'block-library.cards.fields.image_style.label', help: 'block-library.cards.fields.image_style.help', config: [
+        'options' => ['cover' => 'block-library.cards.options.image_style.cover', 'logo' => 'block-library.cards.options.image_style.logo'],
+        'default' => 'cover',
+    ])]
+    public string $image_style = 'cover';
+
     public string $heading = 'h2';
 
-    /** @var list<array{title: string, paragraphs: list<string>, image: string, link: array<mixed>}> */
+    /** @var list<array{title: string, paragraphs: list<string>, body: string, image: string, link: array<mixed>}> */
     public array $items = [];
 
     public function __construct(
@@ -72,6 +84,7 @@ final class Cards extends BlockComponent
         $this->title = Blank::text($this->title) ? '' : trim($this->title);
         $this->heading = $this->title !== '' ? 'h3' : 'h2';
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
+        $this->image_style = in_array($this->image_style, self::IMAGE_STYLES, true) ? $this->image_style : 'cover';
         $this->items = [];
         foreach ($this->cards as $card) {
             if (!is_array($card) || ($card['_block'] ?? null) !== 'card') {
@@ -90,7 +103,7 @@ final class Cards extends BlockComponent
      * A card ready to print; null when it has no title (its own, or its record's).
      *
      * @param array<mixed> $card
-     * @return array{title: string, paragraphs: list<string>, image: string, link: array<mixed>}|null
+     * @return array{title: string, paragraphs: list<string>, body: string, image: string, link: array<mixed>}|null
      */
     private function item(array $card): ?array
     {
@@ -112,6 +125,7 @@ final class Cards extends BlockComponent
                 array_map('trim', preg_split('/\n[ \t]*\n/', $text) ?: []),
                 static fn (string $paragraph): bool => $paragraph !== '',
             )),
+            'body' => is_string($card['body'] ?? null) && !Blank::html($card['body']) ? trim($card['body']) : '',
             'image' => $image !== '' && $this->imageTag->url($image) !== '' ? $image : '',
             'link' => $link !== null ? $stored : [],
         ];

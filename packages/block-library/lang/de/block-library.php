@@ -80,6 +80,17 @@ return [
             'source' => ['label' => 'Quelle', 'help' => 'Woher es stammt, zum Beispiel ein Buch, ein Vortrag oder eine Website.'],
         ],
     ],
+    'quotes' => [
+        'label' => 'Zitate',
+        'description' => 'Mehrere Zitate nebeneinander, in einer bis drei Spalten.',
+        'fields' => [
+            'quotes' => ['label' => 'Zitate'],
+            'columns' => ['label' => 'Spalten'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 Spalte', '2' => '2 Spalten', '3' => '3 Spalten'],
+        ],
+    ],
     'divider' => [
         'label' => 'Trenner',
         'description' => 'Eine Linie oder etwas Abstand zwischen zwei Abschnitten.',
@@ -110,9 +121,11 @@ return [
             'title' => ['label' => 'Titel'],
             'cards' => ['label' => 'Karten'],
             'columns' => ['label' => 'Spalten'],
+            'image_style' => ['label' => 'Bildstil', 'help' => 'Logos zeigen das ganze Bild, nicht zugeschnitten.'],
         ],
         'options' => [
             'columns' => ['2' => '2 Spalten', '3' => '3 Spalten', '4' => '4 Spalten'],
+            'image_style' => ['cover' => 'Füllend (zugeschnitten)', 'logo' => 'Logo (ganzes Bild)'],
         ],
     ],
     'card' => [
@@ -121,6 +134,7 @@ return [
         'fields' => [
             'title' => ['label' => 'Titel', 'help' => 'Leer: der Titel der verlinkten Seite. Eine Karte ohne Titel wird nicht angezeigt.'],
             'text' => ['label' => 'Text'],
+            'body' => ['label' => 'Inhalt', 'help' => 'Formatierter Text unter dem Text: fett, Links, Listen.'],
             'image' => ['label' => 'Bild', 'help' => 'Über dem Titel. Der Alternativtext kommt aus der Mediathek.'],
             'link' => ['label' => 'Link', 'help' => 'Ein Klick irgendwo auf die Karte folgt ihm. Der Titel der Karte benennt den Link; die eigene Beschriftung des Links wird nicht angezeigt.'],
         ],

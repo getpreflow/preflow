@@ -1,0 +1,34 @@
+/*
+ * The quotes block (preflow/block-library): quotes side by side, in the editor's one, two or three
+ * columns (fewer when the block is too narrow; no media query: the columns follow its own width).
+ * Each quote is the quote block's own figure (Quote.css). Its own custom properties:
+ *
+ *   --pf-quotes-gap      the space between quotes, 2rem (besides each quote's own --pf-block-gap)
+ *   --pf-quotes-min      the narrowest a quote gets before a column goes, 16rem
+ *   --pf-quotes-columns  set by the editor's choice (pf-quotes--cols-1, -2, -3), 3
+ *
+ * and the shared --pf-block-gap (space around it).
+ *
+ *   .pf-quotes { --pf-quotes-gap: 3rem; --pf-quotes-min: 20rem; }
+ */
+.pf-quotes {
+    margin-block: var(--pf-block-gap, 1.5rem);
+}
+
+.pf-quotes--cols-1 { --pf-quotes-columns: 1; }
+.pf-quotes--cols-2 { --pf-quotes-columns: 2; }
+.pf-quotes--cols-3 { --pf-quotes-columns: 3; }
+
+.pf-quotes__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--pf-quotes-min, 16rem), (100% - (var(--pf-quotes-columns, 3) - 1) * var(--pf-quotes-gap, 2rem)) / var(--pf-quotes-columns, 3))), 1fr));
+    gap: var(--pf-quotes-gap, 2rem);
+    margin-inline: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Each quote keeps its own space above and below (--pf-block-gap); the list takes it back at both ends. */
+.pf-quotes__list {
+    margin-block: calc(-1 * var(--pf-block-gap, 1.5rem));
+}

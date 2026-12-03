@@ -1,7 +1,7 @@
 # preflow/block-library
 
 Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `hero`,
-`text`, `image`, `gallery`, `quote`, `divider`, `call_to_action`, `cards`, `video`, `table`,
+`text`, `image`, `gallery`, `quote`, `quotes` (since 0.100), `divider`, `call_to_action`, `cards`, `video`, `table`,
 `faq` (with `card` and `faq_item`, which live inside `cards` and `faq`) and `section` (a page
 section with its menu entry, since 0.100), `icon_list` (with `icon_list_item`, since 0.100) and
 `flip_cards` (with `flip_card`, since 0.100).
@@ -80,7 +80,7 @@ block for is refused when the registry is built, with the keys it does have:
 
 ```
 config/blocks.php packages "preflow/block-library" except names "galery"; the package's blocks are:
-hero, text, image, gallery, quote, divider, call_to_action, cards, card, video, table, faq, faq_item, section, icon_list, icon_list_item, flip_cards, flip_card, columns.
+hero, text, image, gallery, quote, quotes, divider, call_to_action, cards, card, video, table, faq, faq_item, section, icon_list, icon_list_item, flip_cards, flip_card, columns.
 ```
 
 Switched on, the blocks use the template functions of preflow/fields (links, the video player,
@@ -194,6 +194,7 @@ Group *Media*.
 |---|---|---|
 | `images` | assets (several images), required | in the editor's order; images the library no longer has are left out |
 | `columns` | select: `2`, `3` (the default), `4` | at most that many; fewer when the block is too narrow |
+| `image_style` | select: `cover` (the default), `logo` | `logo` shows the whole image, not cropped, on the card's surface (since 0.100) |
 | `lightbox` | yes or no (default no) | a click opens the image in a dialog on the page; see below |
 
 | property | default | what it does |
@@ -228,6 +229,30 @@ Group *Content*.
 
 It renders `<figure class="pf-quote"><blockquote>…</blockquote><figcaption>`, with no figcaption
 when author and source are both empty. The dash before the author is decoration, not read aloud.
+
+### `quotes`: several quotes side by side
+
+Group *Content*. `quotes` holds a list of `quote` blocks in one, two or three columns. `quote` stays
+a block of its own that you can place anywhere; `quotes` only lists it in its `allowed`, so each
+quote in the grid is the same `<figure>` as a quote on its own (the quote block prints it).
+
+| field | type | notes |
+|---|---|---|
+| `quotes` | blocks: only `quote`, at least one | |
+| `columns` | select: `1`, `2`, `3` (the default) | at most that many; fewer when the block is too narrow |
+
+| property | default | what it does |
+|---|---|---|
+| `--pf-quotes-gap` | `2rem` | the space between quotes |
+| `--pf-quotes-min` | `16rem` | the narrowest a quote gets before a column goes |
+
+```html
+<div class="pf-quotes pf-quotes--cols-3"><ul class="pf-quotes__list">
+  <li class="pf-quotes__item"><figure class="pf-quote">…</figure></li>
+</ul></div>
+```
+
+A quote without text is left out; with none left the block renders nothing.
 
 ### `divider`: a line or some space
 
@@ -283,6 +308,7 @@ offered only inside `cards` (it is `nested`; below).
 |---|---|---|
 | `title` | string, translatable | empty: the linked record's title (see "A card that links to a record") |
 | `text` | text, translatable | paragraphs at blank lines |
+| `body` | richtext, translatable | optional, under `text`: bold, links, lists (since 0.100); printed cleaned, as it is |
 | `image` | asset (an image) | shown above the title; after it in the markup, so the title is read first |
 | `link` | link | the whole card is clickable; the card's title names the link |
 
@@ -292,6 +318,11 @@ offered only inside `cards` (it is `nested`; below).
 | `--pf-cards-min` | `14rem` | the narrowest a card gets before a column goes |
 | `--pf-cards-padding` | `1rem` | the space inside a card |
 | `--pf-cards-ratio` | `16 / 9` | the images' shape (or `auto` for the image's own) |
+| `--pf-cards-logo-height` | `6rem` | a logo's height with `image_style` `logo` |
+
+With `image_style` `logo` the block gets `pf-cards--logo`: the image keeps its shape (`object-fit:
+contain`, a set height) and a card with a link is clickable as a whole, as before. A card with
+neither `text` nor `body` prints neither a `<p>` nor a body element.
 
 A card has one link: an `<a>` around its title, stretched over the card by CSS. The image is never
 a second link, and no link sits inside another. A card left without a title is not shown, and

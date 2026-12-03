@@ -9,6 +9,7 @@
  *   --pf-cards-min       the narrowest a card gets before a column goes, 14rem
  *   --pf-cards-padding   the space inside a card, 1rem
  *   --pf-cards-ratio     the images' shape, 16 / 9 (or auto for the image's own)
+ *   --pf-cards-logo-height  a logo's height with pf-cards--logo (image style "logo"), 6rem
  *   --pf-cards-columns   set by the editor's choice (pf-cards--columns-2, -3, -4), 3
  *
  * and the shared --pf-block-gap (space around it), --pf-block-radius (the cards' corners),
@@ -104,4 +105,25 @@
     margin-block: 0.5em 0;
     color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
     white-space: pre-line;
+}
+
+/* A card's rich body (its lists and headings), after the text. */
+.pf-cards__rich {
+    margin-block: 0.5em 0;
+    color: var(--pf-block-muted, color-mix(in srgb, currentColor 60%, transparent));
+}
+
+.pf-cards__rich > :first-child { margin-block-start: 0; }
+.pf-cards__rich > :last-child { margin-block-end: 0; }
+
+/* Image style "logo": the whole image, never cropped, on the card's own surface, with room around it. */
+.pf-cards--logo .pf-cards__media {
+    padding: var(--pf-cards-padding, 1rem) var(--pf-cards-padding, 1rem) 0;
+}
+
+.pf-cards--logo .pf-cards__media img {
+    aspect-ratio: auto;
+    block-size: var(--pf-cards-logo-height, 6rem);
+    object-fit: contain;
+    object-position: center;
 }

@@ -80,6 +80,17 @@ return [
             'source' => ['label' => 'Source', 'help' => 'D’où elle vient, par exemple un livre, une conférence ou un site web.'],
         ],
     ],
+    'quotes' => [
+        'label' => 'Citations',
+        'description' => 'Plusieurs citations côte à côte, sur une à trois colonnes.',
+        'fields' => [
+            'quotes' => ['label' => 'Citations'],
+            'columns' => ['label' => 'Colonnes'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 colonne', '2' => '2 colonnes', '3' => '3 colonnes'],
+        ],
+    ],
     'divider' => [
         'label' => 'Séparateur',
         'description' => 'Une ligne ou un espace entre deux sections.',
@@ -110,9 +121,11 @@ return [
             'title' => ['label' => 'Titre'],
             'cards' => ['label' => 'Cartes'],
             'columns' => ['label' => 'Colonnes'],
+            'image_style' => ['label' => 'Style d\'image', 'help' => 'Les logos montrent l\'image entière, sans recadrage.'],
         ],
         'options' => [
             'columns' => ['2' => '2 colonnes', '3' => '3 colonnes', '4' => '4 colonnes'],
+            'image_style' => ['cover' => 'Remplissage (recadrée)', 'logo' => 'Logo (image entière)'],
         ],
     ],
     'card' => [
@@ -121,6 +134,7 @@ return [
         'fields' => [
             'title' => ['label' => 'Titre', 'help' => 'Vide : le titre de la page liée. Une carte sans titre n’est pas affichée.'],
             'text' => ['label' => 'Texte'],
+            'body' => ['label' => 'Contenu', 'help' => 'Texte mis en forme sous le texte : gras, liens, listes.'],
             'image' => ['label' => 'Image', 'help' => 'Au-dessus du titre. Son texte alternatif vient de la médiathèque.'],
             'link' => ['label' => 'Lien', 'help' => 'Un clic n’importe où sur la carte le suit. Le titre de la carte nomme le lien ; le libellé propre du lien n’est pas affiché.'],
         ],
