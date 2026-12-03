@@ -185,7 +185,12 @@ final class RichTextCheck
         }
     }
 
-    /** The condition a fix's write holds under: the text fields as read, the version as read. */
+    /**
+     * The condition a fix's write holds under: the text fields as read, the version as read.
+     *
+     * @param array<string, mixed> $row
+     * @param list<string> $fields
+     */
     private function unchanged(TypeDefinition $def, array $row, array $fields): Condition
     {
         $conditions = [];
@@ -205,7 +210,7 @@ final class RichTextCheck
     }
 
     /**
-     * @param list<array{0: TypeDefinition, 1: array<string, mixed>, 2: list<array<string, mixed>>}> $found
+     * @param list<array{0: TypeDefinition, 1: array<string, mixed>, 2: list<array{type: string, table: string, id: string, field: string, locale: ?string, path: string, reasons: list<string>}>}> $found
      */
     private function backup(string $dir, array $found): string
     {
