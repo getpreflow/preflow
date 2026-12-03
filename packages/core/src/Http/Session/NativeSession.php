@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Core\Http\Session;
 
-final class NativeSession implements SessionInterface
+final class NativeSession implements SessionInterface, CurrentFlashes
 {
     private bool $started = false;
 
@@ -125,6 +125,12 @@ final class NativeSession implements SessionInterface
         return $_SESSION['_flash']['previous'][$key]
             ?? $_SESSION['_flash']['current'][$key]
             ?? $default;
+    }
+
+    /** @since 0.102.0 */
+    public function currentFlash(string $key, mixed $default = null): mixed
+    {
+        return $_SESSION['_flash']['current'][$key] ?? $default;
     }
 
     public function isStarted(): bool

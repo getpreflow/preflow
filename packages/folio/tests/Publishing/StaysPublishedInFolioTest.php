@@ -112,6 +112,57 @@ final class StaysPublishedInFolioTest extends TestCase
         $this->assertNotNull($this->publisher()->snapshot('page', 'ph'));
     }
 
+    #[RunInSeparateProcess]
+    public function test_the_list_asks_once_for_all_its_rows_not_once_per_row(): void
+    {
+        $this->session = $this->app();
+        $spy = new class implements \Preflow\Publishing\StaysPublished, \Preflow\Publishing\StaysPublishedInBulk {
+            public int $single = 0;
+            /** @var list<list<string>> */
+            public array $bulk = [];
+
+            public function why(string $type, string $id): ?\Preflow\Validation\Message
+            {
+                $this->single++;
+
+                return null;
+            }
+
+            public function whyAll(string $type, array $ids): array
+            {
+                $this->bulk[] = $ids;
+
+                return [];
+            }
+        };
+        $this->session->container()->instance(\Preflow\Publishing\StaysPublished::class, $spy);
+        $this->signIn(fresh: false);
+        foreach (['p1', 'p2', 'p3', 'p4', 'p5'] as $i => $id) {
+            $this->publishPage($id, 'page-' . $i, 'Page ' . $i);
+        }
+
+        $list = (string) $this->send('GET', '/folio/page')->getBody();
+
+        $this->assertSame(5, substr_count($list, '/unpublish"'), 'each live row offers Unpublish');
+        $this->assertSame(0, $spy->single, 'no ask per row');
+        $this->assertCount(1, $spy->bulk, 'one ask for the page of rows');
+        $this->assertEqualsCanonicalizing(['p1', 'p2', 'p3', 'p4', 'p5'], $spy->bulk[0]);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_folio_answers_for_a_list_in_bulk(): void
+    {
+        $this->signIn();
+        $this->publishPage('ph', 'home', 'Welcome');
+        $this->publishPage('pa', 'about', 'About');
+        $rules = $this->session->container()->get(\Preflow\Publishing\StaysPublished::class);
+        $this->assertInstanceOf(\Preflow\Publishing\StaysPublishedInBulk::class, $rules);
+
+        $this->assertSame(['ph'], array_keys($rules->whyAll('page', ['pa', 'ph', 'missing'])));
+        $this->assertSame(['site'], array_keys($rules->whyAll('site', ['site'])), 'a singleton stays');
+        $this->assertSame([], $rules->whyAll('page', []));
+    }
+
     private function publishPage(string $id, string $slug, string $title): void
     {
         $dm = $this->session->container()->get(DataManager::class);
@@ -119,9 +170,11 @@ final class StaysPublishedInFolioTest extends TestCase
         $this->publisher()->publish($record, null);
     }
 
-    private function signIn(): void
+    private function signIn(bool $fresh = true): void
     {
-        $this->session = $this->app();
+        if ($fresh || $this->session === null) {
+            $this->session = $this->app();
+        }
         $f = new Psr17Factory();
         $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);

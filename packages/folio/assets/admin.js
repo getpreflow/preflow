@@ -1930,6 +1930,21 @@
         e.returnValue = '';
     }
 
+    // Back to an editor from the back/forward cache (0.102): Save draft and Publish keep the editor
+    // open, so the browser's back button after a save brings back the page from before it, with the
+    // old "_version", and the next save would be refused as a conflict. Restored from the cache
+    // (pageshow, persisted), an editor loads itself again. Once per page (the root's flag).
+    function initEditorRestore() {
+        var root = document.documentElement;
+        if (!root || root.hasAttribute('data-folio-restore-ready')) { return; }
+        root.setAttribute('data-folio-restore-ready', '');
+        window.addEventListener('pageshow', function (e) {
+            if (!e || !e.persisted) { return; }
+            if (!document.querySelector('form#folio-record input[name="_version"]')) { return; }
+            window.location.reload();
+        });
+    }
+
     function initUnsavedGuard() {
         // The record editor's forms, and an asset's Details form (its Save is in the topbar: data-folio-save).
         // A form elsewhere opts in with data-folio-guard (the redirect form, the drawer's alt texts).
@@ -4586,6 +4601,7 @@
         document.addEventListener('keydown', onRelationKeydown);
         document.addEventListener('click', onRelationClick);
         initSplit();
+        initEditorRestore();
         initUnsavedGuard();
         initUnsavedStates();
         initFormEdits();

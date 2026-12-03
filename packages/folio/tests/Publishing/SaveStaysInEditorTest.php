@@ -91,6 +91,37 @@ final class SaveStaysInEditorTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_schedule_stays_on_the_record_and_names_the_date(): void
+    {
+        $this->signIn();
+        $this->seed('story', 's1', ['title' => ['en' => 'One'], '_version' => 1]);
+
+        $res = $this->send('POST', '/folio/story/s1', ['_locale' => 'en', 'title' => 'Later', '_version' => '1', '_action' => 'schedule', '_publish_at' => '2030-01-15T09:30']);
+
+        $this->assertSame('/folio/story/s1/edit?locale=en', $res->getHeaderLine('Location'), (string) $res->getBody());
+        $page = (string) $this->send('GET', '/folio/story/s1/edit?locale=en')->getBody();
+        preg_match('~folio-alert-success" role="status">([^<]*)<~', $page, $m);
+        // The date as the side panel writes it (folio_date(…, 'datetime')), not "Draft saved.".
+        $this->assertSame('Scheduled to publish on ' . (new \Preflow\Folio\Http\AdminFormat())->date('2030-01-15T09:30', 'datetime') . '.', html_entity_decode($m[1] ?? '', ENT_QUOTES));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_the_last_requests_notice_does_not_hide_this_ones(): void
+    {
+        $this->signIn();
+        $this->seed('story', 's1', ['title' => ['en' => 'One'], '_version' => 1]);
+
+        // Two saves without a page in between (a second tab, a quick publish after the draft): the
+        // first save's "Draft saved." is the previous request's flash while the second runs.
+        $this->send('POST', '/folio/story/s1', ['_locale' => 'en', 'title' => 'Two', '_version' => '1']);
+        $this->send('POST', '/folio/story/s1', ['_locale' => 'en', 'title' => 'Three', '_version' => '2', '_action' => 'publish']);
+
+        $page = (string) $this->send('GET', '/folio/story/s1/edit?locale=en')->getBody();
+        preg_match('~folio-alert-success" role="status">([^<]*)<~', $page, $m);
+        $this->assertSame('Published.', $m[1] ?? null);
+    }
+
+    #[RunInSeparateProcess]
     public function test_a_new_record_goes_to_its_own_edit_page_and_a_type_without_publishing_says_saved(): void
     {
         $this->signIn();

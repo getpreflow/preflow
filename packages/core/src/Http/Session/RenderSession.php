@@ -19,7 +19,7 @@ use Preflow\Core\Context\Preview\PreviewGrant;
  *
  * @since 0.81.0
  */
-final class RenderSession implements SessionInterface
+final class RenderSession implements SessionInterface, CurrentFlashes
 {
     public function __construct(private readonly SessionInterface $real) {}
 
@@ -85,6 +85,14 @@ final class RenderSession implements SessionInterface
     public function getFlash(string $key, mixed $default = null): mixed
     {
         return $this->current()->getFlash($key, $default);
+    }
+
+    /** @since 0.102.0 This request's flash in the session of the render; $default when that session cannot tell. */
+    public function currentFlash(string $key, mixed $default = null): mixed
+    {
+        $session = $this->current();
+
+        return $session instanceof CurrentFlashes ? $session->currentFlash($key, $default) : $default;
     }
 
     public function isStarted(): bool

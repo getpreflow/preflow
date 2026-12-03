@@ -6,6 +6,7 @@ namespace Preflow\Publishing\Tests;
 
 use Preflow\Publishing\NoStaysPublished;
 use Preflow\Publishing\StaysPublished;
+use Preflow\Publishing\StaysPublishedInBulk;
 use Preflow\Validation\Message;
 use Preflow\Validation\ValidationException;
 
@@ -50,5 +51,47 @@ final class StaysPublishedTest extends PublishingAppTestCase
 
         $p->unpublish('post', 'about');
         $this->assertNull($p->snapshot('post', 'about'), 'any other record goes as before');
+    }
+
+    public function test_the_refusals_of_a_list_come_from_one_ask_when_the_rules_answer_in_bulk(): void
+    {
+        $rules = new class implements StaysPublished, StaysPublishedInBulk {
+            public int $single = 0;
+            public int $bulk = 0;
+
+            public function why(string $type, string $id): ?Message
+            {
+                $this->single++;
+
+                return $this->whyAll($type, [$id])[$id] ?? null;
+            }
+
+            public function whyAll(string $type, array $ids): array
+            {
+                $this->bulk++;
+
+                return in_array('home', $ids, true) ? ['home' => new Message('site.home_stays', [], null, 'The home page stays published.')] : [];
+            }
+        };
+        $this->app()->container()->instance(StaysPublished::class, $rules);
+
+        $refusals = $this->publisher()->unpublishRefusals('post', ['about', 'home', 'news']);
+
+        $this->assertSame(['home'], array_keys($refusals));
+        $this->assertSame('site.home_stays', $refusals['home']->key);
+        $this->assertSame([0, 1], [$rules->single, $rules->bulk], 'one ask for the whole list');
+    }
+
+    public function test_without_bulk_answers_each_record_is_asked(): void
+    {
+        $this->app()->container()->instance(StaysPublished::class, new class implements StaysPublished {
+            public function why(string $type, string $id): ?Message
+            {
+                return $id === 'home' ? new Message('site.home_stays') : null;
+            }
+        });
+
+        $this->assertSame(['home'], array_keys($this->publisher()->unpublishRefusals('post', ['about', 'home'])));
+        $this->assertSame([], $this->publisher()->unpublishRefusals('post', []));
     }
 }

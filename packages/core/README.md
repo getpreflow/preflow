@@ -422,6 +422,17 @@ $flashes = getFlashes(); // ['success' => ['Post saved.'], ...]
 
 Template helpers `flash('success')` and `flash('error')` read a single message for a given type.
 
+`getFlash()` reads the previous request's message first: that is the one the page shows now. To know
+whether code in *this* request already left a message (a save hook said "Invitation sent", so the
+controller should not add "Saved."), ask the session's `currentFlash($key)`. It is the optional
+interface `Http\Session\CurrentFlashes` (since 0.102), which the core's sessions implement:
+
+```php
+if ($session instanceof CurrentFlashes && $session->currentFlash('success') === null) {
+    $session->flash('success', 'Saved.');
+}
+```
+
 ### Request context in page templates
 
 Page templates rendered through the Component kernel receive a `request` variable with commonly needed values.

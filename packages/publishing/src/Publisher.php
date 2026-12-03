@@ -682,6 +682,33 @@ final class Publisher
     }
 
     /**
+     * The refusals of a list of records, by id (only those that stay published): one ask when the
+     * bound StaysPublished answers in bulk (StaysPublishedInBulk), else one per record.
+     *
+     * @param list<string> $ids
+     * @return array<string, \Preflow\Validation\Message>
+     * @since 0.102.0
+     */
+    public function unpublishRefusals(string $type, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        if ($this->staysPublished instanceof StaysPublishedInBulk) {
+            return array_intersect_key($this->staysPublished->whyAll($type, $ids), array_flip($ids));
+        }
+        $refusals = [];
+        foreach ($ids as $id) {
+            $why = $this->staysPublished->why($type, $id);
+            if ($why !== null) {
+                $refusals[$id] = $why;
+            }
+        }
+
+        return $refusals;
+    }
+
+    /**
      * Takes the record off the site. Its old addresses then redirect to $target, or answer 404
      * when there is none (RecordAddresses::removed()). $by (@since 0.77): who, for the activity
      * log, which hears of it when something was live.

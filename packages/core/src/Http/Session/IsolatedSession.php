@@ -12,7 +12,7 @@ namespace Preflow\Core\Http\Session;
  *
  * @since 0.81.0
  */
-final class IsolatedSession implements SessionInterface
+final class IsolatedSession implements SessionInterface, CurrentFlashes
 {
     /** @var array<string, mixed> */
     private array $data = [];
@@ -81,6 +81,12 @@ final class IsolatedSession implements SessionInterface
     public function getFlash(string $key, mixed $default = null): mixed
     {
         return $this->flash[$key] ?? $this->previous[$key] ?? $default;
+    }
+
+    /** @since 0.102.0 */
+    public function currentFlash(string $key, mixed $default = null): mixed
+    {
+        return $this->flash[$key] ?? $default;
     }
 
     public function isStarted(): bool

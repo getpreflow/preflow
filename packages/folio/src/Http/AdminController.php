@@ -521,6 +521,9 @@ final class AdminController
         $mayPublish = $snapshots !== null && $this->can($type . '.publish');
         $addresses = $mayPublish ? ($this->addresses?->counts($type, $ids) ?? []) : [];
         $share = $snapshots !== null && $route !== null && $this->previewLinks?->enabled() === true && $this->can($type . '.edit');
+        // 0.102: no Unpublish for a record that stays published (a singleton, a type's home); one ask for the page of rows.
+        $live = $mayPublish ? array_values(array_filter($ids, static fn (string $id): bool => isset($snapshots[$id]))) : [];
+        $stays = $live === [] ? [] : ($this->publisher?->unpublishRefusals($type, $live) ?? []);
 
         $menu = [];
         foreach ($records as $record) {
@@ -531,8 +534,7 @@ final class AdminController
             $shown = $snapshots === null ? $record : (isset($snapshots[$id]) ? DynamicRecord::fromArray($typeDef, $snapshots[$id]->toArray()) : null);
             $menu[$id] = [
                 'view_url' => $route !== null && $shown !== null ? $this->frontend->urlFor($shown, $default) : null,
-                // 0.102: none for a record that stays published (a singleton, a type's home).
-                'unpublish_url' => $mayPublish && $isLive && $this->publisher?->unpublishRefusal($type, $id) === null ? $base . '/unpublish' : null,
+                'unpublish_url' => $mayPublish && $isLive && !isset($stays[$id]) ? $base . '/unpublish' : null,
                 'unpublish_addresses' => $addresses[$id] ?? 0,
                 'share_url' => $share ? $base . '/share' : null,
             ];
@@ -788,6 +790,7 @@ final class AdminController
         }
         // The writer gives the new record its id and, in an orderable list, the last place.
         $layout = $drawer ? '@folio/admin/_drawer_layout.twig' : '@folio/admin/_layout.twig';
+        $flashBefore = self::successFlash($request);
         $failed = $this->saveForm($request, $record, $this->saveOptions($request, $type, publish: true), true, function (array $values, array $errors, int $status, bool $saved, ?string $notice, bool $reload) use ($type, $typeDef, $drawer, $csrf, $layout, $locale): ResponseInterface {
             if (!$saved) {
                 // Nothing stored: the form creates again (the writer assigns a fresh id and place then).
@@ -816,7 +819,7 @@ final class AdminController
             ]));
         }
 
-        return $this->stayInEditor($request, $type, $this->prefix . '/' . $type . '/' . rawurlencode((string) $record->getId()) . '/edit' . $this->localeQuery($typeDef, $locale));
+        return $this->stayInEditor($request, $type, $this->prefix . '/' . $type . '/' . rawurlencode((string) $record->getId()) . '/edit' . $this->localeQuery($typeDef, $locale), (string) $record->getId(), $flashBefore);
     }
 
     public function editForm(ServerRequestInterface $request): ResponseInterface
@@ -957,6 +960,7 @@ final class AdminController
         if ($this->drafts->buildErrors() !== []) {
             return $this->form($type, $record->toArray(), $action, FolioText::get('folio.form.edit', ['label' => $this->labelFor($type)]), $this->drafts->buildErrors(), $csrf, 422, $layout, locale: $locale, editUrl: $editUrl);
         }
+        $flashBefore = self::successFlash($request);
         $failed = $this->saveForm($request, $record, $this->saveOptions($request, $type, publish: true), false,
             fn (array $values, array $errors, int $status, bool $saved, ?string $notice, bool $reload): ResponseInterface => $this->form($type, $values, $action, FolioText::get('folio.form.edit', ['label' => $this->labelFor($type)]), $errors, $csrf, $status, $layout,
                 locale: $locale,
@@ -979,7 +983,7 @@ final class AdminController
 
         $stay = $this->isSingleton($type) ? $this->prefix . '/' . $type : $base . '/edit';
 
-        return $this->stayInEditor($request, $type, $stay . $this->localeQuery($typeDef, $locale));
+        return $this->stayInEditor($request, $type, $stay . $this->localeQuery($typeDef, $locale), (string) ($record->getId() ?? $id), $flashBefore);
     }
 
     /**
@@ -988,23 +992,36 @@ final class AdminController
      * unsaved state. The notice says what happened: "Published.", "Draft saved." for a publishing
      * type, else "Saved.". "Save and leave" (_folio_next) still goes where the editor was going.
      */
-    private function stayInEditor(ServerRequestInterface $request, string $type, string $editUrl): ResponseInterface
+    /** The "success" flash as the session reads it now: for a session that can't tell this request's (CurrentFlashes). */
+    private static function successFlash(ServerRequestInterface $request): mixed
+    {
+        $session = $request->getAttribute(\Preflow\Core\Http\Session\SessionInterface::class);
+
+        return $session instanceof \Preflow\Core\Http\Session\SessionInterface ? $session->getFlash('success') : null;
+    }
+
+    private function stayInEditor(ServerRequestInterface $request, string $type, string $editUrl, ?string $id = null, mixed $before = null): ResponseInterface
     {
         $next = self::leaveTo($request);
         if ($next !== null) {
             return new Response(302, ['Location' => $next]);
         }
         // A save hook may have said more already (staff: "Invitation sent to …"); that notice stays.
+        // Only a notice of this request counts: the last request's is still readable while this one runs.
         $session = $request->getAttribute(\Preflow\Core\Http\Session\SessionInterface::class);
-        if ($session instanceof \Preflow\Core\Http\Session\SessionInterface && $session->getFlash('success') !== null) {
+        if ($session instanceof \Preflow\Core\Http\Session\CurrentFlashes
+            ? $session->currentFlash('success') !== null
+            : $session instanceof \Preflow\Core\Http\Session\SessionInterface && $session->getFlash('success') !== $before) {
             return new Response(302, ['Location' => $editUrl]);
         }
-        $published = (((array) $request->getParsedBody())['_action'] ?? null) === 'publish';
-        self::flash($request, 'success', FolioText::get(match (true) {
-            !$this->publishes($type) => 'folio.form.saved_notice',
-            $published => 'folio.form.published_notice',
-            default => 'folio.form.draft_saved_notice',
-        }));
+        $action = ((array) $request->getParsedBody())['_action'] ?? null;
+        $publishAt = $action === 'schedule' && $id !== null ? $this->dm->findType($type, $id)?->get('_publish_at') : null;
+        self::flash($request, 'success', match (true) {
+            !$this->publishes($type) => FolioText::get('folio.form.saved_notice'),
+            $action === 'publish' => FolioText::get('folio.form.published_notice'),
+            is_string($publishAt) && $publishAt !== '' => FolioText::get('folio.form.scheduled_for', ['date' => (new AdminFormat())->date($publishAt, 'datetime')]),
+            default => FolioText::get('folio.form.draft_saved_notice'),
+        });
 
         return new Response(302, ['Location' => $editUrl]);
     }
