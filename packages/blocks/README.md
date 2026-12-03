@@ -631,8 +631,9 @@ the editor knows the entry by: its `_uid`, or for a hand-edited entry without on
 - **In PHP:** a block that prepares its entries in `resolveState()` asks
   `BlockRenderer::markOf($item, $index)` and hands the result to its template, as the library's
   icon list, cards, flip cards and FAQ do (their template prints it as it is).
-- **What a click does:** Folio opens the entry's card, opens the cards around it and focuses its
-  first field.
+- **What a click does:** Folio opens the entry's card, opens the cards around it and focuses the
+  field that was clicked (a `folio_editable()` mark inside the entry), else the entry's first text
+  field: never a search box such as the icon picker's, and never a radio (since 0.102.1).
 
 ## A page's menu (0.100)
 

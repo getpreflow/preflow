@@ -1433,7 +1433,9 @@ The editor saves at most `config/blocks.php` `'max_depth'` levels of blocks in a
   field, instead of the block around it. The library's icon list, cards, flip cards and FAQ mark
   their entries already.
 - A click in the preview scrolls only the form column to the card (since 0.102); the Folio window
-  itself never moves.
+  itself never moves. The focus goes to the clicked field, else the card's first text field (not a
+  search box or a radio); a field that would sit below the column is scrolled to instead of the
+  card's top (since 0.102.1).
 - For a `richtext` block field, `{{ body|raw }}` is the intended output (sanitized).
 
 ## Page layouts (0.92)

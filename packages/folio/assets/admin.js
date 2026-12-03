@@ -900,15 +900,45 @@
         return null;
     }
 
-    function scrollPaneTo(el) {
+    // With also (the field that takes the focus, inside el): el's top, unless that leaves also below the
+    // pane's bottom; then also's top (0.102.1: a flip card's Details sat far below the card's top).
+    function scrollPaneTo(el, also) {
         var pane = scrollPaneOf(el);
         var smooth = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        var origin = pane ? pane.getBoundingClientRect().top - pane.scrollTop : -(window.scrollY || 0);
+        var height = pane ? pane.clientHeight : (window.innerHeight || 0);
+        var top = el.getBoundingClientRect().top - origin - PANE_ROOM;
+        if (also && also !== el && height > 0) {
+            var box = also.getBoundingClientRect();
+            if (box.bottom - origin > top + height) { top = box.top - origin - PANE_ROOM; }
+        }
+        top = Math.max(0, top);
         if (pane) {
-            var top = Math.max(0, el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - PANE_ROOM);
             if (typeof pane.scrollTo === 'function') { pane.scrollTo({ top: top, behavior: smooth ? 'smooth' : 'auto' }); } else { pane.scrollTop = top; }
         } else if (typeof window.scrollTo === 'function') {
-            window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + (window.scrollY || 0) - PANE_ROOM), behavior: smooth ? 'smooth' : 'auto' });
+            window.scrollTo({ top: top, behavior: smooth ? 'smooth' : 'auto' });
         }
+    }
+
+    // A card's own field that a click in the preview focuses when the mark names none: its first text
+    // field (a text input, a text area, rich text), else its first other control. Never a search or
+    // filter box (data-folio-no-edit: the icon picker's search) and never a nested card's field.
+    var TEXT_INPUT_TYPES = /^(text|email|url|tel|number)?$/;
+    function isTextField(el) {
+        var tag = (el.tagName || '').toLowerCase();
+        if (tag === 'textarea' || tag === 'trix-editor') { return true; }
+        return tag === 'input' && TEXT_INPUT_TYPES.test((el.getAttribute('type') || '').toLowerCase());
+    }
+
+    function firstFieldOf(card) {
+        var body = card.querySelector(':scope > .folio-block-body');
+        if (!body) { return null; }
+        var own = Array.prototype.filter.call(body.querySelectorAll('input, textarea, select, trix-editor'), function (el) {
+            var type = (el.getAttribute('type') || '').toLowerCase();
+            return type !== 'hidden' && type !== 'search' && !el.closest('[data-folio-no-edit]')
+                && el.closest('[data-block-card]') === card;
+        });
+        return Array.prototype.find.call(own, isTextField) || own[0] || null;
     }
 
     function selectInForm(uid, field) {
@@ -931,11 +961,7 @@
             }
             var body = card.querySelector(':scope > .folio-block-body');
             target = field && body ? fieldControl(body, uid, field) : null;
-            if (!target && body) {
-                target = Array.prototype.find.call(body.querySelectorAll('input, textarea, select, trix-editor'), function (el) {
-                    return el.getAttribute('type') !== 'hidden' && el.closest('[data-block-card]') === card;
-                }) || null;
-            }
+            if (!target) { target = firstFieldOf(card); }
             card.classList.remove('is-located');
             void card.offsetWidth; // restart the flash
             card.classList.add('is-located');
@@ -944,8 +970,9 @@
             target = fieldControl(form, null, field);
         }
 
-        var anchor = card || (target && (target.closest('.form-group') || target));
-        if (anchor) { scrollPaneTo(anchor); }
+        var group = target ? (target.closest('.form-group') || target) : null;
+        var anchor = card || group;
+        if (anchor) { scrollPaneTo(anchor, card ? group : null); }
         if (target && target.focus) { target.focus({ preventScroll: true }); }
         highlight(uid, uid ? null : field, false, !!uid);
     }
