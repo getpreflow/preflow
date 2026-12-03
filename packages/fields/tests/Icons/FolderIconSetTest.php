@@ -94,6 +94,20 @@ final class FolderIconSetTest extends TestCase
         $this->assertStringContainsString('<circle id="dot"', $svg);
     }
 
+    public function test_styles_are_removed_a_strict_csp_blocks_them_in_inline_svg(): void
+    {
+        $this->write('styled.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" STYLE="color: red">'
+            . '<style>rect { fill: url(https://example.org/x.svg#p); }</style>'
+            . '<rect width="4" height="4" style="fill: url(https://example.org/y.svg#p)"/></svg>');
+        $svg = (new FolderIconSet($this->dir . '/icons'))->svg('styled');
+
+        $this->assertStringNotContainsString('<style', $svg);
+        $this->assertStringNotContainsString('style=', $svg);
+        $this->assertStringNotContainsString('STYLE=', $svg);
+        $this->assertStringNotContainsString('example.org', $svg);
+        $this->assertStringContainsString('<rect width="4" height="4"/>', $svg);
+    }
+
     public function test_a_file_that_is_no_svg_renders_nothing(): void
     {
         $this->write('broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg');

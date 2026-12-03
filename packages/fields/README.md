@@ -97,7 +97,7 @@ The provider adds these functions to the app's template engine:
 
 `link_href`, `link_attrs`, `link_label`, `mailto_href`, `tel_href`, `code_html`, `datetime_local`,
 `time_format`, `daterange_start`, `daterange_end`, `embed_player`, `embed_data`, `table_html`,
-`table_data`, `location_data`, `geo_href`, `json_data`, `icon` (0.100).
+`table_data`, `location_data`, `geo_href`, `json_data`, `icon_svg` (0.100).
 
 They are not prefixed. When the site (or another package) adds a function of the same name, the
 order of registration decides: with Twig the one added first stays and the second stops the boot
@@ -620,7 +620,8 @@ public ?string $icon = null;
 
 **What the folder holds.** Every `*.svg` file whose name is lowercase letters, digits and dashes is an
 icon: `resources/icons/arrow-up.svg` is the icon `arrow-up`. Other files are left out, so
-`Arrow Up.svg` is not offered. The editor lists the names sorted.
+`Arrow Up.svg` is not offered. A folder that is not there gives an empty set: the editor offers only
+"No icon". The editor lists the names sorted.
 
 **What is stored.** The name as text (`"arrow-up"`), `null` when no icon is chosen. A save refuses a
 name the set does not have: "The icon set has no icon "nope"; choose one of its icons." Without
@@ -628,12 +629,13 @@ name the set does not have: "The icon set has no icon "nope"; choose one of its 
 configured." (an empty field still saves). The check runs on every write, with or without Folio, for
 a type's field and for a block's.
 
-**In templates.** `icon(name, set = null, class = '')` gives the icon's SVG inline, with
-`class="pf-icon …"` on the `<svg>`:
+**In templates.** `icon_svg(name, set = null, class = '')` gives the icon's SVG inline, with
+`class="pf-icon …"` on the `<svg>`. It is called `icon_svg`, not `icon`, because sites often have
+a template function `icon` of their own; the two do not clash.
 
 ```twig
-{{ icon(block.icon) }}
-{{ icon(feature.symbol, 'site', 'feature-icon') }}
+{{ icon_svg(block.icon) }}
+{{ icon_svg(feature.symbol, 'site', 'feature-icon') }}
 ```
 
 An empty name or a name the set lacks gives nothing at all: no empty `<svg>`, so a card without an
@@ -646,7 +648,9 @@ black, so give it the text colour in your CSS:
 ```
 
 **What is taken out of a file.** The SVG goes straight into the page, so each file is cleaned when it
-is read: `<script>`, event handler attributes (`onload=` and the like), `<foreignObject>`, embedded
+is read: `<script>`, event handler attributes (`onload=` and the like), `<style>` elements and
+`style` attributes (a strict Content-Security-Policy blocks them in inline SVG anyway; style the icon
+from your CSS through `.pf-icon`), `<foreignObject>`, embedded
 documents, animations that set a link, and every `href`/`xlink:href` that leaves the document (only
 `#…` stays, as `<use href="#dot"/>` needs). Elements of another namespace (an editor's metadata) are
 dropped too. A file that is no valid XML, or that declares entities, gives nothing. Comments inside

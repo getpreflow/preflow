@@ -11,7 +11,7 @@ namespace Preflow\Fields\Icons;
  *
  * Each set is a folder (a path relative to the app root, or absolute; FolderIconSet) or the name of
  * a class implementing IconSet (built by the container). The first set is the default: an "icon"
- * field without "set" and icon() without a set use it. Without config/icons.php there is no set,
+ * field without "set" and icon_svg() without a set use it. Without config/icons.php there is no set,
  * and the field's check refuses any icon ("No icon set is configured.").
  *
  * Bound by FieldsServiceProvider; a set is built when it is first asked for.
@@ -89,7 +89,7 @@ final class IconSets
     /**
      * The icon's inline SVG with `class="pf-icon {class}"` on its root, from the set named or the
      * default; '' for an empty name, a name the set lacks or a set that is not there (no markup at
-     * all). The template function icon() is this.
+     * all). The template function icon_svg() is this.
      */
     public function html(?string $name, ?string $set = null, string $class = ''): string
     {

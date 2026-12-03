@@ -15,13 +15,14 @@ final class Svg
 {
     private const string NAMESPACE = 'http://www.w3.org/2000/svg';
 
-    /** Elements that run code, embed other documents or set an attribute (an animation can set an href). */
-    private const array DROPPED = ['script', 'foreignobject', 'iframe', 'embed', 'object'];
+    /** Elements that run code or embed other documents, and <style> (a strict CSP blocks it in inline SVG). */
+    private const array DROPPED = ['script', 'foreignobject', 'iframe', 'embed', 'object', 'style'];
 
     private const array ANIMATIONS = ['animate', 'set', 'animatemotion', 'animatetransform'];
 
     /**
-     * The SVG without scripts, event handler attributes (on…), foreignObject, embedded documents,
+     * The SVG without scripts, event handler attributes (on…), styles (`<style>` and style
+     * attributes: a strict CSP blocks them in inline SVG), foreignObject, embedded documents,
      * animations of an href or a handler, processing instructions and links that leave the document
      * (an href or xlink:href that does not start with "#"), and with aria-hidden="true"
      * focusable="false" on the root. Elements of another namespace than the root's (an editor's
@@ -98,7 +99,7 @@ final class Svg
         foreach (iterator_to_array($element->attributes) as $attribute) {
             $name = strtolower($attribute->localName ?? $attribute->nodeName);
             $external = $name === 'href' && !str_starts_with(trim($attribute->value), '#');
-            if (str_starts_with($name, 'on') || $external) {
+            if (str_starts_with($name, 'on') || $name === 'style' || $external) {
                 $element->removeAttributeNode($attribute);
             }
         }

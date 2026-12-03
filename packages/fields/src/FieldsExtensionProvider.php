@@ -55,7 +55,7 @@ use Preflow\View\TemplateFunctionDefinition;
  * - location_data(value): a location field's {lat, lng, address}, or null;
  * - geo_href(value): its `geo:lat,lng` address (opens the map app on a phone), or null.
  *
- * - icon(name, set = null, class = ''): an icon field's inline SVG (IconSets::html()) with
+ * - icon_svg(name, set = null, class = ''): an icon field's inline SVG (IconSets::html()) with
  *   `class="pf-icon {class}"`, from the set named or the first of config/icons.php; '' (no markup)
  *   for none or a name the set lacks (since 0.100.0).
  *
@@ -168,7 +168,7 @@ final class FieldsExtensionProvider implements TemplateExtensionProvider
                 callable: static fn (mixed $value): ?string => Location::fromStored($value)?->geoHref(),
             ),
             new TemplateFunctionDefinition(
-                name: 'icon',
+                name: 'icon_svg',
                 callable: fn (mixed $name, ?string $set = null, string $class = ''): string => is_string($name) ? ($this->iconSets)()->html($name, $set, $class) : '',
                 isSafe: true,
             ),

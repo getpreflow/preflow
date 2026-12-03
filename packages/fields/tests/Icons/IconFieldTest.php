@@ -25,7 +25,7 @@ use Preflow\View\TemplateEngineInterface;
 
 /**
  * The icon field (0.100) in an app without Folio: the sets come from config/icons.php, a save
- * refuses a name the set lacks, and the template function icon() draws the inline SVG.
+ * refuses a name the set lacks, and the template function icon_svg() draws the inline SVG.
  */
 final class IconFieldTest extends TestCase
 {
@@ -67,7 +67,7 @@ final class IconFieldTest extends TestCase
     {
         $this->icons();
 
-        $html = $this->render('{{ icon("building") }}|{{ icon("star", "lib", "big") }}|[{{ icon("nope") }}][{{ icon("") }}][{{ icon(none) }}][{{ icon("star") }}]', ['none' => null]);
+        $html = $this->render('{{ icon_svg("building") }}|{{ icon_svg("star", "lib", "big") }}|[{{ icon_svg("nope") }}][{{ icon_svg("") }}][{{ icon_svg(none) }}][{{ icon_svg("star") }}]', ['none' => null]);
         [$building, $star, $empty] = explode('|', $html);
 
         $this->assertStringStartsWith('<svg ', $building);
@@ -76,6 +76,14 @@ final class IconFieldTest extends TestCase
         $this->assertStringContainsString('<rect x="3" y="1" width="10" height="14"/>', $building, 'markup, not escaped text');
         $this->assertStringContainsString(' class="pf-icon big"', $star);
         $this->assertSame('[][][][]', $empty, 'no markup for none, an unknown name, or a name of another set than the default');
+    }
+
+    public function test_the_function_is_icon_svg_so_a_sites_own_icon_function_does_not_clash(): void
+    {
+        $this->icons();
+        $this->expectException(\Twig\Error\SyntaxError::class);
+        $this->expectExceptionMessage('Unknown "icon" function');
+        $this->render('{{ icon("building") }}', []);
     }
 
     public function test_a_save_refuses_a_name_the_set_lacks(): void
@@ -115,7 +123,7 @@ final class IconFieldTest extends TestCase
             $this->assertSame(['symbol' => ['No icon set is configured.']], $e->errors());
         }
         $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'f2', 'symbol' => '']));
-        $this->assertSame('', $this->render('{{ icon("building") }}', []));
+        $this->assertSame('', $this->render('{{ icon_svg("building") }}', []));
     }
 
     public function test_the_rule_names_a_set_that_is_not_configured(): void

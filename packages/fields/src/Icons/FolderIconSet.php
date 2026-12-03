@@ -10,7 +10,7 @@ namespace Preflow\Fields\Icons;
  * folder that is not there has no icons.
  *
  * svg() is the file without what could run or load something: `<script>`, event handler attributes
- * (`onload=`…), `<foreignObject>`, and `href`/`xlink:href` that leave the document (only `#…` stays),
+ * (`onload=`…), styles (`<style>`, `style=`), `<foreignObject>`, and `href`/`xlink:href` that leave the document (only `#…` stays),
  * with `aria-hidden="true" focusable="false"` on the root `<svg>` (the icon is decorative: the text
  * next to it says what it means). A file that is no SVG (does not parse) is ''. Comments inside the
  * `<svg>` (a licence's attribution) stay.
