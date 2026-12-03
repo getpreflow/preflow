@@ -262,6 +262,12 @@ final class BlocksServiceProvider extends ServiceProvider
                 name: 'blocks_menu',
                 callable: static fn (mixed $blocks): array => self::menuOf($container, $blocks),
             ));
+            // block_mark(block, index = 0) (since 0.102): a nested data-only block its parent's template prints, marked for the editor.
+            $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
+                name: 'block_mark',
+                callable: static fn (mixed $block, mixed $index = 0): string => is_array($block) ? $container->get(BlockRenderer::class)->markOf($block, is_int($index) ? $index : 0) : '',
+                isSafe: true,
+            ));
             // preview_mark(type, record) (since 0.92): a linked record's element marked for the editor.
             $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
                 name: 'preview_mark',

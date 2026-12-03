@@ -8,6 +8,7 @@ use Preflow\BlockLibrary\BlockStyles;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Blocks\BlockRenderer;
 use Preflow\Fields\Icons\IconSets;
 use Preflow\Validation\Blank;
 use Preflow\View\AssetCollector;
@@ -19,7 +20,8 @@ use Preflow\View\AssetCollector;
  * The template gets title (trimmed), columns ("1" to "4", else "4") and items, the entries to show
  * in the editor's order, each {icon (the inline SVG of the site's first icon set, drawn by
  * IconSets::html(), printed as it is; '' without an icon, or when the set has none of that name),
- * text (trimmed)}. An entry without text is left out. With neither a title nor an entry the block
+ * text (trimmed), mark (its preview marks, BlockRenderer::markOf(), printed as they are on the
+ * entry's element: '' outside the live preview; since 0.102)}. An entry without text is left out. With neither a title nor an entry the block
  * renders nothing; a title alone renders the title.
  *
  * @since 0.100.0
@@ -42,7 +44,7 @@ final class IconList extends BlockComponent
     ])]
     public string $columns = '4';
 
-    /** @var list<array{icon: string, text: string}> */
+    /** @var list<array{icon: string, text: string, mark: string}> */
     public array $entries = [];
 
     public bool $visible = false;
@@ -50,6 +52,7 @@ final class IconList extends BlockComponent
     public function __construct(
         private readonly AssetCollector $assets,
         private readonly IconSets $icons,
+        private readonly BlockRenderer $renderer,
     ) {}
 
     public function resolveState(): void
@@ -57,7 +60,11 @@ final class IconList extends BlockComponent
         $this->title = Blank::text($this->title) ? '' : trim($this->title);
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '4';
         $this->entries = [];
+        $index = -1;
         foreach ($this->items as $item) {
+            if (is_array($item)) {
+                $index++;
+            }
             if (!is_array($item) || ($item['_block'] ?? null) !== 'icon_list_item') {
                 continue;
             }
@@ -66,7 +73,7 @@ final class IconList extends BlockComponent
                 continue;
             }
             $icon = is_string($item['icon'] ?? null) ? $item['icon'] : '';
-            $this->entries[] = ['icon' => $this->icons->html($icon), 'text' => trim($text)];
+            $this->entries[] = ['icon' => $this->icons->html($icon), 'text' => trim($text), 'mark' => $this->renderer->markOf($item, $index)];
         }
         $this->visible = $this->title !== '' || $this->entries !== [];
 

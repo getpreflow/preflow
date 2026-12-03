@@ -76,7 +76,7 @@ test('links leave nothing: an in-page anchor scrolls in the preview instead of l
     const team = p.doc.body.appendChild(p.doc.createElement('section'));
     team.id = 'team';
     let scrolled = 0;
-    team.scrollIntoView = () => { scrolled++; };
+    p.w.scrollTo = () => { scrolled++; }; // the frame scrolls itself (0.102: never scrollIntoView, which moves the admin too)
     const anchor = p.doc.body.appendChild(p.doc.createElement('a'));
     anchor.setAttribute('href', '#team');
     const away = p.doc.body.appendChild(p.doc.createElement('a'));

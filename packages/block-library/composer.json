@@ -5,7 +5,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.4",
-        "preflow/blocks": "^0.100.0 || @dev",
+        "preflow/blocks": "^0.102.0 || @dev",
         "preflow/components": "^0.91.0 || @dev",
         "preflow/core": "^0.91.0 || @dev",
         "preflow/data": "^0.95.0 || @dev",
@@ -22,7 +22,7 @@
         "preflow/twig": "^0.91.0 || @dev"
     },
     "conflict": {
-        "preflow/blocks": "<0.100.0",
+        "preflow/blocks": "<0.102.0",
         "preflow/components": "<0.91.0",
         "preflow/core": "<0.91.0",
         "preflow/data": "<0.95.0",

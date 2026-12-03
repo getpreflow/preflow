@@ -9,6 +9,7 @@ use Preflow\BlockLibrary\Card\LinkedTitle;
 use Preflow\Blocks\Block;
 use Preflow\Blocks\BlockComponent;
 use Preflow\Blocks\BlockField;
+use Preflow\Blocks\BlockRenderer;
 use Preflow\Core\Context\Contexts;
 use Preflow\Fields\RecordAddresses;
 use Preflow\Fields\Values\Link;
@@ -34,7 +35,8 @@ use Preflow\View\AssetCollector;
  * items, the cards to show in the editor's order, each {title, paragraphs (the text split at blank
  * lines), body (the card's rich text, cleaned as every block's rich text is, printed as it is after
  * the paragraphs; '' for none, so no empty element), image (the asset id, '' without one or when the library no longer has
- * it), link (the stored link, [] without one)}. The template prints one <a> per card, around its
+ * it), link (the stored link, [] without one), mark (its preview marks, BlockRenderer::markOf(),
+ * printed on the card's element: '' outside the live preview; since 0.102)}. The template prints one <a> per card, around its
  * title, when link_href() gives an address; Cards.css stretches it over the whole card (no nested
  * links: the image is not a link of its own). The link's own label is not shown: the card's title
  * names it. No card to show: the block renders nothing.
@@ -70,12 +72,13 @@ final class Cards extends BlockComponent
 
     public string $heading = 'h2';
 
-    /** @var list<array{title: string, paragraphs: list<string>, body: string, image: string, link: array<mixed>}> */
+    /** @var list<array{title: string, paragraphs: list<string>, body: string, image: string, link: array<mixed>, mark: string}> */
     public array $items = [];
 
     public function __construct(
         private readonly AssetCollector $assets,
         private readonly ImageTag $imageTag,
+        private readonly BlockRenderer $renderer,
         private readonly ?RecordAddresses $addresses = null,
     ) {}
 
@@ -86,13 +89,18 @@ final class Cards extends BlockComponent
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
         $this->image_style = in_array($this->image_style, self::IMAGE_STYLES, true) ? $this->image_style : 'cover';
         $this->items = [];
+        $index = -1;
         foreach ($this->cards as $card) {
+            if (is_array($card)) {
+                $index++;
+            }
             if (!is_array($card) || ($card['_block'] ?? null) !== 'card') {
                 continue;
             }
             $item = $this->item($card);
             if ($item !== null) {
-                $this->items[] = $item;
+                // Its preview marks (since 0.102): a click in the live preview opens this card.
+                $this->items[] = $item + ['mark' => $this->renderer->markOf($card, $index)];
             }
         }
 

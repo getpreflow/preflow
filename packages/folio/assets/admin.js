@@ -887,6 +887,30 @@
         return null;
     }
 
+    // Brings el to the top of the pane that scrolls it (the split view's form column), with a little
+    // room above. Never scrollIntoView(): it scrolls every ancestor, the Folio window included, which
+    // hid the sidebar's top and left a grey band under the panes (0.102). Without such a pane (a
+    // narrow window, where the page itself scrolls) the window scrolls.
+    var PANE_ROOM = 16;
+    function scrollPaneOf(el) {
+        for (var node = el.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+            var overflow = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(node).overflowY : '';
+            if ((overflow === 'auto' || overflow === 'scroll') && node.scrollHeight > node.clientHeight) { return node; }
+        }
+        return null;
+    }
+
+    function scrollPaneTo(el) {
+        var pane = scrollPaneOf(el);
+        var smooth = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if (pane) {
+            var top = Math.max(0, el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - PANE_ROOM);
+            if (typeof pane.scrollTo === 'function') { pane.scrollTo({ top: top, behavior: smooth ? 'smooth' : 'auto' }); } else { pane.scrollTop = top; }
+        } else if (typeof window.scrollTo === 'function') {
+            window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + (window.scrollY || 0) - PANE_ROOM), behavior: smooth ? 'smooth' : 'auto' });
+        }
+    }
+
     function selectInForm(uid, field) {
         if (!preview) { return; }
         var form = preview.form;
@@ -908,8 +932,8 @@
             var body = card.querySelector(':scope > .folio-block-body');
             target = field && body ? fieldControl(body, uid, field) : null;
             if (!target && body) {
-                target = Array.prototype.find.call(body.querySelectorAll('input:not([type="hidden"]), textarea, select, trix-editor'), function (el) {
-                    return el.closest('[data-block-card]') === card;
+                target = Array.prototype.find.call(body.querySelectorAll('input, textarea, select, trix-editor'), function (el) {
+                    return el.getAttribute('type') !== 'hidden' && el.closest('[data-block-card]') === card;
                 }) || null;
             }
             card.classList.remove('is-located');
@@ -921,7 +945,7 @@
         }
 
         var anchor = card || (target && (target.closest('.form-group') || target));
-        if (anchor) { anchor.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+        if (anchor) { scrollPaneTo(anchor); }
         if (target && target.focus) { target.focus({ preventScroll: true }); }
         highlight(uid, uid ? null : field, false, !!uid);
     }

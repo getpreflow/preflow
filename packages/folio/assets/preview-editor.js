@@ -1,6 +1,7 @@
 /* Folio preview editor bridge: runs only inside the admin's preview iframe
    (injected by PreviewController, never on the public site). Clicking the page
-   asks the editor to open that block or field; the editor asks back to
+   asks the editor to open that block or field (the innermost block: an entry a block prints itself,
+   marked with block_mark() since 0.102, opens that entry); the editor asks back to
    highlight what has focus in the form: the block card selected there stays outlined, with its
    label, until another card is selected (a "sticky" highlight); a top-level field is outlined while
    it has the focus. A linked record the page template marked (preview_mark(): data-folio-record,
@@ -179,7 +180,7 @@
                     try { id = decodeURIComponent(href.slice(1)); } catch (err) { id = href.slice(1); }
                 }
                 var target = id !== null ? document.getElementById(id) : null;
-                if (target && target.scrollIntoView) { target.scrollIntoView(); }
+                if (target) { scrollFrameTo(target, false); }
             }
             return;
         }
@@ -204,6 +205,15 @@
         }
     }, true);
 
+    // Scrolls this frame only (to el's top, or centred): scrollIntoView() from a frame scrolls the
+    // admin window around it too (0.102). Motion follows prefers-reduced-motion.
+    function scrollFrameTo(el, centre) {
+        var r = el.getBoundingClientRect();
+        var top = r.top + (window.scrollY || 0) - (centre ? Math.max(0, (window.innerHeight - r.height) / 2) : 0);
+        var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: Math.max(0, top), behavior: centre && !still ? 'smooth' : 'auto' });
+    }
+
     function find(uid, field) {
         if (uid) {
             return document.querySelector('[data-folio-block="' + CSS.escape(uid) + '"]');
@@ -223,9 +233,7 @@
         }
         if (target && scroll) {
             var r = target.getBoundingClientRect();
-            if (r.bottom < 0 || r.top > window.innerHeight) {
-                target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            }
+            if (r.bottom < 0 || r.top > window.innerHeight) { scrollFrameTo(target, true); }
         }
         schedule();
     }

@@ -31,6 +31,10 @@ use Preflow\Data\LocaleValue;
  * blocks(items) as on the public site); an explicit false turns the marks off there (nested blocks
  * included), and every other render (a visit, a share-link preview, a fragment, code outside every
  * render) is unmarked.
+ *
+ * A data-only block its parent's template prints itself (an entry of a list, a card of a grid) gets
+ * the same marks through markOf() (template function block_mark(block, index); since 0.102), so a
+ * click in the live preview finds the entry and not only the block around it.
  */
 final class BlockRenderer
 {
@@ -72,6 +76,37 @@ final class BlockRenderer
     public function inPreview(): bool
     {
         return $this->previewDepth > 0;
+    }
+
+    /**
+     * The BlockPreviewMarks attributes of a nested block its parent's template prints itself, as
+     * ` name="value"` (escaped), while a marked block renders (inPreview()); '' on a visit, outside
+     * every block and for a block the registry does not know. The uid is the one the editor knows the
+     * block by (BlockLists::uidOf(): its "_uid", else derived from $index, its place in its list).
+     *
+     * @param array<mixed> $block the stored block, as the parent's list holds it
+     * @param int $index its place among the arrays of its list
+     * @throws \LogicException when the BlockPreviewMarks gives an attribute name that is not data-…
+     * @since 0.102.0
+     */
+    public function markOf(array $block, int $index = 0): string
+    {
+        if (!$this->inPreview()) {
+            return '';
+        }
+        $definition = $this->blocks->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
+        if ($definition === null) {
+            return '';
+        }
+        $html = '';
+        foreach ($this->previewMarks->attributes($definition, ['_uid' => BlockLists::uidOf($block, $index)] + $block) as $name => $value) {
+            if (preg_match('/^data-[a-z0-9]+(-[a-z0-9]+)*$/', (string) $name) !== 1) {
+                throw new \LogicException(sprintf('%s gave the attribute name "%s"; preview marks are data-… attributes in lower case (data-block).', $this->previewMarks::class, $name));
+            }
+            $html .= ' ' . $name . '="' . htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+        }
+
+        return $html;
     }
 
     /**

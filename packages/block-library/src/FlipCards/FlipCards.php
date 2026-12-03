@@ -39,7 +39,9 @@ use Preflow\View\JsPosition;
  * "<component id>-<n>"; the title's is "<id>-title"), title, media (the icon's inline SVG from the
  * site's first icon set, else the image's <picture>, alt=""; '' for neither; the back shows it
  * small), intro (trimmed text; '' for none), details (the rich text, cleaned as every block's
- * rich text is, printed as it is; '' for none), hint ('' without details)}. A card without a title
+ * rich text is, printed as it is; '' for none), hint ('' without details), mark (its preview marks,
+ * BlockRenderer::markOf(), printed on the card's element: '' outside the live preview; since
+ * 0.102)}. A card without a title
  * is left out; none left: the block renders nothing (no CSS, no script).
  *
  * @since 0.100.0
@@ -59,7 +61,7 @@ final class FlipCards extends BlockComponent
     ])]
     public string $columns = '3';
 
-    /** @var list<array{id: string, title: string, media: string, intro: string, details: string, hint: string}> */
+    /** @var list<array{id: string, title: string, media: string, intro: string, details: string, hint: string, mark: string}> */
     public array $items = [];
 
     public bool $editing = false;
@@ -79,7 +81,11 @@ final class FlipCards extends BlockComponent
         $this->columns = in_array($this->columns, self::COLUMNS, true) ? $this->columns : '3';
         $this->editing = $this->renderer->inPreview();
         $this->items = [];
+        $index = -1;
         foreach ($this->cards as $card) {
+            if (is_array($card)) {
+                $index++;
+            }
             if (!is_array($card) || ($card['_block'] ?? null) !== 'flip_card') {
                 continue;
             }
@@ -96,6 +102,8 @@ final class FlipCards extends BlockComponent
                 'intro' => self::text($card, 'intro'),
                 'details' => $details,
                 'hint' => $details !== '' && $hint === '' ? $this->translator->get('block-library.flip_cards.hint') : $hint,
+                // Its preview marks (since 0.102): a click in the live preview opens this card.
+                'mark' => $this->renderer->markOf($card, $index),
             ];
         }
         $this->close = $this->items !== [] ? $this->translator->get('block-library.flip_cards.close') : '';

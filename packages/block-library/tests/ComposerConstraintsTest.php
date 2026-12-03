@@ -30,6 +30,8 @@ use PHPUnit\Framework\TestCase;
  * and uses; a blocks field's "except", with which it leaves itself out; BlockFieldConfigSources, which
  * fills its background options from config/blocks.php); fields 0.100.0 (IconSets, which draws the icon
  * list's icons).
+ * Since 0.102.0: blocks 0.102.0 (BlockRenderer::markOf(), with which the icon list, cards, flip cards and
+ * FAQ mark their entries for click-to-edit).
  */
 final class ComposerConstraintsTest extends TestCase
 {
@@ -38,7 +40,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame([
-            'preflow/blocks' => '<0.100.0',
+            'preflow/blocks' => '<0.102.0',
             'preflow/components' => '<0.91.0',
             'preflow/core' => '<0.91.0',
             'preflow/data' => '<0.95.0',

@@ -1428,6 +1428,12 @@ The editor saves at most `config/blocks.php` `'max_depth'` levels of blocks in a
   marked block.
 - `{{ folio_editable('headline') }}` in a block template marks an element for click-to-edit
   (only while a preview renders).
+- `{{ block_mark(item, loop.index0) }}` (preflow/blocks, 0.102) marks an entry a block prints
+  itself (an icon list entry, a card): a click on it opens that entry's card and focuses its first
+  field, instead of the block around it. The library's icon list, cards, flip cards and FAQ mark
+  their entries already.
+- A click in the preview scrolls only the form column to the card (since 0.102); the Folio window
+  itself never moves.
 - For a `richtext` block field, `{{ body|raw }}` is the intended output (sanitized).
 
 ## Page layouts (0.92)

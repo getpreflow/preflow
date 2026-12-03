@@ -607,6 +607,33 @@ share link and outside every render it prints nothing, so no markup changes for 
 - **Your own marks:** bind a `RecordPreviewMarks` (`attributes(string $type, string $id): array`).
   A name that is not a lower-case `data-…` name (`data-` and lower-case letters, digits and `-`) is refused with an exception.
 
+## Entries a block prints itself: `block_mark()` (0.102)
+
+Some blocks hold a list of small, data-only blocks and print them in their own template: the
+entries of an icon list, the cards of a card grid, the questions of a FAQ. `blocks()` never
+renders those children, so they get no preview marks of their own. In Folio's live preview a click
+on the third entry then opens the list around it, and the editor has to find the entry by hand.
+
+Mark the element each entry is printed in:
+
+```twig
+{% for item in items %}<li{{ block_mark(item, loop.index0) }}>{{ item.text }}</li>{% endfor %}
+```
+
+`block_mark(block, index)` takes the stored entry and its place in its list. It prints the
+`BlockPreviewMarks` attributes (` data-block="…" data-block-label="…"` by default, Folio's
+`data-folio-block` and `data-folio-label`) only while a marked block renders, that is in the live
+preview. A visit gets nothing, so the page's markup does not change for visitors. The uid is the one
+the editor knows the entry by: its `_uid`, or for a hand-edited entry without one, the uid
+`BlockLists::uidOf()` derives from its place.
+
+- **Blade:** `<li @block_mark($item, $loop->index)>`, with a space before the directive.
+- **In PHP:** a block that prepares its entries in `resolveState()` asks
+  `BlockRenderer::markOf($item, $index)` and hands the result to its template, as the library's
+  icon list, cards, flip cards and FAQ do (their template prints it as it is).
+- **What a click does:** Folio opens the entry's card, opens the cards around it and focuses its
+  first field.
+
 ## A page's menu (0.100)
 
 ### The problem it solves

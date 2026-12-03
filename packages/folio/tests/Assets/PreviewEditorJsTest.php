@@ -43,11 +43,13 @@ final class PreviewEditorJsTest extends TestCase
         $this->assertStringContainsString("href.charAt(0) === '#'", $js);
     }
 
-    public function test_highlight_scrolls_into_view(): void
+    public function test_highlight_scrolls_the_frame_only(): void
     {
         $js = $this->file('preview-editor.js');
         $this->assertStringContainsString("box('is-active')", $js); // the active outline is an overlay box
-        $this->assertStringContainsString('scrollIntoView', $js);
+        // 0.102: the frame scrolls itself; scrollIntoView() from a frame scrolls the admin window too (click-to-edit.test.mjs).
+        $this->assertStringContainsString('scrollFrameTo(target, true)', $js);
+        $this->assertStringNotContainsString('.scrollIntoView(', $js);
     }
 
     public function test_outlines_are_drawn_in_an_overlay_not_on_the_site_elements(): void
