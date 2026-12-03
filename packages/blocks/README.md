@@ -172,6 +172,40 @@ label:
 As with nested-only blocks, the refusal is for a newly placed block only: one already stored in that
 list keeps saving, so adding `except` to a field later does not lock existing records.
 
+### Field config from the site's config: `BlockFieldConfigSources`
+
+An attribute holds fixed values only. When a block field's config depends on the site, for example
+a select whose options a site names in `config/blocks.php`, a package adds a config source for that
+block and field (since 0.100):
+
+```php
+use Preflow\Blocks\BlockDefinition;
+use Preflow\Blocks\BlockFieldConfigSources;
+
+// In the package's provider, register():
+if (!$container->bound(BlockFieldConfigSources::class)) {
+    $container->instance(BlockFieldConfigSources::class, new BlockFieldConfigSources());
+}
+$container->get(BlockFieldConfigSources::class)->add('section', 'background', static function (array $config, BlockDefinition $block) use ($app): array {
+    if ($block->class !== Section::class) {
+        return $config; // a site block that replaces it keeps its own field
+    }
+    $blocks = $app->configFile('blocks');
+
+    return ['options' => ['none' => 'None'] + ($blocks['section_backgrounds'] ?? [])] + $config;
+});
+```
+
+The source gets the field's config as declared and the block's definition, and returns the config
+to use. The registry applies the sources every time it is made: when it is built from the classes,
+and when it is read from `blocks.cache` or the boot manifest (those keep the fields as declared).
+So a change in `config/blocks.php` shows on the next request, with no cache to clear.
+
+Everything that reads the registry sees the filled config: the core check that a select's value is
+one of its options (on every write path), Folio's select in the block card, and the API's content
+description. `BlockRegistry::withFieldConfigs($sources)` is the step itself, for a registry you
+build on your own.
+
 ### From a package
 
 A package brings its block types by being installed: list them in its `composer.json`.

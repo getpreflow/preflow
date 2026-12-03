@@ -110,6 +110,10 @@ use Preflow\View\TemplateFunctionDefinition;
  * The default BlockTextCleaner is CoreBlockTextCleaner: rich text is cleaned on render without
  * Folio too.
  *
+ * Block field config sources (since 0.100): BlockFieldConfigSources, bound here; a package fills a
+ * block field's config from the site's config (a select's options), applied every time the
+ * registry is made, so a config change needs no cache clearing.
+ *
  * A one-page site's menu (since 0.100): BlockMenu, the entries of the sections (Menu\MenuSection) of
  * a blocks field, and the template function blocks_menu(items) that gives them as {anchor, label,
  * uid}; with a DataManager, Rules\UniqueAnchors on every validated write (two sections of one list
@@ -133,6 +137,11 @@ final class BlocksServiceProvider extends ServiceProvider
             $container->instance(BlockRuleSources::class, new BlockRuleSources());
         }
 
+        // Packages fill block fields' config from the site's config in register() (since 0.100); one instance, whoever registers first.
+        if (!$container->bound(BlockFieldConfigSources::class)) {
+            $container->instance(BlockFieldConfigSources::class, new BlockFieldConfigSources());
+        }
+
         // Built once per request (discovery reflects over every component); conflicting keys fail when it is built.
         $container->singleton(BlockRegistry::class, static function (Container $c) use ($app): BlockRegistry {
             $config = self::config($c);
@@ -151,7 +160,9 @@ final class BlocksServiceProvider extends ServiceProvider
                 checks: $c->get(BlockFieldChecks::class)->all(),
                 // Installed packages' blocks the site switched on (registered before config/blocks.php's 'classes').
                 packageClasses: self::switchedOnClasses($app, $config),
-            )->toArray(), [$app->basePath('app/Blocks'), $app->basePath('app/Components')]));
+            )->toArray(), [$app->basePath('app/Blocks'), $app->basePath('app/Components')]))
+                // Built or read from a cache: the packages' config sources fill in the fields each time (since 0.100).
+                ->withFieldConfigs($c->get(BlockFieldConfigSources::class));
         });
         $app->bootManifest()->whenBuilding(static function (Application $app): void {
             $app->container()->get(BlockRegistry::class);

@@ -180,6 +180,27 @@ final class BlockRegistry
     }
 
     /**
+     * This registry with the config the sources give its blocks' fields (BlockFieldConfigSources);
+     * this one when there are none. BlocksServiceProvider applies them every time the registry is
+     * made, so what blocks.cache and the boot manifest keep stays the fields as declared.
+     *
+     * @since 0.100.0
+     */
+    public function withFieldConfigs(BlockFieldConfigSources $sources): self
+    {
+        if ($sources->isEmpty()) {
+            return $this;
+        }
+        $copy = clone $this;
+        foreach ($copy->blocks as $key => $definition) {
+            $copy->blocks[$key] = $sources->apply($definition);
+        }
+        $copy->ruled = null;
+
+        return $copy;
+    }
+
+    /**
      * The package blocks a site block replaces (a class of app/Components, app/Blocks or
      * config/blocks.php 'classes' with the key of a block an installed package declares), by key:
      * the site's class, which is registered, and the package's, which is not.
