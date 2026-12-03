@@ -64,7 +64,8 @@ final class Banner extends BlockComponent
   (Folio's block cards and picker). Without one the tile is neutral.
 - **`#[BlockField]`** takes the options of a type field: `type`, `label`, `help`, `translatable`,
   `validate`, and `config` for anything else (select `options`, …). A `blocks` field nests blocks:
-  `allowed` lists the keys it takes, `min` and `max` how many. Field names starting with `_` are
+  `allowed` lists the keys it takes, `except` the keys it leaves out (since 0.100), `min` and
+  `max` how many. Field names starting with `_` are
   refused (`_uid`, `_block` and `_order` are the system's). A select may take its options from
   another field **of the same block** instead of `options` (since 0.90):
   `#[BlockField(type: 'select', config: ['options_from' => 'answers'])]` beside a `tags` field
@@ -142,6 +143,34 @@ form included, refuses a newly placed one on save (the core's record check).
 `BlockDefinition::$nested` holds the flag, and `ContentDescription::sections()` tells an API client
 (`"nested": true`), so a client-built editor offers it in the same places. Nested blocks are usually
 data-only, as here: the parent's template prints them.
+
+### Leaving blocks out: `except`
+
+Since 0.100 a blocks field can name the blocks it does **not** take. A section block holds other
+blocks, but a section inside a section makes no sense, so its inner field leaves itself out:
+
+```php
+#[BlockField(type: 'blocks', label: 'Content', except: ['section'])]
+public array $blocks = [];
+```
+
+On a content type the same option sits on the field in JSON:
+`"items": {"type": "blocks", "except": ["section"]}`.
+
+`allowed` and `except` work together: first `allowed` (if the field has it) decides which blocks are
+offered, then `except` takes its blocks out of that list. `BlockRegistry::grouped($allowed, $except)`
+is what an editor's picker shows; Folio's "Add block" picker and its "+" insert lines both use it.
+
+A save that places an excepted block anyway is refused by the core on every write path (Folio's form,
+imports, seeds, REST), with `validation.blocks.excepted` at `<field>.<uid>._block`, naming the block's
+label:
+
+```
+"Section" cannot be placed here. Move it elsewhere or remove it.
+```
+
+As with nested-only blocks, the refusal is for a newly placed block only: one already stored in that
+list keeps saving, so adding `except` to a field later does not lock existing records.
 
 ### From a package
 
@@ -261,8 +290,8 @@ store what they are given, is explained once, in the data README (section "Condi
 
 In PHP, the same renderer: `$container->get(Preflow\Blocks\BlockRenderer::class)->render($items)`.
 The registry of all block types is `Preflow\Blocks\BlockRegistry` (`all()`, `get($key)`,
-`grouped(?array $allowed = null)`: `null` for a field without `allowed`, which leaves nested-only
-blocks out, and `replaced()`).
+`grouped(?array $allowed = null, array $except = [])`: `null` for a field without `allowed`, which
+leaves nested-only blocks out, and the field's `except` (since 0.100), and `replaced()`).
 
 ## Storage
 

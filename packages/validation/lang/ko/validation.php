@@ -75,6 +75,7 @@ return [
         'max' => '블록은 최대 :count개까지 허용됩니다.',
         'nested_only' => '":block"은(는) 이를 제공하는 블록 안에만 배치할 수 있습니다.',
         'anchor_taken' => '앵커 ":anchor"은(는) 이미 다른 섹션에서 사용 중입니다.',
+        'excepted' => '":block"은(는) 여기에 배치할 수 없습니다. 다른 곳으로 옮기거나 삭제하세요.',
     ],
     'record' => [
         'unknown_field' => '":type" 유형에는 ":field" 필드가 없습니다.',

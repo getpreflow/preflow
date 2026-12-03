@@ -379,7 +379,7 @@ final class BlockRegistry
     /**
      * The blocks a field offers, by group, in declaration order: those its "allowed" lists, or,
      * without one (null, since 0.95), every block but the nested-only ones (#[Block(nested: true)]),
-     * which only a field listing them offers.
+     * which only a field listing them offers; less those its "except" names (since 0.100).
      *
      * The groups come in the order their first block is registered, the site's first (since 0.95): the
      * groups of the site's blocks (app/Components, app/Blocks, config/blocks.php 'classes'), then those
@@ -389,13 +389,15 @@ final class BlockRegistry
      * registration order.
      *
      * @param list<string>|null $allowed the field's "allowed"; null: it has none
+     * @param list<string>      $except  the field's "except" (since 0.100.0): left out, after "allowed"
      * @return array<string, list<BlockDefinition>>
      */
-    public function grouped(?array $allowed = null): array
+    public function grouped(?array $allowed = null, array $except = []): array
     {
         $offered = array_filter(
             $this->blocks,
-            static fn (BlockDefinition $definition, string $key): bool => $allowed === null ? !$definition->nested : in_array($key, $allowed, true),
+            static fn (BlockDefinition $definition, string $key): bool => !in_array($key, $except, true)
+                && ($allowed === null ? !$definition->nested : in_array($key, $allowed, true)),
             ARRAY_FILTER_USE_BOTH,
         );
         $groups = [];

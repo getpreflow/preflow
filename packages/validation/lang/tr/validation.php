@@ -75,6 +75,7 @@ return [
         'max' => 'En fazla :count bloğa izin verilir.',
         'nested_only' => '":block" yalnızca onu sunan bir bloğun içine yerleştirilebilir.',
         'anchor_taken' => '":anchor" çapası zaten başka bir bölüm tarafından kullanılıyor.',
+        'excepted' => '":block" buraya yerleştirilemez. Başka bir yere taşıyın veya kaldırın.',
     ],
     'record' => [
         'unknown_field' => '":type" türünde ":field" alanı yok.',

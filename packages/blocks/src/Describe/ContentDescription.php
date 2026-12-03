@@ -44,7 +44,7 @@ use Preflow\Data\Values\DescribesShapes;
  * in "allowed" (#[Block(nested: true)]; elsewhere a write is refused). A field's "required": its "validate" has
  * "required"; "list": its value is a list of values (FieldKinds::holdsList(): tags, a multiple
  * relation; a blocks field is told by its type); "config": its options as
- * declared ("show_when", "options_from", a blocks field's "allowed", "min", "max" included). An
+ * declared ("show_when", "options_from", a blocks field's "allowed", "except", "min", "max" included). An
  * area's "allowed" empty: every block. "types" lists the types with "layouts"; their "values" name
  * the shapes of the stored keys:
  *

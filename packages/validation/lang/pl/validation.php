@@ -75,6 +75,7 @@ return [
         'max' => 'Dozwolony najwyżej :count blok.|Dozwolone najwyżej :count bloki.|Dozwolonych najwyżej :count bloków.',
         'nested_only' => '„:block” można umieścić tylko w bloku, który go oferuje.',
         'anchor_taken' => 'Kotwica „:anchor” jest już używana przez inną sekcję.',
+        'excepted' => '„:block” nie może zostać tutaj umieszczony. Przenieś go w inne miejsce lub usuń.',
     ],
     'record' => [
         'unknown_field' => 'Typ ":type" nie ma pola ":field".',

@@ -211,7 +211,18 @@ final class BlockRegistryTest extends TestCase
         $this->assertSame(['config_card', 'faq'], $keys($registry->grouped()), 'a field without "allowed": every block but the nested-only ones');
         $this->assertSame(['faq_item'], $keys($registry->grouped(['faq_item'])), 'a field that lists it (the faq block\'s items) offers it');
         $this->assertSame(['config_card'], $keys($registry->grouped(['config_card'])));
+        $this->assertSame(['config_card'], $keys($registry->grouped(null, ['faq'])), 'since 0.100: "except" leaves a block out');
+        $this->assertSame(['config_card'], $keys($registry->grouped(['config_card', 'faq'], ['faq'])), '"allowed" first, then "except"');
         $this->assertTrue(BlockRegistry::fromArray($registry->toArray())->get('faq_item')?->nested, 'kept in the boot manifest\'s catalog');
         $this->assertFalse(BlockRegistry::fromArray([['key' => 'old', 'label' => 'Old', 'group' => 'Blocks', 'icon' => null, 'description' => null, 'class' => 'X', 'isComponent' => false, 'fields' => []]])->get('old')?->nested, 'a manifest written before 0.95: not nested');
+    }
+
+    /** @since 0.100.0 a blocks field's "except" goes into the field's config, as "allowed" does. */
+    public function test_a_block_fields_except_is_part_of_its_config(): void
+    {
+        $registry = new BlockRegistry([\Preflow\Blocks\Tests\Fixtures\Checks\Shelf::class]);
+
+        $this->assertSame(['except' => ['shelf']], $registry->get('shelf')?->fields['items']->config);
+        $this->assertSame(['allowed' => ['a', 'b'], 'except' => ['b']], (new \Preflow\Blocks\BlockField(type: 'blocks', allowed: ['a', 'b'], except: ['b']))->fieldConfig());
     }
 }

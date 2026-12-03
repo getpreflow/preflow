@@ -216,6 +216,44 @@ final class BlockValueChecksTest extends BlocksAppTestCase
         $this->assertNull($this->data()->findType('page', 'p2'));
     }
 
+    /** @since 0.100.0 a blocks field's "except" (a block attribute's, or a type field's in JSON) refuses the blocks it names. */
+    public function test_an_excepted_block_is_refused_on_every_write_path(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn [\n"
+            . "    'classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Section::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\SectionQuote::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Shelf::class],\n"
+            . "];\n");
+        $this->write('config/models/board.json', (string) json_encode([
+            'key' => 'board', 'table' => 'board', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['items' => ['type' => 'blocks', 'except' => ['section']]],
+        ]));
+        $shelf = static fn (string $uid, array $items = []): array => ['_uid' => $uid, '_block' => 'shelf', 'items' => $items];
+        $here = static fn (string $block): array => ['"' . $block . '" cannot be placed here. Move it elsewhere or remove it.'];
+
+        $this->assertSame([], $this->errors('page', ['sections' => [$shelf(self::A, [self::section(self::B)])]]), 'a block the field does not except');
+        $this->assertSame(
+            ['sections.' . self::A . '.items.' . self::B . '._block' => $here('Shelf')],
+            $this->errors('page', ['sections' => [$shelf(self::A, [$shelf(self::B, [self::section(self::C)])])]]),
+            'a shelf in a shelf: refused, and its own blocks are not checked',
+        );
+        $this->assertSame(['items.' . self::A . '._block' => $here('Section')], $this->errors('board', ['items' => [self::section(self::A, ['title' => ''])]]), 'a type field\'s "except" in JSON');
+        $this->assertSame([], $this->errors('board', ['items' => [$shelf(self::A)]]));
+
+        // The API's path (the body through RecordInput, then the save).
+        try {
+            $this->data()->saveType($this->app()->container()->get(\Preflow\Data\Records\RecordInput::class)->create($this->types()->get('board'), ['uuid' => 'b1', 'items' => [self::section(self::B)]]));
+            $this->fail('an excepted block was written');
+        } catch (ValidationException $e) {
+            $this->assertSame(['items.' . self::B . '._block' => $here('Section')], $e->errors());
+        }
+        $this->assertNull($this->data()->findType('board', 'b1'));
+
+        // Stored before the field excepted it (written without the checks): kept where it is, a new one refused.
+        $stored = ['uuid' => 'b2', 'items' => [self::section(self::A)]];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('board'), $stored), validate: false);
+        $this->assertSame([], $this->errors('board', $stored), 'kept');
+        $this->assertSame(['items.' . self::B . '._block' => $here('Section')], $this->errors('board', ['uuid' => 'b2', 'items' => [self::section(self::A), self::section(self::B)]]), 'a new one beside it');
+    }
+
     public function test_stored_nested_only_block_is_kept_and_a_new_one_refused(): void
     {
         $this->nestedOnlyFixtures();

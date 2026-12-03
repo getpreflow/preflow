@@ -318,6 +318,23 @@ final class BlocksFieldTypeTest extends TestCase
         $this->assertSame([], $none);
     }
 
+    /** @since 0.100.0 a block the field's "except" names: a new one is dropped, a stored one kept, as for "allowed". */
+    public function test_except_is_enforced_on_the_server(): void
+    {
+        $value = $this->type()->buildValue([
+            '_order' => [self::A, self::B, self::C],
+            self::A => ['_block' => 'hero', 'headline' => 'H'],
+            self::B => ['_block' => 'link', 'label' => 'L', 'url' => '/x'],
+            self::C => ['_block' => 'link', 'label' => 'New', 'url' => '/n'],
+        ], [['_uid' => self::B, '_block' => 'link', 'label' => 'kept', 'url' => '/k']], [], $this->ctx(Locales::single('en')), ['except' => ['link']]);
+
+        $this->assertSame([self::A, self::B], array_column($value, '_uid'));
+        $this->assertSame('kept', $value[1]['label']);
+
+        $errors = $this->type()->validateBlocks([['_uid' => self::A, '_block' => 'link', 'label' => 'L', 'url' => '/x']], ['except' => ['link']], Locales::single('en'));
+        $this->assertSame([self::A . '._block'], array_keys($errors), 'the core\'s refusal, for callers that judge one value');
+    }
+
     public function test_truncated_post_keeps_stored_blocks(): void
     {
         // PHP's max_input_vars cut the request: uids are listed but their data is missing.

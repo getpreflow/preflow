@@ -75,6 +75,7 @@ return [
         'max' => 'Al massimo :count blocco consentito.|Al massimo :count blocchi consentiti.',
         'nested_only' => '":block" può essere inserito solo in un blocco che lo offre.',
         'anchor_taken' => 'L\'ancora ":anchor" è già usata da un\'altra sezione.',
+        'excepted' => '":block" non può essere inserito qui. Spostalo altrove o rimuovilo.',
     ],
     'record' => [
         'unknown_field' => 'Il tipo ":type" non ha il campo ":field".',

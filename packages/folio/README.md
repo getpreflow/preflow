@@ -1370,6 +1370,10 @@ sanitized on the way to the template, and in the live preview each block's root 
 `min` and `max` are checked by the core since 0.94 (`Preflow\Blocks\Rules\BlockCount`), on every
 write path and for blocks fields inside blocks; `Preflow\Folio\Field\Types\BlockCount` is an alias of
 it for one release.
+`"except": ["section"]` (since 0.100) leaves blocks out: the "Add block" picker and the "+" insert
+lines do not offer them, and the core refuses a newly placed one on every write path (a stored one
+is kept). With `allowed`, `allowed` comes first, then `except`. A block class sets it as
+`#[BlockField(type: 'blocks', except: ['section'])]`.
 The editor saves at most `config/blocks.php` `'max_depth'` levels of blocks in all (default 4).
 
 **Storage:** an ordered list inside the record, so nothing extra to migrate.

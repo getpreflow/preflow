@@ -75,6 +75,7 @@ return [
         'max' => 'Högst :count block är tillåtna.',
         'nested_only' => '":block" kan bara placeras i ett block som erbjuder det.',
         'anchor_taken' => 'Ankaret ":anchor" används redan av en annan sektion.',
+        'excepted' => '":block" kan inte placeras här. Flytta det till en annan plats eller ta bort det.',
     ],
     'record' => [
         'unknown_field' => 'Typen ":type" har inget fält ":field".',

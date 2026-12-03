@@ -179,6 +179,24 @@ final class BlocksTemplateTest extends TestCase
     }
 
     /**
+     * A blocks field's "except" (since 0.100) leaves its blocks out of the picker, which the "+" insert
+     * lines (blocks.js) open too; with "allowed", "allowed" first, then "except".
+     */
+    public function test_the_picker_leaves_out_the_blocks_the_field_excepts(): void
+    {
+        $offered = static function (string $html): array {
+            preg_match_all('#hx-get="/folio/_blocks/([a-z_]+)/new#', $html, $m);
+
+            return $m[1];
+        };
+        $all = $offered($this->render([]));
+        $this->assertContains('hero', $all);
+
+        $this->assertSame(array_values(array_diff($all, ['hero'])), $offered($this->render([], [], ['except' => ['hero']])));
+        $this->assertSame(['link'], $offered($this->render([], [], ['allowed' => ['hero', 'link'], 'except' => ['hero']])));
+    }
+
+    /**
      * The "+" insert lines (0.77) are blocks.js's: without script the page has no dead buttons, the
      * cards follow one another with their [_order][] inputs (the saved order is their DOM order), and
      * the end picker stays listed in place after the last card.

@@ -75,6 +75,7 @@ return [
         'max' => 'ブロックは最大 :count 個までです。',
         'nested_only' => '「:block」は、それを提供するブロックの中にのみ配置できます。',
         'anchor_taken' => 'アンカー「:anchor」は別のセクションですでに使われています。',
+        'excepted' => '「:block」はここに配置できません。別の場所に移動するか削除してください。',
     ],
     'record' => [
         'unknown_field' => 'タイプ「:type」にはフィールド「:field」がありません。',

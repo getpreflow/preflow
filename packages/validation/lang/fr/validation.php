@@ -79,6 +79,7 @@ return [
         'max' => '{0} :count bloc au maximum.|{1} :count bloc au maximum.|[2,*] :count blocs au maximum.',
         'nested_only' => '« :block » ne peut être placé que dans un bloc qui le propose.',
         'anchor_taken' => 'L\'ancre « :anchor » est déjà utilisée par une autre section.',
+        'excepted' => '« :block » ne peut pas être placé ici. Déplacez-le ailleurs ou supprimez-le.',
     ],
     'record' => [
         'unknown_field' => 'Le type ":type" n\'a pas de champ ":field".',

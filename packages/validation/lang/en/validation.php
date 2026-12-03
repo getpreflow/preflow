@@ -84,12 +84,14 @@ return [
     ],
     // A blocks field's "min" and "max" (preflow/blocks, 0.94): :count the limit. "nested_only" (0.95): :block
     // the key of a block offered only inside a block that lists it, placed elsewhere. "anchor_taken" (0.100): :anchor
-    // the anchor of a section (Rules\UniqueAnchors) another section of the same list has.
+    // the anchor of a section (Rules\UniqueAnchors) another section of the same list has. "excepted" (0.100): :block
+    // the label of a block placed in a blocks field whose "except" names it.
     'blocks' => [
         'min' => 'Add at least :count block.|Add at least :count blocks.',
         'max' => 'At most :count block allowed.|At most :count blocks allowed.',
         'nested_only' => '":block" can only be placed inside a block that offers it.',
         'anchor_taken' => 'The anchor ":anchor" is already used by another section.',
+        'excepted' => '":block" cannot be placed here. Move it elsewhere or remove it.',
     ],
     'record' => [
         'unknown_field' => 'The type ":type" has no field ":field".',

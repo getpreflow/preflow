@@ -75,6 +75,7 @@ return [
         'max' => '最多允许 :count 个区块。',
         'nested_only' => '“:block”只能放在提供它的区块内。',
         'anchor_taken' => '锚点“:anchor”已被另一个版块使用。',
+        'excepted' => '“:block”不能放在这里。请将其移到别处或删除。',
     ],
     'record' => [
         'unknown_field' => '类型“:type”没有字段“:field”。',

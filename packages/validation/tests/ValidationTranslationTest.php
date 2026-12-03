@@ -234,6 +234,16 @@ final class ValidationTranslationTest extends TestCase
         $this->assertSame('L\'ancre « kontakt » est déjà utilisée par une autre section.', $message->text(self::translator('fr')));
     }
 
+    /** @since 0.100.0 a block a blocks field's "except" names (preflow/blocks' BlockValueChecks). */
+    public function test_the_excepted_block_message(): void
+    {
+        $message = new \Preflow\Validation\Message('validation.blocks.excepted', ['block' => 'Section']);
+
+        $this->assertSame('"Section" cannot be placed here. Move it elsewhere or remove it.', (string) $message);
+        $this->assertSame('„Section“ kann hier nicht stehen. Verschiebe ihn an eine andere Stelle oder entferne ihn.', $message->text(self::translator('de')));
+        $this->assertSame('« Section » ne peut pas être placé ici. Déplacez-le ailleurs ou supprimez-le.', $message->text(self::translator('fr')));
+    }
+
     /** @since 0.94.0 a blocks field's count (preflow/blocks' BlockCount), worded as Folio worded it. */
     public function test_the_block_count_chooses_its_plural_form(): void
     {

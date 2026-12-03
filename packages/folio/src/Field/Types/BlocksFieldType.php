@@ -72,6 +72,8 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
         }
         $multilingual = $ctx->locales->isMultilingual();
         $allowed = isset($config['allowed']) ? array_values((array) $config['allowed']) : null;
+        // The blocks the field leaves out (since 0.100), after "allowed".
+        $except = array_values(array_filter((array) ($config['except'] ?? []), 'is_string'));
 
         $out = [];
         foreach ($order as $uid) {
@@ -105,8 +107,8 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
                 continue;
             }
 
-            if ($allowed !== null && !in_array($key, $allowed, true)) {
-                // Not allowed here: never accept a new one; keep a stored one (allowed lists change).
+            if (($allowed !== null && !in_array($key, $allowed, true)) || in_array($key, $except, true)) {
+                // Not allowed here (or excepted): never accept a new one; keep a stored one (allowed lists change).
                 if ($previous !== [] && ($previous['_block'] ?? null) === $key) {
                     $out[] = $previous;
                 }
@@ -298,9 +300,10 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
      * "<uid>.<child>.<cuid>.<field>", and "" and "<uid>.<child>" for min/max (the core's BlockCount). A record's
      * save runs the same checks in the data layer; this is for callers that judge one value.
      * Since 0.96 a nested-only block the field's "allowed" does not list is refused here too
-     * ("<uid>._block"), unless $stored (the field's stored value) holds it already.
+     * ("<uid>._block"), unless $stored (the field's stored value) holds it already; since 0.100 so is
+     * a block the field's "except" names.
      *
-     * @param array<string, mixed> $config the blocks field's config (allowed/min/max)
+     * @param array<string, mixed> $config the blocks field's config (allowed/except/min/max)
      * @param mixed $stored the field's stored value (since 0.96; a list or its JSON text); null: every block is new
      * @return array<string, list<string>>
      */
@@ -317,10 +320,11 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
         }
         $checks = $this->valueChecks();
 
-        // The keys the field offers, as the core reads a field's "allowed" (BlockValueChecks::offeredIn()).
+        // The keys the field offers and leaves out, as the core reads a field's "allowed" and "except" (BlockValueChecks::offeredIn()).
         $offered = array_values(array_filter((array) ($config['allowed'] ?? []), 'is_string'));
+        $except = array_values(array_filter((array) ($config['except'] ?? []), 'is_string'));
 
-        return $checks === null ? $errors : $errors + $checks->blocks($list, $locales, $prefix, $offered, $stored === null ? null : $this->fromStorage($stored));
+        return $checks === null ? $errors : $errors + $checks->blocks($list, $locales, $prefix, $offered, $stored === null ? null : $this->fromStorage($stored), $except);
     }
 
     /**
@@ -560,10 +564,12 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
             $summary[] = ['uid' => explode('.', $key)[0], 'messages' => $messages];
         }
 
-        // Without "allowed": every block but the nested-only ones (#[Block(nested: true)]), which only a field listing them offers.
+        // Without "allowed": every block but the nested-only ones (#[Block(nested: true)]), which only a field listing them offers;
+        // less those its "except" names (since 0.100). The "+" insert lines (blocks.js) open this same picker.
         $allowed = isset($config['allowed']) ? array_values(array_map('strval', (array) $config['allowed'])) : null;
+        $except = array_values(array_map('strval', (array) ($config['except'] ?? [])));
         $groups = [];
-        foreach ($this->blocks->grouped($allowed) as $group => $definitions) {
+        foreach ($this->blocks->grouped($allowed, $except) as $group => $definitions) {
             foreach ($definitions as $definition) {
                 // Blocks without a group of their own sit under Folio's "Blocks", in the interface language.
                 // A block's label, group and description may be keys (FolioText::label()).

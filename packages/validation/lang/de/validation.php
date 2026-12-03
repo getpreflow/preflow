@@ -79,6 +79,7 @@ return [
         'max' => 'Höchstens :count Block erlaubt.|Höchstens :count Blöcke erlaubt.',
         'nested_only' => '„:block“ kann nur in einen Block gesetzt werden, der ihn anbietet.',
         'anchor_taken' => 'Der Anker „:anchor“ wird schon von einem anderen Abschnitt verwendet.',
+        'excepted' => '„:block“ kann hier nicht stehen. Verschiebe ihn an eine andere Stelle oder entferne ihn.',
     ],
     'record' => [
         'unknown_field' => 'Der Typ ":type" hat kein Feld ":field".',
