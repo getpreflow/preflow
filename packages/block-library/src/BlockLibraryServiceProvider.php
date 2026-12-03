@@ -6,8 +6,10 @@ namespace Preflow\BlockLibrary;
 
 use Preflow\BlockLibrary\Card\Card;
 use Preflow\BlockLibrary\Card\TitleOrPage;
+use Preflow\BlockLibrary\Section\Section;
 use Preflow\Blocks\BlockConfigException;
 use Preflow\Blocks\BlockDefinition;
+use Preflow\Blocks\BlockFieldConfigSources;
 use Preflow\Blocks\BlockRegistry;
 use Preflow\Blocks\BlockRuleSources;
 use Preflow\Blocks\BlocksConfig;
@@ -40,6 +42,11 @@ use Preflow\Media\ImageTag;
  * preflow/media (media_image(), media_url()), so a site that switched them on without
  * FieldsServiceProvider or MediaServiceProvider is refused at boot (checkProviders()); a site with
  * the package installed but not switched on needs neither.
+ *
+ * Since 0.100 it reads the section block's background variants from config/blocks.php
+ * 'section_backgrounds' (SectionBackgrounds, bound here) and fills the section's background select
+ * with them through BlockFieldConfigSources, on every request, so a change shows without clearing a
+ * cache (addSectionBackgrounds()).
  *
  * Since 0.96 it also gives the card's title its rule (Card\TitleOrPage, through BlockRuleSources): a write
  * refuses a card with neither a title nor a link to a page whose title it shows.
@@ -75,6 +82,7 @@ final class BlockLibraryServiceProvider extends ServiceProvider
             return ColumnLayouts::fromConfig(is_array($config) ? $config : []);
         });
         self::addCardRule($container);
+        self::addSectionBackgrounds($container, $app);
     }
 
     public function boot(Container $container): void
@@ -152,6 +160,35 @@ final class BlockLibraryServiceProvider extends ServiceProvider
             }
 
             return [new TitleOrPage($addresses instanceof RecordAddresses ? $addresses : null, $locales->default)];
+        });
+    }
+
+    /**
+     * The section block's background variants (SectionBackgrounds, from config/blocks.php
+     * 'section_backgrounds', read once per request on first use) and the options of its background
+     * select: "none" and the variants, filled in every time the block registry is made (built or
+     * read from a cache). For the section class only: a site block that replaces it keeps its own
+     * field.
+     *
+     * @since 0.100.0
+     */
+    private static function addSectionBackgrounds(Container $container, Application $app): void
+    {
+        $container->singleton(SectionBackgrounds::class, static function () use ($app): SectionBackgrounds {
+            $config = $app->configFile('blocks');
+
+            return SectionBackgrounds::fromConfig(is_array($config) ? $config : []);
+        });
+        // One instance, whoever binds it first (BlocksServiceProvider binds it the same way).
+        if (!$container->bound(BlockFieldConfigSources::class)) {
+            $container->instance(BlockFieldConfigSources::class, new BlockFieldConfigSources());
+        }
+        $container->get(BlockFieldConfigSources::class)->add(Section::KEY, 'background', static function (array $config, BlockDefinition $block) use ($container): array {
+            if ($block->class !== Section::class) {
+                return $config;
+            }
+
+            return ['options' => $container->get(SectionBackgrounds::class)->options()] + $config;
         });
     }
 

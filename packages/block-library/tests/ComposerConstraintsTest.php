@@ -26,6 +26,9 @@ use PHPUnit\Framework\TestCase;
  * release blocks 0.95.0 requires, named since the card's rule reads the content locales (Locales)
  * and the block fields' definitions (TypeFieldDefinition) itself; fields 0.96.0 (RecordsAsWritten,
  * through which the card's rule reads a linked record as written).
+ * Since 0.100.0: blocks 0.100.0 (Menu\MenuSection and Menu\Anchors, which the section block implements
+ * and uses; a blocks field's "except", with which it leaves itself out; BlockFieldConfigSources, which
+ * fills its background options from config/blocks.php).
  */
 final class ComposerConstraintsTest extends TestCase
 {
@@ -34,7 +37,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame([
-            'preflow/blocks' => '<0.96.0',
+            'preflow/blocks' => '<0.100.0',
             'preflow/components' => '<0.91.0',
             'preflow/core' => '<0.91.0',
             'preflow/data' => '<0.95.0',

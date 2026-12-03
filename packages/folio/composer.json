@@ -29,7 +29,7 @@
         "phpunit/phpunit": "^11.0",
         "preflow/ai": "^0.78 || @dev",
         "preflow/analytics": "^0.99.0 || @dev",
-        "preflow/block-library": "^0.92.0 || @dev",
+        "preflow/block-library": "^0.100.0 || @dev",
         "preflow/rbac": "^0.93.0 || @dev"
     },
     "suggest": {

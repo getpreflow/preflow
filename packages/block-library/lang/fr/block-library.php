@@ -158,4 +158,20 @@ return [
             'answer' => ['label' => 'Réponse'],
         ],
     ],
+    'section' => [
+        'label' => 'Section',
+        'description' => 'Une section de la page avec son titre, ses blocs et un fond ; son libellé de menu la place dans le menu de la page.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'anchor' => ['label' => 'Ancre', 'help' => 'Affichée dans l\'adresse après #. Vide : formée à partir du titre.'],
+            'menu_label' => ['label' => 'Libellé du menu', 'help' => 'Vide : absente du menu.'],
+            'background' => ['label' => 'Fond', 'help' => 'Une couleur que votre site propose pour les sections. Une image ci-dessous la recouvre.'],
+            'image' => ['label' => 'Image de fond', 'help' => 'Derrière le contenu, recadrée à la section. Choisissez-en une qui laisse de la place au texte.'],
+            'parallax' => ['label' => 'Déplacer l\'image au défilement', 'help' => 'L\'image défile plus lentement que le contenu. Désactivé pour les visiteurs qui ont demandé moins d\'animations à leur appareil.'],
+            'blocks' => ['label' => 'Contenu'],
+        ],
+        'options' => [
+            'background' => ['none' => 'Aucun'],
+        ],
+    ],
 ];

@@ -57,6 +57,12 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
                 ['_uid' => 'f12', '_block' => 'faq_item', 'question' => 'Dogs?', 'answer' => '<ul><li>On a lead</li></ul>'],
                 ['_uid' => 'f13', '_block' => 'faq_item', 'question' => '', 'answer' => '<p>Left out: no question.</p>'],
             ]]]],
+            'section with title, anchor and blocks' => [[['_uid' => 's1', '_block' => 'section', 'title' => ['en' => 'About <me>', 'de' => 'Über mich'], 'anchor' => '', 'menu_label' => 'About', 'background' => 'gone', 'blocks' => [
+                ['_uid' => 's11', '_block' => 'text', 'text' => '<p>Hello &amp; welcome.</p>'],
+                ['_uid' => 's12', '_block' => 'quote', 'quote' => 'Inside.'],
+            ]]]],
+            'section with image and parallax' => [[['_uid' => 's2', '_block' => 'section', 'title' => 'Company', 'anchor' => 'company', 'image' => 'asset:forest', 'parallax' => true]]],
+            'section empty' => [[['_uid' => 's3', '_block' => 'section']]],
             'faq without a title' => [[['_uid' => 'f2', '_block' => 'faq', 'items' => [['_uid' => 'f21', '_block' => 'faq_item', 'question' => 'Only this?', 'answer' => '<p>Yes.</p>']]]]],
         ];
     }

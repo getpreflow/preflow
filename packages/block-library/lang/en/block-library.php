@@ -161,4 +161,20 @@ return [
             'answer' => ['label' => 'Answer'],
         ],
     ],
+    'section' => [
+        'label' => 'Section',
+        'description' => 'A section of the page with its title, its blocks and a background; its menu label puts it in the page\'s menu.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'anchor' => ['label' => 'Anchor', 'help' => 'Shown in the address after #. Empty: made from the title.'],
+            'menu_label' => ['label' => 'Menu label', 'help' => 'Empty: not in the menu.'],
+            'background' => ['label' => 'Background', 'help' => 'A colour your site offers for sections. An image below lies over it.'],
+            'image' => ['label' => 'Background image', 'help' => 'Behind the content, cut to the section. Choose one with room for the text.'],
+            'parallax' => ['label' => 'Move the image on scroll', 'help' => 'The image scrolls slower than the content. Off for visitors who asked their device for less motion.'],
+            'blocks' => ['label' => 'Content'],
+        ],
+        'options' => [
+            'background' => ['none' => 'None'],
+        ],
+    ],
 ];

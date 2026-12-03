@@ -1,8 +1,9 @@
 # preflow/block-library
 
 Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `hero`,
-`text`, `image`, `gallery`, `quote`, `divider`, `call_to_action`, `cards`, `video`, `table` and
-`faq` (with `card` and `faq_item`, which live inside `cards` and `faq`).
+`text`, `image`, `gallery`, `quote`, `divider`, `call_to_action`, `cards`, `video`, `table`,
+`faq` (with `card` and `faq_item`, which live inside `cards` and `faq`) and `section` (a page
+section with its menu entry, since 0.100).
 
 ## The problem: every site writes the same blocks again
 
@@ -78,7 +79,7 @@ block for is refused when the registry is built, with the keys it does have:
 
 ```
 config/blocks.php packages "preflow/block-library" except names "galery"; the package's blocks are:
-hero, text, image, gallery, quote, divider, call_to_action, cards, card, video, table, faq, faq_item, columns.
+hero, text, image, gallery, quote, divider, call_to_action, cards, card, video, table, faq, faq_item, section, columns.
 ```
 
 Switched on, the blocks use the template functions of preflow/fields (links, the video player,
@@ -114,7 +115,8 @@ Every block follows the same rules, so a site can count on them:
 - **One root class**, `pf-<key>` with `-` for `_` (`pf-call-to-action`), parts `pf-<key>__part`,
   variants `pf-<key>--variant`. No `style` attributes, no `!important`.
 - **Headings only where the editor gave a title.** A block's title is an `<h2>`: the page's own
-  template owns the `<h1>`. A block prints no landmark (`<section>`, `<nav>`).
+  template owns the `<h1>`. A block prints no landmark (`<section>`, `<nav>`), except the
+  `section` block, which is one.
 - **Images keep their alt text** from the media library (`media_image()`).
 - **Nothing half-made.** A block whose required value is missing (a hero without a title, a
   gallery whose images are all gone) renders nothing, and an optional part that is empty (a
@@ -357,6 +359,78 @@ sideways inside it, not the page.
 Each question is a `<details>` with its `<summary>`: it opens and closes without a script and works
 with the keyboard. An item without a question or an answer is left out.
 
+### `section`: a page section with its menu entry
+
+A one-page site is a list of sections, and its menu links to them (`#about`). `section` is such a
+section: a title, an anchor, a menu label, a background, and the blocks inside it. Group *Layout*.
+Since 0.100.
+
+| field | type | notes |
+|---|---|---|
+| `title` | string, translatable | an `<h2>`; none: no heading |
+| `anchor` | string | the section's `id`, shown in the address after `#`; empty: made from the title |
+| `menu_label` | string, translatable | the menu entry's text; empty: not in the menu |
+| `background` | select | `none`, or a variant the site names in `config/blocks.php` (below) |
+| `image` | asset (images) | lies behind the content; its alt text is left empty (a decoration) |
+| `parallax` | boolean | shown with an image only; the image moves slower than the content |
+| `blocks` | blocks: every block but `section` | the content (`except: ['section']`) |
+
+```html
+<section id="about" class="pf-section pf-section--cream">
+  <h2 class="pf-section__title">About me</h2>
+  <div class="pf-section__body">… the inner blocks …</div>
+</section>
+```
+
+**The anchor.** The `id` is the anchor field as a slug, else the title's slug in the page's
+language (`Über mich` → `ueber-mich`), the same value the menu links to (`Preflow\Blocks\Menu\Anchors`).
+A section with neither gets no `id`. Two sections of one list with the same anchor are refused on
+save, and Folio's *Duplicate* gives the copy the next free one (`kontakt-2`).
+
+**The menu.** `section` implements `Preflow\Blocks\Menu\MenuSection`, so the page template asks
+for the menu of its sections field:
+
+```twig
+<nav>{% for entry in blocks_menu(page.sections) %}<a href="#{{ entry.anchor }}">{{ entry.label }}</a>{% endfor %}</nav>
+```
+
+A section without a menu label is not listed.
+
+**The backgrounds.** A site names its own variants; the block sets no colours:
+
+```php
+// config/blocks.php
+'section_backgrounds' => [
+    'cream' => 'Cream',                   // a text …
+    'dark' => 'site.backgrounds.dark',    // … or a translation key
+],
+```
+
+The editor's select lists *None* and these, in this order. The key becomes the class
+`pf-section--<key>`, which the site's CSS styles. Keys are lower-case letters, digits, `-` and `_`;
+`none` is taken. The list is read on every request (through `BlockFieldConfigSources`), so a
+change shows without clearing a cache. A section whose stored variant the list no longer has
+renders as `pf-section--none`; a save with a key the list does not have is refused.
+
+**The image and parallax.** With an image the section gets `pf-section--image`, and the image sits in
+`<div class="pf-section__backdrop" aria-hidden="true">` behind the content. With parallax on (and an
+image) the section also gets `pf-section--parallax`, and `src/Section/Section.js` is added once per
+page, inline with the page's CSP nonce. While the page scrolls, it moves the image by 0.3 × the
+section's distance from the middle of the window, once per animation frame. It does nothing for a
+visitor whose device asks for less motion (`prefers-reduced-motion: reduce`); without the script
+the image simply stands still. Each section is started once (`data-pf-section-ready`), and the
+script starts again on `htmx:load`, so a section the live preview or a site's swap puts in moves too.
+
+| property | default | what it does |
+|---|---|---|
+| `--pf-section-padding` | `4rem` | the space above and below the content |
+| `--pf-section-width` | `72rem` | the widest the title and content get (centred) |
+| `--pf-section-title-size` | `2rem` | the title's font size |
+| `--pf-section-overlay` | `transparent` | a layer over the image that keeps the text readable |
+| `--pf-section-scroll-margin` | `0` | room above the section when a menu link scrolls to it (a fixed header) |
+
+An empty section (no title, no blocks) renders the bare `<section>` with no empty heading or body.
+
 ### Blocks that live inside another: `card` and `faq_item`
 
 A card on its own at the top of a page means nothing. So `card` and `faq_item` are declared
@@ -409,7 +483,8 @@ next buttons and the arrow keys move through the gallery's images, each move is 
 the thumbnail of the image shown last. A click with a modifier key (to open the file in a new tab)
 is left to the browser.
 
-`src/Gallery/Gallery.js` is the library's only script. It is added once per page, inline with the
+`src/Gallery/Gallery.js` is one of the library's two scripts (the other is the section block's
+parallax, `src/Section/Section.js`). It is added once per page, inline with the
 page's CSP nonce, and only when a gallery on the page has the lightbox on and images to show. Its
 words for screen readers come from the lang files (`block-library.gallery.lightbox.*`, on the
 gallery as `data-pf-gallery-*` attributes), so the script holds no words. Without the script, or

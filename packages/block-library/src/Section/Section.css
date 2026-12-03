@@ -1,0 +1,82 @@
+/*
+ * The section block (preflow/block-library). A page section: its title, its blocks, and a
+ * background, either a variant the site names in config/blocks.php 'section_backgrounds' (the class
+ * pf-section--<variant>, which the site's CSS colours: this file sets no colours) or an image behind
+ * the content (pf-section--image), moved on scroll with parallax (pf-section--parallax, Section.js).
+ * Its own custom properties, also per variant:
+ *
+ *   --pf-section-padding      the space inside the section, above and below its content, 4rem
+ *   --pf-section-width        the widest its content gets (centred), 72rem
+ *   --pf-section-title-size   the title's font size, 2rem
+ *   --pf-section-overlay      a layer over the image, so the text stays readable, transparent
+ *
+ *   .pf-section--cream { background: #f6f1e7; }
+ *   .pf-section--image { --pf-section-overlay: rgb(0 0 0 / 0.45); color: #fff; }
+ *
+ * The anchor is the section's id: a menu link "#about" scrolls to it (scroll-margin-top leaves
+ * room for a fixed header the site sets with --pf-section-scroll-margin, 0).
+ */
+.pf-section {
+    position: relative;
+    isolation: isolate;
+    padding-block: var(--pf-section-padding, 4rem);
+    padding-inline: var(--pf-block-gap, 1.5rem);
+    scroll-margin-top: var(--pf-section-scroll-margin, 0);
+}
+
+.pf-section__title,
+.pf-section__body {
+    max-width: var(--pf-section-width, 72rem);
+    margin-inline: auto;
+}
+
+.pf-section__title {
+    margin-block: 0 var(--pf-block-gap, 1.5rem);
+    font-size: var(--pf-section-title-size, 2rem);
+    text-align: center;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+}
+
+.pf-section__body > * + * {
+    margin-block-start: var(--pf-block-gap, 1.5rem);
+}
+
+/* The image lies behind the content, cut to the section; a layer over it keeps the text readable. */
+.pf-section__backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+}
+
+.pf-section__backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--pf-section-overlay, transparent);
+}
+
+.pf-section__bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+}
+
+/* With parallax the image is taller than the section, so it has room to move (Section.js: 0.3 × the offset). */
+.pf-section--parallax .pf-section__bg {
+    inset: -30% 0;
+    height: 160%;
+    will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pf-section--parallax .pf-section__bg {
+        inset: 0;
+        height: 100%;
+        transform: none;
+    }
+}

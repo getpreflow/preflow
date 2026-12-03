@@ -158,4 +158,20 @@ return [
             'answer' => ['label' => 'Antwort'],
         ],
     ],
+    'section' => [
+        'label' => 'Abschnitt',
+        'description' => 'Ein Abschnitt der Seite mit Titel, Blöcken und Hintergrund; mit einer Menübezeichnung erscheint er im Menü der Seite.',
+        'fields' => [
+            'title' => ['label' => 'Titel'],
+            'anchor' => ['label' => 'Anker', 'help' => 'Steht in der Adresse nach #. Leer: aus dem Titel gebildet.'],
+            'menu_label' => ['label' => 'Menübezeichnung', 'help' => 'Leer: nicht im Menü.'],
+            'background' => ['label' => 'Hintergrund', 'help' => 'Eine Farbe, die deine Website für Abschnitte anbietet. Ein Bild darunter liegt darüber.'],
+            'image' => ['label' => 'Hintergrundbild', 'help' => 'Hinter dem Inhalt, auf den Abschnitt zugeschnitten. Wähle eines mit Platz für den Text.'],
+            'parallax' => ['label' => 'Bild beim Scrollen bewegen', 'help' => 'Das Bild scrollt langsamer als der Inhalt. Aus für Besucher, die ihr Gerät um weniger Bewegung gebeten haben.'],
+            'blocks' => ['label' => 'Inhalt'],
+        ],
+        'options' => [
+            'background' => ['none' => 'Keiner'],
+        ],
+    ],
 ];
