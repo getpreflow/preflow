@@ -7,6 +7,7 @@ namespace Preflow\Folio\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.102.2: data 0.102.2 (Html\RichTextTidy::stored(), the write step a translation's rich text is compared with).
  * Since 0.102.0: publishing 0.102.0 (StaysPublished and StaysPublishedInBulk, which FolioStaysPublished
  * implements, and Publisher::unpublishRefusal() and unpublishRefusals(), by which the editor and the list
  * leave Unpublish out); core 0.102.0 (Http\Session\CurrentFlashes: a save keeps a notice its hooks set).
@@ -126,7 +127,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame(
-            ['preflow/ai' => '<0.78', 'preflow/analytics' => '<0.99.0', 'preflow/auth' => '<0.83.0', 'preflow/blocks' => '<0.101.0', 'preflow/codes' => '<0.68', 'preflow/core' => '<0.102.0', 'preflow/data' => '<0.101.0', 'preflow/devtools' => '<0.85.0', 'preflow/fields' => '<0.100.0', 'preflow/form' => '<0.75', 'preflow/htmx' => '<0.65', 'preflow/i18n' => '<0.83.0', 'preflow/media' => '<0.89.0', 'preflow/members' => '<0.77', 'preflow/notify' => '<0.69', 'preflow/publishing' => '<0.102.0', 'preflow/rbac' => '<0.93.0', 'preflow/routing' => '<0.78.2', 'preflow/twig' => '<0.65', 'preflow/validation' => '<0.94.0', 'preflow/view' => '<0.74'],
+            ['preflow/ai' => '<0.78', 'preflow/analytics' => '<0.99.0', 'preflow/auth' => '<0.83.0', 'preflow/blocks' => '<0.101.0', 'preflow/codes' => '<0.68', 'preflow/core' => '<0.102.0', 'preflow/data' => '<0.102.2', 'preflow/devtools' => '<0.85.0', 'preflow/fields' => '<0.100.0', 'preflow/form' => '<0.75', 'preflow/htmx' => '<0.65', 'preflow/i18n' => '<0.83.0', 'preflow/media' => '<0.89.0', 'preflow/members' => '<0.77', 'preflow/notify' => '<0.69', 'preflow/publishing' => '<0.102.0', 'preflow/rbac' => '<0.93.0', 'preflow/routing' => '<0.78.2', 'preflow/twig' => '<0.65', 'preflow/validation' => '<0.94.0', 'preflow/view' => '<0.74'],
             $composer['conflict'] ?? null,
         );
         // Each conflict matches its require's lower bound; ai, analytics, members, codes and rbac are suggested, not required.

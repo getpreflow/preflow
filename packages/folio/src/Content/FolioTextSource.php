@@ -8,6 +8,7 @@ use Preflow\Blocks\Layouts\PageLayouts;
 use Preflow\Blocks\Layouts\Placement;
 use Preflow\Data\DataManager;
 use Preflow\Data\DynamicRecord;
+use Preflow\Data\Html\RichTextTidy;
 use Preflow\Data\LocaleValue;
 use Preflow\Data\TypeAction;
 use Preflow\Data\TypeDefinition;
@@ -312,9 +313,11 @@ final class FolioTextSource implements TextSource, \Preflow\I18n\Machine\WritesA
         }
         $written = [];
         foreach ($expected as $path => $text) {
-            // Rich text is there cleaned, as every write stores it (0.93.0): a block's HTML given
-            // with "<br>" or an apostrophe is written as "<br />" and "&#039;" (0.93.1).
-            if (isset($now[$path]) && (trim($now[$path]) === trim($text) || (($html[$path] ?? false) && trim($now[$path]) === trim($this->dm->htmlCleaner()->clean($text))))) {
+            // Rich text is there as every write stores it: cleaned (0.93.0; a block's HTML given
+            // with "<br>" or an apostrophe is written as "<br />" and "&#039;", 0.93.1) and tidied
+            // (0.102.2: no empty first or last line, no <div> paragraphs). RichTextTidy::stored()
+            // is that write step.
+            if (isset($now[$path]) && (trim($now[$path]) === trim($text) || (($html[$path] ?? false) && trim($now[$path]) === trim(RichTextTidy::stored($this->dm->htmlCleaner(), $text))))) {
                 $written[] = (string) $path;
             }
         }

@@ -641,6 +641,41 @@ final class FolioTextSourceTest extends TestCase
         $this->assertSame(['content', $quote], $unchecked($working), 'a plain re-save keeps the marks');
     }
 
+    /**
+     * 0.102.2: rich text is also tidied on write (RichTextTidy). A machine's text with what an editor
+     * leaves (an empty first line, <div> paragraphs) is stored tidied, and still counts as written and
+     * marked: otherwise it would be sent for translation again and again.
+     */
+    public function test_machine_rich_text_with_editor_leftovers_is_written_and_marked(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Folio\\Tests\\Fixtures\\Blocks\\QuoteBlock::class]];\n");
+        $this->writeModel('essay', [
+            'label' => 'Essays',
+            'publishing' => true,
+            'fields' => [
+                'title' => ['type' => 'string', 'translatable' => true],
+                'content' => ['type' => 'richtext', 'translatable' => true],
+                'sections' => ['type' => 'blocks'],
+            ],
+        ]);
+        $this->working('essay', 'e1', [
+            'title' => ['en' => 'Hello'],
+            'content' => ['en' => '<p>Hi</p>'],
+            'sections' => [['_uid' => self::A, '_block' => 'quote', 'text' => ['en' => '<p>Said</p>']]],
+        ]);
+        $quote = 'sections.' . self::A . '.text';
+
+        $outcome = $this->source('essay')->write('e1', 'de', ['content' => '<div><br>Hallo<br><br></div><p><br></p>', $quote => '<div><br>Gesagt<br><br></div>']);
+
+        $this->assertSame(WriteOutcomeStatus::Written, $outcome->status);
+        $working = $this->stored('essay', 'e1');
+        $this->assertSame('<p>Hallo</p>', $working->get('content')['de']);
+        $this->assertSame('<p>Gesagt</p>', $working->get('sections')[0]['text']['de']);
+        $unchecked = fn (\Preflow\Data\DynamicRecord $r): array => array_map(static fn (TranslatableText $t): string => $t->path, $this->translationStatus()->unchecked($r->getType(), $r, 'de'));
+        $this->assertSame(['content', $quote], $unchecked($working), 'both machine texts are marked as unchecked');
+        $this->assertSame([], $this->translationStatus()->outdated($working->getType(), $working, 'de'));
+    }
+
     private function factsArticle(string $type = 'facts', string $class = 'FactsFieldType'): void
     {
         $this->write('config/folio.php', "<?php\nreturn ['path' => '/folio', 'field_types' => [\\Preflow\\Folio\\Tests\\Fixtures\\Field\\{$class}::class]];\n");
