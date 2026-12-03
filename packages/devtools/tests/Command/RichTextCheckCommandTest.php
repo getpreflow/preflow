@@ -4,32 +4,41 @@ declare(strict_types=1);
 
 namespace Preflow\DevTools\Tests\Command;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Preflow\Core\Application;
 use Preflow\Data\DataManager;
 use Preflow\DevTools\Command\RichTextBlankStartsCommand;
+use Preflow\DevTools\Command\RichTextCheckCommand;
 use Preflow\DevTools\Console;
 
 /**
- * richtext:blank-starts [type] (0.102.1, report only): names every rich text value that starts
- * with an empty paragraph (Preflow\Data\Html\BlankStarts), one line each, writes nothing and
- * exits 0, with or without findings.
+ * richtext:check [type] [--fix] (0.102.2; richtext:blank-starts in 0.102.1, kept as the old name):
+ * names every stored rich text value an editor left untidy (Preflow\Data\Html\RichTextCheck), one
+ * line each with why. Read only without --fix; with --fix it writes a backup, then tidies them.
  */
-final class RichTextBlankStartsCommandTest extends TestCase
+final class RichTextCheckCommandTest extends TestCase
 {
     private string $dir;
 
     protected function setUp(): void
     {
-        $this->dir = sys_get_temp_dir() . '/blank_starts_' . bin2hex(random_bytes(4));
+        $this->dir = sys_get_temp_dir() . '/richtext_check_' . bin2hex(random_bytes(4));
         mkdir($this->dir . '/config/models', 0777, true);
         mkdir($this->dir . '/storage/data', 0777, true);
         file_put_contents($this->dir . '/config/app.php', "<?php\nreturn ['name' => 't', 'debug' => 0, 'key' => 'a-real-secret-key'];\n");
-        file_put_contents($this->dir . '/config/data.php', "<?php\nreturn ['drivers' => ['json' => ['driver' => \\Preflow\\Data\\Driver\\JsonFileDriver::class, 'path' => " . var_export($this->dir . '/storage/data', true) . "]], 'default' => 'json', 'models_path' => __DIR__ . '/models'];\n");
-        file_put_contents($this->dir . '/config/models/post.json', (string) json_encode([
-            'key' => 'post', 'table' => 'posts', 'storage' => 'json', 'id_field' => 'uuid',
-            'fields' => ['title' => ['type' => 'string'], 'body' => ['type' => 'richtext', 'translatable' => true]],
-        ]));
+        file_put_contents($this->dir . '/config/data.php', "<?php\nreturn ['drivers' => [\n"
+            . "    'json' => ['driver' => \\Preflow\\Data\\Driver\\JsonFileDriver::class, 'path' => " . var_export($this->dir . '/storage/data', true) . "],\n"
+            . "    'sqlite' => ['driver' => 'sqlite', 'path' => " . var_export($this->dir . '/storage/db.sqlite', true) . "],\n"
+            . "], 'default' => 'json', 'models_path' => __DIR__ . '/models'];\n");
+        foreach (['post' => 'json', 'spost' => 'sqlite'] as $key => $storage) {
+            file_put_contents($this->dir . '/config/models/' . $key . '.json', (string) json_encode([
+                'key' => $key, 'table' => $key . 's', 'storage' => $storage, 'id_field' => 'uuid',
+                'fields' => ['title' => ['type' => 'string'], 'body' => ['type' => 'richtext', 'translatable' => true]],
+            ]));
+        }
+        $pdo = new \PDO('sqlite:' . $this->dir . '/storage/db.sqlite');
+        $pdo->exec('CREATE TABLE sposts (uuid TEXT PRIMARY KEY, title TEXT, body TEXT, _updated_at TEXT)');
     }
 
     protected function tearDown(): void
@@ -41,6 +50,12 @@ final class RichTextBlankStartsCommandTest extends TestCase
         @rmdir($this->dir);
     }
 
+    /** @return array<string, array{string}> */
+    public static function types(): array
+    {
+        return ['JSON' => ['post'], 'SQLite' => ['spost']];
+    }
+
     private function app(): Application
     {
         $app = Application::create($this->dir);
@@ -49,55 +64,117 @@ final class RichTextBlankStartsCommandTest extends TestCase
         return $app;
     }
 
-    /** @return array{int, string} */
-    private function command(array $args): array
+    private function dm(): DataManager
     {
-        ob_start();
-        $code = (new RichTextBlankStartsCommand(fn (): Application => $this->app()))->execute($args);
-
-        return [$code, (string) ob_get_clean()];
+        return $this->app()->container()->get(DataManager::class);
     }
 
-    public function test_it_names_each_blank_start_and_exits_0(): void
+    private function seed(string $type): void
     {
-        $driver = $this->app()->container()->get(DataManager::class)->driver('json');
-        $driver->save('posts', 'p1', ['uuid' => 'p1', 'title' => 'One', 'body' => ['en' => '<p>Fine</p>', 'de' => '<div><br>Kaputt<br><br></div>']]);
-        $driver->save('posts', 'p2', ['uuid' => 'p2', 'title' => 'Two', 'body' => ['en' => '<p>Fine</p>']]);
-        $before = (string) file_get_contents($this->dir . '/storage/data/posts/p1.json');
+        $def = $this->dm()->getTypeRegistry()->get($type);
+        $body = ['en' => '<p>Fine</p>', 'de' => '<div><br>Kaputt<br><br></div>'];
+        $driver = $this->dm()->driver($def->storage);
+        $driver->save($def->table, 'p1', ['uuid' => 'p1', 'title' => 'One', 'body' => $def->storage === 'sqlite' ? json_encode($body) : $body]);
+        $driver->save($def->table, 'p2', ['uuid' => 'p2', 'title' => 'Two', 'body' => $def->storage === 'sqlite' ? json_encode(['en' => '<p>Fine</p>']) : ['en' => '<p>Fine</p>']]);
+    }
 
-        [$code, $out] = $this->command([]);
+    /** @return array<string, mixed> */
+    private function row(string $type, string $id): array
+    {
+        $def = $this->dm()->getTypeRegistry()->get($type);
+
+        return $this->dm()->driver($def->storage)->findOne($def->table, $id) ?? [];
+    }
+
+    /**
+     * @param list<string> $args
+     * @return array{int, string, string}
+     */
+    private function command(array $args, string $name = RichTextCheckCommand::NAME): array
+    {
+        $err = fopen('php://memory', 'w+');
+        ob_start();
+        $code = $name === RichTextCheckCommand::NAME
+            ? (new RichTextCheckCommand(fn (): Application => $this->app(), $err))->execute($args)
+            : (new RichTextBlankStartsCommand(fn (): Application => $this->app(), $err))->execute($args);
+        $out = (string) ob_get_clean();
+        rewind($err);
+
+        return [$code, $out, (string) stream_get_contents($err)];
+    }
+
+    #[DataProvider('types')]
+    public function test_it_names_each_value_with_why_and_writes_nothing(string $type): void
+    {
+        $this->seed($type);
+        $before = $this->row($type, 'p1');
+
+        [$code, $out] = $this->command([$type]);
 
         $this->assertSame(0, $code, $out);
         $this->assertSame(
-            "post p1: body [de]\n"
-            . "richtext:blank-starts — 1 rich text value starts with an empty paragraph. Read only: nothing was changed. Open each in Folio and delete the empty first line.\n",
+            "{$type} p1: body [de] — leading empty line, div paragraphs\n"
+            . "richtext:check — 1 rich text value to tidy. Read only: nothing was changed. Run `php preflow richtext:check {$type} --fix` to tidy them (a backup is written first).\n",
             $out,
         );
-        $this->assertSame($before, (string) file_get_contents($this->dir . '/storage/data/posts/p1.json'), 'read only');
+        $this->assertSame($before, $this->row($type, 'p1'), 'read only');
+        $this->assertDirectoryDoesNotExist($this->dir . '/storage/backups');
     }
 
-    public function test_none_found_says_so_and_exits_0(): void
+    #[DataProvider('types')]
+    public function test_fix_writes_a_backup_then_tidies(string $type): void
     {
-        [$code, $out] = $this->command(['post']);
+        $this->seed($type);
+        $before = $this->row($type, 'p1');
 
-        $this->assertSame(0, $code);
-        $this->assertSame("richtext:blank-starts — no rich text value starts with an empty paragraph.\n", $out);
+        [$code, $out] = $this->command([$type, '--fix']);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertMatchesRegularExpression('~^Backup: ' . preg_quote($this->dir, '~') . '/storage/backups/richtext-check-\d{8}-\d{6}\.json\n~', $out);
+        $this->assertStringContainsString("tidied {$type} p1: body [de] — leading empty line, div paragraphs\nrichtext:check — tidied 1 rich text value.\n", $out);
+        $backup = glob($this->dir . '/storage/backups/richtext-check-*.json') ?: [];
+        $this->assertCount(1, $backup);
+        $this->assertSame($before, json_decode((string) file_get_contents($backup[0]), true)['rows'][0]['row']);
+
+        $body = $this->row($type, 'p1')['body'];
+        $this->assertSame(['en' => '<p>Fine</p>', 'de' => '<p>Kaputt</p>'], is_string($body) ? json_decode($body, true) : $body);
+        [$code, $out] = $this->command([$type]);
+        $this->assertSame([0, "richtext:check — all rich text is tidy.\n"], [$code, $out]);
+    }
+
+    public function test_fix_with_nothing_to_tidy_changes_nothing(): void
+    {
+        [$code, $out] = $this->command(['--fix']);
+
+        $this->assertSame([0, "richtext:check — all rich text is tidy; nothing was changed.\n"], [$code, $out]);
+        $this->assertDirectoryDoesNotExist($this->dir . '/storage/backups');
     }
 
     public function test_an_unknown_type_fails(): void
     {
-        $err = fopen('php://memory', 'w+');
-        $code = (new RichTextBlankStartsCommand(fn (): Application => $this->app(), $err))->execute(['nope']);
-        rewind($err);
+        [$code, , $err] = $this->command(['nope']);
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('No type "nope"', (string) stream_get_contents($err));
+        $this->assertStringContainsString('No type "nope"', $err);
     }
 
-    public function test_is_a_built_in_command(): void
+    public function test_the_old_name_runs_the_check_and_says_it_changed(): void
+    {
+        $this->seed('post');
+
+        [$code, $out, $err] = $this->command(['post'], RichTextCheckCommand::OLD_NAME);
+
+        $this->assertSame(0, $code);
+        $this->assertStringStartsWith("post p1: body [de] — leading empty line, div paragraphs\n", $out);
+        $this->assertSame("richtext:blank-starts is now richtext:check (the old name goes in 0.103).\n", $err);
+    }
+
+    public function test_both_names_are_built_in_commands(): void
     {
         ob_start();
         (new Console($this->dir))->run(['preflow', 'help']);
-        $this->assertStringContainsString('richtext:blank-starts', (string) ob_get_clean());
+        $help = (string) ob_get_clean();
+        $this->assertStringContainsString('richtext:check', $help);
+        $this->assertStringContainsString('richtext:blank-starts', $help);
     }
 }

@@ -22,6 +22,8 @@ use Preflow\Data\Values\ListsRichText;
  * apart. startsBlank() says what counts.
  *
  * @since 0.102.1
+ * @deprecated since 0.102.2, removed in 0.103: use RichTextCheck (`preflow richtext:check`), which
+ *             finds blank starts with RichTextTidy::reasons() (RichTextTidy::LEADING) and more.
  */
 final class BlankStarts
 {

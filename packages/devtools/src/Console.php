@@ -28,6 +28,7 @@ final class Console
         $this->register(new Command\ActivityPruneCommand());
         $this->register(new Command\ThrottlePruneCommand());
         $this->register(new Command\SearchRebuildCommand());
+        $this->register(new Command\RichTextCheckCommand());
         $this->register(new Command\RichTextBlankStartsCommand());
         $this->register(new Command\MakeComponentCommand());
         $this->register(new Command\MakeControllerCommand());

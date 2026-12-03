@@ -7,12 +7,12 @@
         "php": ">=8.4",
         "preflow/core": "^0.98.0 || @dev",
         "preflow/routing": "^0.1 || @dev",
-        "preflow/data": "^0.102.1 || @dev"
+        "preflow/data": "^0.102.2 || @dev"
     },
     "conflict": {
         "preflow/auth": "<0.62",
         "preflow/core": "<0.98.0",
-        "preflow/data": "<0.102.1"
+        "preflow/data": "<0.102.2"
     },
     "suggest": {
         "preflow/auth": "Needed for the auth:token command (bearer tokens for API routes)"
