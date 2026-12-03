@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-03 (v0.102.1)
+> Last updated: 2026-12-03 (v0.102.2)
 
 ## Current State
 
-**v0.102.1** — 12953 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.102.2** — 12953 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,18 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Rich text repair (v0.102.2, patch, released 2026-12-03):** text stored on 0.102.0 and earlier still carries what Folio's old rich text editor left.
+  - **Why:** until 0.102.1 Trix wrote its paragraphs as `<div>…<br><br></div>` and left empty lines at the start and end of a text. On a page that shows as an empty first line, extra space at the end, and paragraphs spaced unlike real `<p>` paragraphs. 0.102.1 stopped new leftovers in the editor; stored text kept them, and other write paths (API, imports) could still bring them in.
+  - **Added (data):** `Html\RichTextTidy` (`tidy()`, `reasons()`): removes empty paragraphs at the start and end of a text, line breaks at the start of the first and end of the last paragraph, and turns top-level `<div>` paragraphs (no attributes, inline content only) into `<p>` without their closing line breaks. Nothing else changes: text, links, lists, headings, attributes, and empty paragraphs between others stay; a bold line stays a bold paragraph. HTML without leftovers comes back byte for byte; a second run changes nothing.
+  - **Changed (data):** `RichTextValue` tidies on every write (`toStored()`, `clean()`), after cleaning, and cleans again when the tidy changed something. So Folio's form, REST and GraphQL writes, `saveType()`, imports and rich text inside blocks all store tidy text. Rendering (`toOutput()`) does not tidy; rich text in blocks does, because blocks clean their values with the write step on the way to the template.
+  - **Added (data):** `Html\RichTextCheck` (`find()`, `lines()`, `fix($backupDir)`): the stored values the tidy would change, with why; `fix()` writes a JSON backup of the rows, then writes those fields again through `DataManager::updateWhen()` (only those fields, conditional on the text as read and the version; `_version`, `_published_version`, the change date and revisions stay), on JSON, SQLite and MySQL alike, the page cache told of each write.
+  - **Added (devtools):** `preflow richtext:check [type] [--fix]`. Without `--fix` it lists every value to tidy (`post p1: body [de] — leading empty line, div paragraphs`) and writes nothing. With `--fix` it writes `storage/backups/richtext-check-<date>-<time>.json`, prints its path, tidies the values (working and published copies, every language) and exits 1 if one was left.
+  - **Deprecated:** `richtext:blank-starts` is now the old name of `richtext:check` (it runs the check and says so on stderr); `Html\BlankStarts` is replaced by `Html\RichTextCheck`. Both go in 0.103.
+  - **Constraints:** `preflow/devtools` requires `preflow/data` `^0.102.2` (and conflicts below it).
+  - **Upgrading:**
+    - From now on every save tidies rich text (see above). A text that is only an empty paragraph is saved as empty. A site whose CSS styled `div`s inside rich text should check its rich text styles (as after 0.102.1).
+    - Once per site, after the upgrade: run `php preflow richtext:check` to see what is stored with leftovers, then `php preflow richtext:check --fix` to tidy it. It writes a backup to `storage/backups/` first and prints where. Published records stay published; nothing needs to be published again. With the page cache on, the affected pages are renewed.
+    - Sites with HTML snapshot tests: pages whose rich text had leftovers change once `--fix` has run (and rich text in blocks renders tidied at once): update the snapshots.
 - **Editing fixes (v0.102.1, patch, released 2026-12-03):** what a second walk-through of a client editing the one-page site found on 0.102.0.
   - **Fixed:**
     - (folio) The notice after **Save draft** or **Publish** took a column left of the form until the page was reloaded. The flash was an item of the main area, which the split editor (and, from 1280 px wide, every editor with a side panel: site settings, types without a preview) lays out as a row. Flashes now sit in their own notices region (`.folio-flashes`), and main stacks it above whatever it holds, in every layout.

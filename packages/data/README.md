@@ -2058,8 +2058,37 @@ field's languages and collapses whitespace.
 `Values\ListsRichText` (`richTexts(mixed $stored, TypeFieldDefinition $field)`: a list of
 `['path' => …, 'locale' => …, 'html' => …]`). The rich text field gives its value at path `""`;
 preflow/blocks gives the rich text of every block with its path (`<uid>.<field>`, nested lists and
-areas included). `Html\BlankStarts` reads it for `preflow richtext:blank-starts`, which lists the
-values that start with an empty paragraph (devtools README).
+areas included). `Html\RichTextCheck` reads it for `preflow richtext:check` (devtools README).
+(`Html\BlankStarts`, the 0.102.1 report of values that start with an empty paragraph, is
+deprecated and goes in 0.103.)
+
+**Rich text is tidied on every write** (since 0.102.2). Through 0.102.0 Folio's editor wrote its
+paragraphs as `<div>…<br><br></div>` and could leave empty lines at the start and end of a text.
+The core's rich text value now runs `Html\RichTextTidy` on each write (Folio's form, the REST and
+GraphQL APIs, `saveType()`, imports, rich text inside blocks): after cleaning, it removes
+
+- empty paragraphs at the start and the end (`<p><br></p>`, `<p>&nbsp;</p>`, `<p></p>`, also with
+  `<strong>` and the like around the `<br>`); a text that is only that becomes `""`;
+- line breaks at the start of the first paragraph and at the end of the last one;
+- `<div>` paragraphs at the top level (no attributes, only text and inline content): each becomes a
+  `<p>`, without the line breaks at its end. Line breaks inside a paragraph stay.
+
+Nothing else changes: text, links, lists, headings and attributes stay, and so do empty paragraphs
+between others. When the tidy changed something the text is cleaned again, so what is stored is
+always in the cleaner's form and saving it again keeps its bytes. `RichTextTidy::tidy($html)` and
+`RichTextTidy::reasons($html)` (`leading empty line`, `trailing empty line`, `div paragraphs`) are
+pure functions you can call yourself.
+
+Rendering does not tidy (`toOutput()`): text stored before 0.102.2 shows as stored until it is
+saved again or `php preflow richtext:check --fix` rewrites it. Rich text inside blocks is the
+exception: preflow/blocks cleans block values with the write step on the way to the template too,
+so it renders tidied already.
+
+`Html\RichTextCheck` (`find()`, `lines()`, `fix($backupDir)`) is the check behind the command.
+`fix()` writes a JSON backup of the rows first, then writes each untidy field again with
+`DataManager::updateWhen()` (only those fields; version, change date and publish state stay; a
+record changed in between is left), so it works on every storage driver and the page cache hears
+of each write.
 
 ## Records saved by code (seeding)
 

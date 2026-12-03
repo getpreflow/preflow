@@ -127,23 +127,56 @@ to date from then on. It writes only the search text, 200 records at a time, and
 per table (`page: 132 records`). `migrate` and `db:check` print a `[data.search]` warning for a
 type whose records have none yet.
 
-### `richtext:blank-starts [type]` — find rich text that starts with an empty line (since 0.102.1)
+### `richtext:check [type] [--fix]` — find and tidy what the rich text editor left (since 0.102.2)
 
-Through 0.102.0, Folio's rich text editor read a stored `<p>` as `<div><br>…<br><br></div>` and
-saved it that way, so the text showed an empty first line. This command lists every rich text value
-that starts with an empty paragraph (`<div><br>…`, `<p><br>…`, `<p>&nbsp;</p>`, `<p></p>`), one
-line each, with the type, the record, the field, the place inside a blocks field and the language:
+Through 0.102.0, Folio's rich text editor (Trix) wrote its paragraphs as `<div>…<br><br></div>`
+and could leave empty lines at the start or the end of a text. On a page that shows up as an empty
+first line, extra space at the end, and paragraphs spaced differently from real `<p>` paragraphs.
+
+Since 0.102.2 every save tidies this away (on every write path: Folio's form, the REST and GraphQL
+APIs, imports, rich text inside blocks; see `Html\RichTextTidy` in the data README). Text saved
+before stays as it is until it is saved again. This command finds it:
 
 ```
-post p1: body [de]
-page home: sections › 3f2a9c1d0e7b4a56.children.8b1e2d3c4f5a6b7c.body
-post (posts__published) p1: intro
+$ php preflow richtext:check
+post p1: body [de] — leading empty line, div paragraphs
+page home: sections › 3f2a9c1d0e7b4a56.body — trailing empty line
+post (posts__published) p1: body [de] — leading empty line, div paragraphs
+richtext:check — 3 rich text values to tidy. Read only: nothing was changed. Run `php preflow richtext:check --fix` to tidy them (a backup is written first).
 ```
 
-It reads every type and the published copies (with a type key, that type only), writes nothing and
-exits 0 with or without findings. Fix each one in Folio: open the record and delete the empty first
-line. Since 0.102.1 the editor no longer adds it. A field type of your own is checked when its
-value implements `Values\ListsRichText` (see the data README).
+Each line names the type, the record, the field, the place inside a blocks field (after `›`), the
+language, and why: `leading empty line`, `trailing empty line`, `div paragraphs`. It reads every
+type and the published copies (`(posts__published)`); with a type key, that type only. Without
+`--fix` it writes nothing and exits 0.
+
+With `--fix` it changes those values:
+
+1. It writes a backup first: `storage/backups/richtext-check-<date>-<time>.json`, with each row it
+   is about to change, whole and as stored, and prints the path (`Backup: …`). If the backup cannot
+   be written, nothing is changed.
+2. It saves those fields again through the data layer, which tidies them. This works the same on
+   JSON files, SQLite and MySQL. Only the rich text fields are written: the record's version, its
+   change date and its publish state stay. A published record whose working copy and published copy
+   are both tidied still shows as published, without "unpublished changes". Revisions are not
+   touched.
+3. Cached pages that show the changed records are renewed (when the page cache is on).
+
+It prints `tidied …` for each value, and exits 1 if a value was left (`left …`): a record that
+changed while it ran, or a field of your own type whose value lists rich text but does not clean
+it on write. Open those in the editor and save them.
+
+What the tidy changes, and nothing else: empty paragraphs at the very start and end of a text, line
+breaks at the start of the first and the end of the last paragraph, and `<div>` paragraphs without
+attributes, which become `<p>` (without the line breaks at their end; line breaks inside stay).
+Empty paragraphs between other paragraphs stay, since they may be meant as spacing. A bold line
+stays a bold paragraph; no heading is guessed.
+
+A field type of your own is checked when its value implements `Values\ListsRichText`, and fixed
+when it also cleans on write (`Values\CleansOnWrite`) through the core's rich text value.
+
+`richtext:blank-starts`, the name in 0.102.1, still works in 0.102.x and runs `richtext:check`
+(it says so on stderr). It goes in 0.103.
 
 ### `db:seed [--class=<Name>] [--force]` — run the seeders
 
