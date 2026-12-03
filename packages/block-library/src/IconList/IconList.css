@@ -1,0 +1,64 @@
+/*
+ * The icon list block (preflow/block-library): short entries, each an icon above its text, in one
+ * to four columns (the editor's choice), fewer when the block is too narrow for them. No media
+ * query: the columns follow the block's own width. The icon takes the text colour (the SVG is drawn
+ * with currentColor) unless the site sets --pf-block-accent. Its own custom properties:
+ *
+ *   --pf-icon-list-gap       the space between entries, 1.5rem
+ *   --pf-icon-list-min       the narrowest an entry gets before a column goes, 10rem
+ *   --pf-icon-list-icon      the icon's size, 3rem
+ *   --pf-icon-list-columns   set by the editor's choice (pf-icon-list--cols-1 to -4), 4
+ *
+ * and the shared --pf-block-gap (space around it), --pf-block-accent (the icon) and
+ * --pf-block-muted (the text).
+ *
+ *   .pf-icon-list { --pf-icon-list-icon: 2rem; --pf-icon-list-min: 14rem; }
+ */
+.pf-icon-list {
+    margin-block: var(--pf-block-gap, 1.5rem);
+}
+
+.pf-icon-list--cols-1 { --pf-icon-list-columns: 1; }
+.pf-icon-list--cols-2 { --pf-icon-list-columns: 2; }
+.pf-icon-list--cols-3 { --pf-icon-list-columns: 3; }
+.pf-icon-list--cols-4 { --pf-icon-list-columns: 4; }
+
+.pf-icon-list h3 {
+    margin-block: 0 1rem;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+}
+
+/* At most the chosen columns, each at least --pf-icon-list-min wide (or the whole width). */
+.pf-icon-list ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--pf-icon-list-min, 10rem), (100% - (var(--pf-icon-list-columns, 4) - 1) * var(--pf-icon-list-gap, 1.5rem)) / var(--pf-icon-list-columns, 4))), 1fr));
+    gap: var(--pf-icon-list-gap, 1.5rem);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pf-icon-list li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.pf-icon-list__icon {
+    display: inline-flex;
+    color: var(--pf-block-accent, currentColor);
+}
+
+.pf-icon-list__icon svg {
+    width: var(--pf-icon-list-icon, 3rem);
+    height: var(--pf-icon-list-icon, 3rem);
+    flex: none;
+}
+
+.pf-icon-list p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+}

@@ -174,4 +174,24 @@ return [
             'background' => ['none' => 'Aucun'],
         ],
     ],
+    'icon_list' => [
+        'label' => 'Liste d\'icônes',
+        'description' => 'De courtes entrées, chacune avec une icône et un texte, sur une à quatre colonnes.',
+        'fields' => [
+            'title' => ['label' => 'Titre'],
+            'items' => ['label' => 'Entrées'],
+            'columns' => ['label' => 'Colonnes'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 colonne', '2' => '2 colonnes', '3' => '3 colonnes', '4' => '4 colonnes'],
+        ],
+    ],
+    'icon_list_item' => [
+        'label' => 'Entrée',
+        'description' => 'Une entrée : une icône et un court texte.',
+        'fields' => [
+            'icon' => ['label' => 'Icône'],
+            'text' => ['label' => 'Texte', 'help' => 'Une entrée sans texte n\'est pas affichée.'],
+        ],
+    ],
 ];

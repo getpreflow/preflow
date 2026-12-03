@@ -18,6 +18,8 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
     {
         parent::setUp();
         $this->switchOn();
+        $this->write('config/icons.php', "<?php\nreturn ['sets' => ['site' => 'resources/icons']];\n");
+        $this->write('resources/icons/leaf.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>');
     }
 
     /** @return array<string, array{list<array<string, mixed>>}> a row per block and variant: the stored blocks of a page */
@@ -63,6 +65,11 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
             ]]]],
             'section with image and parallax' => [[['_uid' => 's2', '_block' => 'section', 'title' => 'Company', 'anchor' => 'company', 'image' => 'asset:forest', 'parallax' => true]]],
             'section empty' => [[['_uid' => 's3', '_block' => 'section']]],
+            'icon list with a title and items' => [[['_uid' => 'il1', '_block' => 'icon_list', 'title' => ['en' => 'Why <us>', 'de' => 'Warum wir'], 'columns' => '3', 'items' => [
+                ['_uid' => 'il11', '_block' => 'icon_list_item', 'icon' => 'leaf', 'text' => ['en' => 'Fresh & <clean>', 'de' => 'Frisch']],
+                ['_uid' => 'il12', '_block' => 'icon_list_item', 'icon' => '', 'text' => 'No icon'],
+                ['_uid' => 'il13', '_block' => 'icon_list_item', 'icon' => 'leaf', 'text' => ''],
+            ]]]],
             'faq without a title' => [[['_uid' => 'f2', '_block' => 'faq', 'items' => [['_uid' => 'f21', '_block' => 'faq_item', 'question' => 'Only this?', 'answer' => '<p>Yes.</p>']]]]],
         ];
     }

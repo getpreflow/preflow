@@ -174,4 +174,24 @@ return [
             'background' => ['none' => 'Keiner'],
         ],
     ],
+    'icon_list' => [
+        'label' => 'Icon-Liste',
+        'description' => 'Kurze Einträge mit je einem Icon und einem Text, in einer bis vier Spalten.',
+        'fields' => [
+            'title' => ['label' => 'Titel'],
+            'items' => ['label' => 'Einträge'],
+            'columns' => ['label' => 'Spalten'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 Spalte', '2' => '2 Spalten', '3' => '3 Spalten', '4' => '4 Spalten'],
+        ],
+    ],
+    'icon_list_item' => [
+        'label' => 'Eintrag',
+        'description' => 'Ein Eintrag: ein Icon und ein kurzer Text.',
+        'fields' => [
+            'icon' => ['label' => 'Icon'],
+            'text' => ['label' => 'Text', 'help' => 'Ein Eintrag ohne Text wird nicht angezeigt.'],
+        ],
+    ],
 ];

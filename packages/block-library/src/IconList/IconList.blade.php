@@ -1,0 +1,1 @@
+@if ($visible)<div class="pf-icon-list pf-icon-list--cols-{{ $columns }}">{!! $title !== '' ? '<h3>' . e($title) . '</h3>' : '' !!}@if ($entries !== [])<ul>@foreach ($entries as $entry)<li>@if ($entry['icon'] !== '')<span class="pf-icon-list__icon">{!! $entry['icon'] !!}</span>@endif<p>{{ $entry['text'] }}</p></li>@endforeach</ul>@endif</div>@endif

@@ -28,7 +28,8 @@ use PHPUnit\Framework\TestCase;
  * through which the card's rule reads a linked record as written).
  * Since 0.100.0: blocks 0.100.0 (Menu\MenuSection and Menu\Anchors, which the section block implements
  * and uses; a blocks field's "except", with which it leaves itself out; BlockFieldConfigSources, which
- * fills its background options from config/blocks.php).
+ * fills its background options from config/blocks.php); fields 0.100.0 (IconSets, which draws the icon
+ * list's icons).
  */
 final class ComposerConstraintsTest extends TestCase
 {
@@ -41,7 +42,7 @@ final class ComposerConstraintsTest extends TestCase
             'preflow/components' => '<0.91.0',
             'preflow/core' => '<0.91.0',
             'preflow/data' => '<0.95.0',
-            'preflow/fields' => '<0.96.0',
+            'preflow/fields' => '<0.100.0',
             'preflow/i18n' => '<0.91.0',
             'preflow/media' => '<0.94.0',
             'preflow/validation' => '<0.96.0',

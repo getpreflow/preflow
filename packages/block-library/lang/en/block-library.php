@@ -177,4 +177,24 @@ return [
             'background' => ['none' => 'None'],
         ],
     ],
+    'icon_list' => [
+        'label' => 'Icon list',
+        'description' => 'Short entries, each with an icon and a text, in one to four columns.',
+        'fields' => [
+            'title' => ['label' => 'Title'],
+            'items' => ['label' => 'Entries'],
+            'columns' => ['label' => 'Columns'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 column', '2' => '2 columns', '3' => '3 columns', '4' => '4 columns'],
+        ],
+    ],
+    'icon_list_item' => [
+        'label' => 'Entry',
+        'description' => 'One entry: an icon and a short text.',
+        'fields' => [
+            'icon' => ['label' => 'Icon'],
+            'text' => ['label' => 'Text', 'help' => 'An entry without a text is not shown.'],
+        ],
+    ],
 ];

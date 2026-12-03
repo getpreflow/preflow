@@ -1,0 +1,1 @@
+{% if visible %}<div class="pf-icon-list pf-icon-list--cols-{{ columns }}">{% if title != '' %}<h3>{{ title }}</h3>{% endif %}{% if entries is not empty %}<ul>{% for entry in entries %}<li>{% if entry.icon != '' %}<span class="pf-icon-list__icon">{{ entry.icon|raw }}</span>{% endif %}<p>{{ entry.text }}</p></li>{% endfor %}</ul>{% endif %}</div>{% endif %}

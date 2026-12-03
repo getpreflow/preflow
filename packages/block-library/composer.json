@@ -1,6 +1,6 @@
 {
     "name": "preflow/block-library",
-    "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list), hero, text, image, gallery (with an optional lightbox), quote, divider, call to action, cards, video (a privacy player), table, FAQ, section (a page section with its menu entry)",
+    "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list), hero, text, image, gallery (with an optional lightbox), quote, divider, call to action, cards, video (a privacy player), table, FAQ, section (a page section with its menu entry), icon list",
     "type": "library",
     "license": "MIT",
     "require": {
@@ -9,7 +9,7 @@
         "preflow/components": "^0.91.0 || @dev",
         "preflow/core": "^0.91.0 || @dev",
         "preflow/data": "^0.95.0 || @dev",
-        "preflow/fields": "^0.96.0 || @dev",
+        "preflow/fields": "^0.100.0 || @dev",
         "preflow/i18n": "^0.91.0 || @dev",
         "preflow/media": "^0.94.0 || @dev",
         "preflow/validation": "^0.96.0 || @dev",
@@ -26,7 +26,7 @@
         "preflow/components": "<0.91.0",
         "preflow/core": "<0.91.0",
         "preflow/data": "<0.95.0",
-        "preflow/fields": "<0.96.0",
+        "preflow/fields": "<0.100.0",
         "preflow/i18n": "<0.91.0",
         "preflow/media": "<0.94.0",
         "preflow/validation": "<0.96.0",
@@ -61,7 +61,9 @@
                 "Preflow\\BlockLibrary\\Table\\Table",
                 "Preflow\\BlockLibrary\\Faq\\Faq",
                 "Preflow\\BlockLibrary\\FaqItem\\FaqItem",
-                "Preflow\\BlockLibrary\\Section\\Section"
+                "Preflow\\BlockLibrary\\Section\\Section",
+                "Preflow\\BlockLibrary\\IconList\\IconList",
+                "Preflow\\BlockLibrary\\IconListItem\\IconListItem"
             ],
             "translations": {
                 "block-library": { "path": "lang", "scope": "public" }

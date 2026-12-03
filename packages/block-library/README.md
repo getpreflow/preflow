@@ -3,7 +3,7 @@
 Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `hero`,
 `text`, `image`, `gallery`, `quote`, `divider`, `call_to_action`, `cards`, `video`, `table`,
 `faq` (with `card` and `faq_item`, which live inside `cards` and `faq`) and `section` (a page
-section with its menu entry, since 0.100).
+section with its menu entry, since 0.100), and `icon_list` (with `icon_list_item`, since 0.100).
 
 ## The problem: every site writes the same blocks again
 
@@ -79,7 +79,7 @@ block for is refused when the registry is built, with the keys it does have:
 
 ```
 config/blocks.php packages "preflow/block-library" except names "galery"; the package's blocks are:
-hero, text, image, gallery, quote, divider, call_to_action, cards, card, video, table, faq, faq_item, section, columns.
+hero, text, image, gallery, quote, divider, call_to_action, cards, card, video, table, faq, faq_item, section, icon_list, icon_list_item, columns.
 ```
 
 Switched on, the blocks use the template functions of preflow/fields (links, the video player,
@@ -106,7 +106,7 @@ config/blocks.php packages to switch them off.
 ```
 
 Then offer them where editors add blocks: a blocks field without `allowed` offers every block
-(except `card` and `faq_item`, below); one with `allowed` offers the keys it lists.
+(except `card`, `faq_item` and `icon_list_item`, below); one with `allowed` offers the keys it lists.
 
 ## The blocks
 
@@ -431,9 +431,43 @@ script starts again on `htmx:load`, so a section the live preview or a site's sw
 
 An empty section (no title, no blocks) renders the bare `<section>` with no empty heading or body.
 
-### Blocks that live inside another: `card` and `faq_item`
+### `icon_list` and `icon_list_item`: short entries with icons
 
-A card on its own at the top of a page means nothing. So `card` and `faq_item` are declared
+`icon_list` holds a list of `icon_list_item` blocks, each an icon and a short text, in one to four
+columns. Group *Content*. `icon_list_item` is offered only inside `icon_list`. It needs
+`preflow/fields` 0.100 and an icon set in `config/icons.php` (see that package's README).
+
+| `icon_list` field | type | notes |
+|---|---|---|
+| `title` | string, translatable | an `<h3>` |
+| `items` | blocks: only `icon_list_item` | may be empty |
+| `columns` | select: 1, 2, 3, 4 | default 4; anything else renders as 4 |
+
+| `icon_list_item` field | type | notes |
+|---|---|---|
+| `icon` | icon | from the site's first icon set |
+| `text` | text, required, translatable | |
+
+| property | default | what it does |
+|---|---|---|
+| `--pf-icon-list-gap` | `1.5rem` | the space between entries |
+| `--pf-icon-list-min` | `10rem` | the narrowest an entry gets before a column goes |
+| `--pf-icon-list-icon` | `3rem` | the icon's size |
+
+```html
+<div class="pf-icon-list pf-icon-list--cols-4"><h3>Title</h3><ul>
+  <li><span class="pf-icon-list__icon"><svg class="pf-icon">…</svg></span><p>Text</p></li>
+</ul></div>
+```
+
+The icon comes from `IconSets::html()`, so it takes the text colour (or `--pf-block-accent`). An
+entry without text is left out; an entry without an icon, or with a name its set no longer has,
+shows its text alone. With neither a title nor an entry the block renders nothing; with a title
+alone it renders the title.
+
+### Blocks that live inside another: `card`, `faq_item` and `icon_list_item`
+
+A card on its own at the top of a page means nothing. So `card`, `faq_item` and `icon_list_item` are declared
 `#[Block(..., nested: true)]` (preflow/blocks): a blocks field offers them only when its `allowed`
 lists them, as `cards` and `faq` do. They are data only: their parent's template prints them. A
 save that puts one anywhere else is refused, through Folio's form and the API alike:
