@@ -14,6 +14,9 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
  * comes back byte for byte. The sanitizer is built on the first clean(), so a request that never
  * writes rich text does not pay for it.
  *
+ * It takes texts of any length. Through 0.100 it kept Symfony's default input cap, so a rich text
+ * over 20 000 bytes lost its end on every save and render; since 0.101 nothing is cut.
+ *
  * @since 0.93.0
  */
 final class SymfonyHtmlCleaner implements HtmlCleaner
@@ -37,7 +40,9 @@ final class SymfonyHtmlCleaner implements HtmlCleaner
                 (new HtmlSanitizerConfig())
                     ->allowSafeElements()
                     ->allowRelativeLinks()
-                    ->allowRelativeMedias(),
+                    ->allowRelativeMedias()
+                    // No input cap (since 0.101): Symfony's default cut every text over 20 000 bytes.
+                    ->withMaxInputLength(-1),
             );
         });
     }

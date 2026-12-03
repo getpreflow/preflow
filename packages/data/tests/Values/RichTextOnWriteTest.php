@@ -118,6 +118,31 @@ final class RichTextOnWriteTest extends TestCase
         $this->assertSame('T', self::stored($dm, 'a')['title'], 'a string field is no rich text: left as it is');
     }
 
+    /** A rich text far over Symfony's default 20 000 byte input cap, its end marked. */
+    private static function longHtml(): string
+    {
+        return str_repeat('<p>Lorem ipsum dolor sit amet, <strong>consectetur</strong> adipiscing elit.</p>', 800) . '<p>END-OF-LONG-TEXT</p>';
+    }
+
+    /**
+     * 0.101: a long rich text is never cut. The standard cleaner set no input cap, so Symfony's
+     * default (20 000 bytes) cut every longer text on save and render.
+     */
+    public function test_a_long_rich_text_keeps_every_byte_on_save_and_read(): void
+    {
+        $long = self::longHtml();
+        $this->assertGreaterThan(60_000, strlen($long));
+
+        foreach (['json' => $this->json(), 'sqlite' => $this->sqlite()] as $driver => $dm) {
+            $dm->saveType(DynamicRecord::fromArray(self::page(), ['uuid' => 'long', 'title' => 'T', 'body' => $long, 'intro' => ['en' => $long, 'de' => $long]]), false);
+
+            $row = self::stored($dm, 'long');
+            $this->assertSame(self::fingerprint($long), self::fingerprint($row['body']), $driver . ': stored byte for byte');
+            $this->assertSame(self::fingerprint($long), self::fingerprint($row['intro']['de']), $driver . ': every locale');
+            $this->assertSame(self::fingerprint($long), self::fingerprint($dm->findIn(self::page(), 'long')?->get('body')), $driver . ': read back byte for byte');
+        }
+    }
+
     public function test_save_without_validation_cleans(): void
     {
         $dm = $this->json();
@@ -235,5 +260,13 @@ final class RichTextOnWriteTest extends TestCase
         $this->assertNull($value->toOutput(['en' => self::UNSAFE], $field));
         $this->assertNull($value->toOutput(42, $field));
         $this->assertSame('', $value->toOutput('', $field));
+    }
+
+    /** Length, hash and last 40 bytes: a long text compared without printing it. @return array{int, string, string} */
+    private static function fingerprint(mixed $text): array
+    {
+        $text = (string) $text;
+
+        return [strlen($text), md5($text), substr($text, -40)];
     }
 }

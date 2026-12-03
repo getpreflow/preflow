@@ -222,6 +222,26 @@ final class BlockRichTextOnWriteTest extends BlocksAppTestCase
         $this->assertSame($before['sections'], $read->get('sections'));
     }
 
+    /**
+     * 0.101: a long rich text in a block is never cut, on save (JSON and SQLite) nor on its way to
+     * the template (CoreBlockTextCleaner cleans again); Symfony's default cut it at 20 000 bytes.
+     */
+    #[DataProvider('storages')]
+    public function test_a_long_block_rich_text_keeps_every_byte_on_save_and_render(string $type): void
+    {
+        $long = str_repeat('<p>Lorem ipsum dolor sit amet, <strong>consectetur</strong> adipiscing elit.</p>', 800) . '<p>END-OF-LONG-TEXT</p>';
+        $this->assertGreaterThan(60_000, strlen($long));
+
+        $this->save($type, ['uuid' => 'p1', 'title' => 'T', 'sections' => [self::card(self::A, ['note' => $long, 'body' => ['en' => $long]])]]);
+
+        $card = $this->row($type, 'p1')['sections'][0];
+        $this->assertSame(self::fingerprint($long), self::fingerprint($card['note']), 'stored byte for byte');
+        $this->assertSame(self::fingerprint($long), self::fingerprint($card['body']['en'] ?? null));
+
+        $html = $this->render('{{ blocks(page) }}', ['page' => [['_uid' => self::B, '_block' => 'rich_panel', 'body' => ['en' => $long]]]]);
+        $this->assertTrue(str_contains($html, '<div class="panel">' . $long . '</div>'), 'rendered byte for byte, its end included (' . strlen($html) . ' bytes rendered)');
+    }
+
     public function test_render_without_folio_cleans_block_rich_text(): void
     {
         $this->assertInstanceOf(CoreBlockTextCleaner::class, $this->app()->container()->get(BlockTextCleaner::class), 'the default binding');
@@ -245,5 +265,13 @@ final class BlockRichTextOnWriteTest extends BlocksAppTestCase
         $html = $this->render('{{ blocks(page) }}', ['page' => [['_uid' => self::A, '_block' => 'rich_panel', 'body' => self::UNSAFE]]]);
 
         $this->assertStringContainsString('<div class="panel">' . self::CLEAN . '</div>', $html);
+    }
+
+    /** Length, hash and last 40 bytes: a long text compared without printing it. @return array{int, string, string} */
+    private static function fingerprint(mixed $text): array
+    {
+        $text = (string) $text;
+
+        return [strlen($text), md5($text), substr($text, -40)];
     }
 }

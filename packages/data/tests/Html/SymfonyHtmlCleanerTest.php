@@ -82,6 +82,16 @@ final class SymfonyHtmlCleanerTest extends TestCase
         }
     }
 
+    /** 0.101: no input cap. Symfony's default (20 000 bytes) cut every longer text. */
+    public function test_a_long_text_is_never_cut(): void
+    {
+        $long = str_repeat('<p>Lorem ipsum dolor sit amet, <strong>consectetur</strong> adipiscing elit.</p>', 800) . '<p>END-OF-LONG-TEXT</p>';
+        $this->assertGreaterThan(60_000, strlen($long));
+
+        $this->assertSame([strlen($long), md5($long)], [strlen($out = SymfonyHtmlCleaner::standard()->clean($long)), md5($out)], 'every byte kept');
+        $this->assertSame(-1, (new \ReflectionProperty(\Symfony\Component\HtmlSanitizer\HtmlSanitizer::class, 'config'))->getValue(SymfonyHtmlCleaner::standard()->sanitizer())->getMaxInputLength());
+    }
+
     public function test_built_lazily(): void
     {
         SymfonyHtmlCleaner::$built = 0;
