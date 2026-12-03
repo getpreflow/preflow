@@ -644,6 +644,15 @@ return [
             'address' => 'Adresse',
             'hint' => 'Breiten- und Längengrad in Grad, Norden und Osten positiv (aus einer Karten-App kopieren).',
         ],
+        'icon' => [
+            'none' => 'Kein Icon',
+            'search' => 'Icons suchen',
+            'search_named' => 'Icons von :label suchen',
+            'no_match' => 'Kein Icon passt.',
+            'missing' => ':icon (nicht im Icon-Set)',
+            'no_set' => 'Es ist kein Icon-Set eingerichtet.',
+            'unknown_set' => 'Das Icon-Set „:set“ ist nicht eingerichtet.',
+        ],
         'color' => [
             'pick' => 'Farbe wählen',
             'placeholder' => '#rrggbb',

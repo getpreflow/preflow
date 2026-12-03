@@ -644,6 +644,15 @@ return [
             'address' => 'Adresse',
             'hint' => 'Latitude et longitude en degrés, nord et est positifs (copiez-les depuis une application de cartes).',
         ],
+        'icon' => [
+            'none' => 'Aucune icône',
+            'search' => 'Rechercher une icône',
+            'search_named' => 'Rechercher les icônes de :label',
+            'no_match' => 'Aucune icône ne correspond.',
+            'missing' => ':icon (absente du jeu d’icônes)',
+            'no_set' => 'Aucun jeu d’icônes n’est configuré.',
+            'unknown_set' => 'Le jeu d’icônes « :set » n’est pas configuré.',
+        ],
         'color' => [
             'pick' => 'Choisir une couleur',
             'placeholder' => '#rrggbb',

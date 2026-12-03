@@ -179,6 +179,50 @@ test('a picked colour, a swatch and clear write into the text and announce the e
     assert.equal(p.doc.activeElement, p.text);
 });
 
+// ---- Icon: the search filters the radios -------------------------------------------------------
+
+function icons(names) {
+    return page(({ el, form }) => {
+        const box = el(form, 'fieldset', { 'data-folio-icon': '' }, 'form-group folio-icon');
+        const search = el(box, 'input', { type: 'search', 'data-folio-icon-search': '', 'data-folio-no-edit': '' });
+        const grid = el(box, 'div', {}, 'folio-icon-choices');
+        const choices = {};
+        ['', ...names].forEach((name) => {
+            const label = el(grid, 'label', { 'data-folio-icon-name': name }, 'folio-icon-choice');
+            el(label, 'input', { type: 'radio', name: 'symbol', value: name });
+            choices[name] = label;
+        });
+        const none = el(box, 'p', { 'data-folio-icon-empty': '' }, 'folio-icon-empty');
+        none.hidden = true;
+        return { search, choices, none };
+    });
+}
+
+test('typing in the icon search shows only the icons whose name matches; "No icon" always stays', () => {
+    const p = icons(['arrow-up', 'arrow-down', 'building']);
+
+    type(p.w, p.search, 'Arrow');
+    assert.deepEqual(Object.entries(p.choices).filter(([, c]) => !c.hidden).map(([n]) => n), ['', 'arrow-up', 'arrow-down']);
+    type(p.w, p.search, 'arrow up');
+    assert.deepEqual(Object.entries(p.choices).filter(([, c]) => !c.hidden).map(([n]) => n), ['', 'arrow-up'], 'a space matches the dash');
+    assert.equal(p.none.hidden, true);
+
+    type(p.w, p.search, 'zebra');
+    assert.deepEqual(Object.entries(p.choices).filter(([, c]) => !c.hidden).map(([n]) => n), ['']);
+    assert.equal(p.none.hidden, false, 'says nothing matches');
+
+    type(p.w, p.search, '');
+    assert.ok(Object.values(p.choices).every((c) => !c.hidden), 'an empty search shows all');
+});
+
+test('Enter in the icon search does not send the form', () => {
+    const p = icons(['building']);
+    const e = new p.w.Event('keydown', { bubbles: true, cancelable: true });
+    e.key = 'Enter';
+    p.search.dispatchEvent(e);
+    assert.equal(e.defaultPrevented, true);
+});
+
 // ---- String: address copy, URL open ------------------------------------------------------------
 
 function affix(extra = {}) {

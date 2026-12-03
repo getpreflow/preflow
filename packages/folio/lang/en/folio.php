@@ -662,6 +662,16 @@ return [
             'address' => 'Address',
             'hint' => 'Latitude and longitude in degrees, north and east positive (copy them from a map app).',
         ],
+        // The icon field (0.100; preflow/fields' IconSets).
+        'icon' => [
+            'none' => 'No icon',
+            'search' => 'Search icons',
+            'search_named' => 'Search the icons of :label',
+            'no_match' => 'No icon matches.',
+            'missing' => ':icon (not in the icon set)',
+            'no_set' => 'No icon set is configured.',
+            'unknown_set' => 'The icon set ":set" is not configured.',
+        ],
         'color' => [
             'pick' => 'Pick a colour',
             'placeholder' => '#rrggbb',

@@ -999,7 +999,7 @@ A value that is not a list of section names is ignored (every section starts ope
 `date` (`"time": true` for date and time), `select` (`"options"` as a map or a list;
 `"display": "radio"`), `richtext`, `asset`, `relation`, `matrix`, `tags` (since 0.77) and `link`,
 `email`, `phone`, `color`, `code`, `json`, `datetime`, `time`, `daterange`, `embed`, `table` and
-`location` (all since 0.91; their values, checks and storage are preflow/fields', see its [README](../fields/README.md)).
+`location` (all since 0.91) and `icon` (since 0.100; their values, checks and storage are preflow/fields', see its [README](../fields/README.md)).
 
 What a field holds is the core's (since 0.93): every type reads and writes its value through the
 value registered for it on the DataManager's field kinds (`FieldKinds::value()`; preflow/data's
@@ -1156,6 +1156,12 @@ How the editor shows them (since 0.75, the LibFields board; `assets/fields.js` r
   them and its files on the form, without one there is no map and no third-party request. Their checks
   are the core's (blocks too). List cells show "YouTube · aqz-KE-bpKQ", "3 rows × 2 columns" and
   "47.3769, 8.5417 · address"; they have no sort header (objects; `sort` is ignored), like a range, a link and a phone number.
+- `icon` (0.100): a grid of the set's icons as radio buttons, "No icon" first, each icon drawn with
+  its name under it; the stored one is checked. A search above the grid filters the icons by name as
+  you type (`arrow up` finds `arrow-up`). Without script there is no search and the radios work as
+  they are. A stored name the set no longer has stays in the grid, checked, marked "(not in the icon
+  set)", until someone chooses another. Without `config/icons.php` the picker says "No icon set is
+  configured." and offers only "No icon". The check is the core's (blocks too). A list cell shows the name.
 - `asset`: each chosen file is a card (a 16:10 thumbnail with the focal point, the name, kind and
   size, "No alt text yet" for an image without one); an empty field is a dashed drop zone. A file
   dropped anywhere on the field, or chosen with its Upload button, is uploaded to the media library

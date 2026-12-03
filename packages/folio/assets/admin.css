@@ -4536,6 +4536,21 @@ code.folio-redirect-to { color: var(--c-accent-text); }
 .folio-color-swatch-choice input:checked + .folio-color-swatch { outline: 2px solid var(--c-accent); outline-offset: 2px; }
 .folio-code-language { font-family: var(--font-mono); font-size: .8em; padding: 1px 6px; border-radius: 4px; background: var(--c-accent-soft); color: var(--c-accent-text); }
 
+/* The icon field (0.100): a search (with script only) and a grid of radio tiles, each icon with its name. */
+:root:not(.folio-js) .folio-icon-search { display: none; }
+.folio-icon-search { width: 100%; max-width: 20rem; margin-bottom: 8px; }
+.folio-icon-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 6px; max-height: 18rem; overflow-y: auto; padding: 2px; }
+.folio-icon-choice { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); font-weight: normal; cursor: pointer; text-align: center; }
+.folio-icon-choice[hidden] { display: none; }
+.folio-icon-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.folio-icon-choice:has(input:checked) { border-color: var(--c-accent); background: var(--c-accent-soft); }
+.folio-icon-choice:has(input:focus-visible) { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.folio-icon-tile { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--c-text); }
+.folio-icon-glyph { width: 24px; height: 24px; fill: currentColor; }
+.folio-icon-none { display: inline-block; width: 22px; height: 22px; border-radius: 50%; border: 1px dashed var(--c-border-strong); }
+.folio-icon-name { font-size: 12px; color: var(--c-text-muted); overflow-wrap: anywhere; line-height: 1.3; }
+.folio-icon-empty { margin: 6px 0 0; font-size: 13px; color: var(--c-text-muted); }
+
 /* Analytics: the top row and the panels. */
 .folio-analytics-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 8px; padding: 0; list-style: none; }
 .folio-analytics-stat { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border: 1px solid var(--c-border); border-radius: var(--r); background: var(--c-surface); box-shadow: var(--shadow-sm); }

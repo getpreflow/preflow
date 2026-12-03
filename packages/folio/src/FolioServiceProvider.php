@@ -743,6 +743,10 @@ final class FolioServiceProvider extends ServiceProvider
             $registry->register(new \Preflow\Folio\Field\Types\LocationFieldType(
                 static fn (): ?\Preflow\Fields\LocationPicker => $c->bound(\Preflow\Fields\LocationPicker::class) ? $c->get(\Preflow\Fields\LocationPicker::class) : null,
             ));
+            // icon (0.100): the value, check and sets are preflow/fields' (IconSets from config/icons.php); this draws the picker.
+            $registry->register(new \Preflow\Folio\Field\Types\IconFieldType(
+                static fn (): \Preflow\Fields\Icons\IconSets => $c->get(\Preflow\Fields\Icons\IconSets::class),
+            ));
             $registry->alias('int', 'number');
             $registry->alias('integer', 'number');
             $registry->alias('float', 'number');

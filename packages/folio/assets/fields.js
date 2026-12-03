@@ -13,6 +13,7 @@
  * - Asset: a file dropped on the field goes to the library's upload route and is chosen.
  * - Tags: chips and an "Add…" input (Enter, comma, paste, Backspace, ✕), announced (0.77).
  * - Colour: the browser's picker, the palette's swatches and the clear button fill the hex text (0.91).
+ * - Icon: the search shows only the icons whose name matches ("No icon" always stays); the radios are the field (0.100).
  *
  * Every change a script makes is announced as a change event on a control of the record form, so the
  * autosave, the preview and the unsaved-changes guard hear it. Search boxes carry data-folio-no-edit.
@@ -239,6 +240,38 @@
     }
 
     // ---- String: copy the address, open a URL ------------------------------------------------------
+    // ---- Icon (0.100): the search filters the radios; the radios are the field ---------------------
+    function iconWords(text) {
+        var folded = typeof Folio.fold === 'function' ? Folio.fold(String(text)) : String(text).toLowerCase();
+        return folded.replace(/[-_\s]+/g, ' ').trim();
+    }
+
+    function filterIcons(search) {
+        var root = closest(search, '[data-folio-icon]');
+        if (!root) { return; }
+        var query = iconWords(search.value || '');
+        var shown = 0;
+        root.querySelectorAll('[data-folio-icon-name]').forEach(function (choice) {
+            var name = choice.getAttribute('data-folio-icon-name') || '';
+            if (name === '') { return; } // "No icon" always stays
+            var match = query === '' || iconWords(name).indexOf(query) !== -1;
+            choice.hidden = !match;
+            if (match) { shown += 1; }
+        });
+        var empty = root.querySelector('[data-folio-icon-empty]');
+        if (empty) { empty.hidden = shown > 0; }
+    }
+
+    function onIconSearch(e) {
+        var target = e.target;
+        if (target && target.hasAttribute && target.hasAttribute('data-folio-icon-search')) { filterIcons(target); }
+    }
+
+    function onIconKeydown(e) {
+        var target = e.target;
+        if (e.key === 'Enter' && target && target.hasAttribute && target.hasAttribute('data-folio-icon-search')) { e.preventDefault(); }
+    }
+
     function onCopyAddress(e) {
         var button = closest(e.target, '[data-folio-copy-address]');
         if (!button) { return; }
@@ -1301,6 +1334,8 @@
         document.addEventListener('click', onColorClick);
         document.addEventListener('input', onColorInput);
         document.addEventListener('change', onColorInput);
+        document.addEventListener('input', onIconSearch);
+        document.addEventListener('keydown', onIconKeydown);
         document.addEventListener('click', onStep);
         document.addEventListener('click', onRelationClick);
         document.addEventListener('input', onRelationInput);
