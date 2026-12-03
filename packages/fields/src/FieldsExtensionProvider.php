@@ -7,6 +7,8 @@ namespace Preflow\Fields;
 use Preflow\Core\Context\Contexts;
 use Preflow\Data\Locales;
 use Preflow\Fields\Icons\IconSets;
+use Preflow\Fields\Maps\MapProviders;
+use Preflow\Fields\Maps\PrivacyMap;
 use Preflow\Fields\Values\Code;
 use Preflow\Fields\Values\DateRange;
 use Preflow\Fields\Values\DateTimeValue;
@@ -55,6 +57,12 @@ use Preflow\View\TemplateFunctionDefinition;
  * - location_data(value): a location field's {lat, lng, address}, or null;
  * - geo_href(value): its `geo:lat,lng` address (opens the map app on a phone), or null.
  *
+ * - location_map(value, title = '', provider = 'google'): a location field as a click-to-load map
+ *   (PrivacyMap): the address, a button "Load map (Google Maps)", a note that loading contacts the
+ *   provider and an "Open in maps" link; the page loads nothing from the provider before the click.
+ *   Its script and layout rules join the page's assets; '' for no place. A site adds providers to
+ *   MapProviders and allows their frameOrigin() in `frame-src` (since 0.100.0).
+ *
  * - icon_svg(name, set = null, class = ''): an icon field's inline SVG (IconSets::html()) with
  *   `class="pf-icon {class}"`, from the set named or the first of config/icons.php; '' (no markup)
  *   for none or a name the set lacks (since 0.100.0).
@@ -72,12 +80,15 @@ final class FieldsExtensionProvider implements TemplateExtensionProvider
     /** @var \Closure(): IconSets */
     private readonly \Closure $iconSets;
 
+    private readonly PrivacyMap $maps;
+
     /**
      * @param \Closure(): ?RecordAddresses $addresses the bound RecordAddresses, asked on each call
      * @param (\Closure(): EmbedProviders)|null $providers the app's video hosts (default: YouTube and Vimeo)
      * @param (\Closure(): EmbedPlayer)|null $player the bound EmbedPlayer (default: PrivacyEmbedPlayer)
      * @param (\Closure(): ?AssetCollector)|null $assets the page's assets, for the player's script and rules
      * @param (\Closure(): IconSets)|null $iconSets the app's icon sets (default: none; since 0.100.0)
+     * @param (\Closure(): MapProviders)|null $mapProviders the app's map hosts (default: Google Maps; since 0.100.0)
      */
     public function __construct(
         private readonly \Closure $addresses,
@@ -86,8 +97,13 @@ final class FieldsExtensionProvider implements TemplateExtensionProvider
         ?\Closure $player = null,
         ?\Closure $assets = null,
         ?\Closure $iconSets = null,
+        ?\Closure $mapProviders = null,
     ) {
         $this->iconSets = $iconSets ?? static fn (): IconSets => new IconSets();
+        $this->maps = new PrivacyMap(
+            $mapProviders ?? MapProviders::lazyBuiltIn(),
+            $assets ?? static fn (): ?AssetCollector => null,
+        );
         $this->embeds = new EmbedOutput(
             $providers ?? EmbedProviders::lazyBuiltIn(),
             $player ?? static fn (): EmbedPlayer => new PrivacyEmbedPlayer(),
@@ -166,6 +182,11 @@ final class FieldsExtensionProvider implements TemplateExtensionProvider
             new TemplateFunctionDefinition(
                 name: 'geo_href',
                 callable: static fn (mixed $value): ?string => Location::fromStored($value)?->geoHref(),
+            ),
+            new TemplateFunctionDefinition(
+                name: 'location_map',
+                callable: fn (mixed $value, string $title = '', string $provider = 'google'): string => $this->maps->html($value, $title, $provider, $this->locale(null)),
+                isSafe: true,
             ),
             new TemplateFunctionDefinition(
                 name: 'icon_svg',

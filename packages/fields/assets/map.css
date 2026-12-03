@@ -1,0 +1,7 @@
+/* preflow/fields: the layout of the click-to-load map (PrivacyMap). No colours: the site styles it.
+   :where() keeps every rule at zero specificity, so any rule of the site wins. */
+:where(.preflow-map) { display: grid; gap: 0.75rem; justify-items: start; }
+:where(.preflow-map-address, .preflow-map-note) { margin: 0; overflow-wrap: anywhere; }
+:where(.preflow-map-load) { font: inherit; cursor: pointer; }
+:where(.preflow-map-load:focus-visible) { outline: 3px solid currentColor; outline-offset: 2px; }
+:where(.preflow-map-frame) { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border: 0; }

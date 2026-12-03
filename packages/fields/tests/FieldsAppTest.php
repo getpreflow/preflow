@@ -188,6 +188,20 @@ final class FieldsAppTest extends TestCase
         ));
     }
 
+    public function test_location_map_in_a_template_loads_nothing_before_the_click_and_brings_its_script(): void
+    {
+        $place = ['lat' => 47.3769, 'lng' => 8.5417, 'address' => 'Bahnhofplatz, Zürich'];
+
+        $html = $this->render('{{ location_map(place, "Our practice") }}{{ head() }}{{ assets() }}', ['place' => json_encode($place)], 'de');
+
+        $this->assertStringContainsString('>Karte laden (Google Maps)</button>', $html, 'in the render\'s language');
+        $this->assertStringNotContainsString('<iframe', $html);
+        $this->assertStringContainsString('data-map-title="Our practice"', $html);
+        $this->assertMatchesRegularExpression('~<script nonce="[^"]+">[^<]*data-preflow-map-load~', $html);
+        $this->assertMatchesRegularExpression('~<style nonce="[^"]+">[^<]*\.preflow-map~', $html);
+        $this->assertSame('', $this->render('{{ location_map(none) }}{{ assets() }}', ['none' => null]), 'no place: no markup, no script');
+    }
+
     public function test_a_zone_name_that_is_no_zone_in_a_template_is_an_error_naming_it(): void
     {
         $this->expectException(\Throwable::class);

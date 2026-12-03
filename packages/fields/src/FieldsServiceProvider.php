@@ -16,6 +16,7 @@ use Preflow\Data\TypeRegistry;
 use Preflow\Fields\Rules\ValidDateRange;
 use Preflow\Fields\Rules\ValidDateTime;
 use Preflow\Fields\Icons\IconSets;
+use Preflow\Fields\Maps\MapProviders;
 use Preflow\Fields\Rules\ValidEmbed;
 use Preflow\Fields\Rules\ValidIcon;
 use Preflow\Fields\Rules\ValidLink;
@@ -78,6 +79,9 @@ final class FieldsServiceProvider extends ServiceProvider
                 return IconSets::fromConfig($app->configFile('icons'), $app->basePath(), static fn (string $class): object => $container->get($class));
             });
         }
+        if (!$container->bound(MapProviders::class)) {
+            $container->singleton(MapProviders::class, static fn (): MapProviders => new MapProviders());
+        }
         if (!$container->bound(EmbedProviders::class)) {
             $container->singleton(EmbedProviders::class, static fn (): EmbedProviders => new EmbedProviders());
         }
@@ -133,6 +137,7 @@ final class FieldsServiceProvider extends ServiceProvider
                 static fn (): EmbedPlayer => $container->bound(EmbedPlayer::class) ? $container->get(EmbedPlayer::class) : new PrivacyEmbedPlayer(),
                 static fn (): ?AssetCollector => $container->has(AssetCollector::class) ? $container->get(AssetCollector::class) : null,
                 static fn (): IconSets => $container->get(IconSets::class),
+                static fn (): MapProviders => $container->get(MapProviders::class),
             );
             foreach ($provider->getTemplateFunctions() as $function) {
                 $engine->addFunction($function);

@@ -97,7 +97,7 @@ The provider adds these functions to the app's template engine:
 
 `link_href`, `link_attrs`, `link_label`, `mailto_href`, `tel_href`, `code_html`, `datetime_local`,
 `time_format`, `daterange_start`, `daterange_end`, `embed_player`, `embed_data`, `table_html`,
-`table_data`, `location_data`, `geo_href`, `json_data`, `icon_svg` (0.100).
+`table_data`, `location_data`, `geo_href`, `json_data`, `icon_svg`, `location_map` (0.100).
 
 They are not prefixed. When the site (or another package) adds a function of the same name, the
 order of registration decides: with Twig the one added first stays and the second stops the boot
@@ -560,6 +560,41 @@ options.
 No map is drawn by default, in the editor or on the page: no map tiles, no third-party request.
 `location_data(value)` gives `{lat, lng, address}` for the site's own map or text, and
 `geo_href(value)` a `geo:47.3769,8.5417` address that opens the map app on a phone.
+
+**A map that loads on a click: `location_map()`.** `{{ location_map(page.place, "Our practice") }}`
+prints a box with the address, a button "Load map (Google Maps)" ("Karte laden (Google Maps)" in
+German, "Charger la carte (Google Maps)" in French), a note that loading the map contacts the
+provider, and an "Open in maps" link (the `geo:` address). Until a visitor presses the button the
+page loads **nothing** from the provider: there is no iframe, and the map's address waits in a
+`data-map-src` attribute. The click makes the iframe (it has the title and gets the focus) in place
+of the button. The title is optional (without one the frame is named by the address). A value with
+no place prints nothing and adds no script. The third argument names the provider, `"google"` by
+default.
+
+The script (`assets/map.js`, one click listener for every map, also those a swap adds) and a few
+layout rules (`assets/map.css`, no colours, zero specificity) join the page's assets once, so they
+print with the page's nonce. Without an asset collector the box holds the address and the open link
+only, as a button without its script would do nothing.
+
+**The site's Content-Security-Policy** must allow the provider's origin in `frame-src`, in
+`config/security.php`, the same way as for the video player. The function adds nothing to the
+headers by itself:
+
+```php
+return [
+    'csp' => [
+        'frame-src' => ["'self'", 'https://www.google.com'],
+    ],
+];
+```
+
+A directive given there replaces the default one, so keep `'self'` and the video hosts you use.
+
+**Another map host.** Implement `Preflow\Fields\Maps\MapProvider` (`key()`, `label()`,
+`embedUrl(Location $place)` and `frameOrigin()`) and add it in a service provider's boot():
+`$container->get(\Preflow\Fields\Maps\MapProviders::class)->add(new MyMaps());`. A template then
+asks for it by key, `location_map(page.place, "", "mymaps")`, and the site allows its `frameOrigin()`
+in `frame-src`. An unknown key is an error that lists the known ones.
 
 **A map in the editor: LocationPicker.** A site that wants one binds a
 `Preflow\Fields\LocationPicker`:
