@@ -734,8 +734,9 @@ A block value may carry `"_hidden": true`, beside the reserved keys `_uid` and `
 | In site search? | No. A hidden block gives no words to the search text, nor the blocks nested in it, and its references are not among the visible ones (`visibleReferences()`); `references()` still counts them, so media's usage check keeps their images. |
 | In the live preview? | Left out, as on the page: the preview renders through `blocks()`. |
 
-In Folio, a block card's "…" menu has **Hide** and **Show**. A hidden card is muted, with a "Hidden"
-badge, and keeps all its fields editable.
+In Folio, an eye button on a block card's header hides and shows it (one click; in the card's "…" menu
+before 0.102). A hidden card is muted, with a "Hidden" badge and the eye crossed out, and keeps all
+its fields editable.
 
 You write none of this: a template that calls `blocks()` and `blocks_menu()` already leaves hidden
 blocks out.

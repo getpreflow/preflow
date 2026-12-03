@@ -3,10 +3,15 @@
 {# t() escapes its params and is safe; a variable loses that mark, hence |raw where it is printed. -#}
 {% set menu_label = t('folio.blocks.actions', {label: label}) -%}
 {# A block card (board PageEditor): grip · the block's tile, label and one-line summary (or its first
-   error) · the "…" menu (the list rows' .folio-menu: Move up, Move down, Duplicate, Hide or Show, Remove) · the
-   collapse chevron, the card's one toggle. A click on the title toggles it too (blocks.js).
+   error) · Hide or Show, an eye button (0.102: one click, it was in the menu) · the "…" menu (the list
+   rows' .folio-menu: Move up, Move down, Duplicate, Remove) · the collapse chevron, the card's one
+   toggle. A click on the title toggles it too (blocks.js).
    Hide / Show (0.101): the "_hidden" input (1 hidden, 0 shown) is what the save reads; a hidden card is
-   muted (is-hidden) with its badge, and the page and the live preview leave the block out (admin.js). -#}
+   muted (is-hidden) with its badge, and the page and the live preview leave the block out (admin.js).
+   The button's aria-label and tooltip name what a click does; the eye is crossed out while hidden. -#}
+{% set hide_text = t('folio.blocks.hide') -%}
+{% set show_text = t('folio.blocks.show') -%}
+{% set hide_now = hidden|default(false) ? show_text : hide_text -%}
 <div class="folio-block-card{% if open %} is-open{% endif %}{% if has_errors %} has-error{% endif %}{% if hidden|default(false) %} is-hidden{% endif %}" id="block-{{ uid }}" data-block-card data-block-uid="{{ uid }}">
     <input type="hidden" name="{{ name }}[_order][]" value="{{ uid }}">
     <input type="hidden" name="{{ name }}[{{ uid }}][_block]" value="{{ key }}">
@@ -27,7 +32,9 @@
                         hx-post="{{ move.url }}" hx-target="{{ move.target }}" hx-swap="outerHTML" hx-disabled-elt="this"><span>{{ item.label }}</span></button>{% endfor %}
             </div>
         </details>
-{% endif %}        <details class="folio-row-menu folio-block-menu" data-folio-row-menu>
+{% endif %}        <button type="button" class="btn btn-ghost btn-icon btn-sm folio-block-hide" data-block-hide
+                data-text-hide="{{ hide_text|raw }}" data-text-show="{{ show_text|raw }}" aria-label="{{ hide_now|raw }}" title="{{ hide_now|raw }}"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#{{ hidden|default(false) ? 'ui-eye-off' : 'ui-eye' }}"></use></svg></button>
+        <details class="folio-row-menu folio-block-menu" data-folio-row-menu>
             <summary class="btn btn-ghost btn-icon btn-sm" aria-label="{{ menu_label|raw }}" title="{{ menu_label|raw }}" aria-haspopup="menu"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-dots"></use></svg></summary>
             <div class="folio-menu folio-row-menu-panel" role="menu" aria-label="{{ menu_label|raw }}">
                 <button type="button" class="folio-menu-item" role="menuitem" data-block-up><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-up"></use></svg><span>{{ t('folio.common.move_up') }}</span></button>
@@ -35,8 +42,6 @@
                 <button type="button" class="folio-menu-item" role="menuitem" data-block-duplicate
                         hx-post="{{ duplicate_url }}" hx-include="closest [data-blocks-list], [name=_csrf_token]"
                         hx-target="closest [data-block-card]" hx-swap="afterend" hx-disabled-elt="this"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-copy"></use></svg><span>{{ t('folio.common.duplicate') }}</span></button>
-                <button type="button" class="folio-menu-item" role="menuitem" data-block-hide
-                        data-text-hide="{{ t('folio.blocks.hide') }}" data-text-show="{{ t('folio.blocks.show') }}"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-eye"></use></svg><span>{{ hidden|default(false) ? t('folio.blocks.show') : t('folio.blocks.hide') }}</span></button>
                 <div class="folio-menu-sep" role="separator"></div>
                 <button type="button" class="folio-menu-item is-danger" role="menuitem" data-block-remove><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-trash"></use></svg><span>{{ t('folio.common.remove') }}</span></button>
             </div>

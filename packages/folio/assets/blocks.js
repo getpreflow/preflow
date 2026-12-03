@@ -530,7 +530,8 @@
         }
         var action = t.closest('[data-block-up], [data-block-down], [data-block-duplicate], [data-block-hide], [data-block-remove]');
         if (!action) { return; }
-        // Removing moved the focus on (admin.js); the others give it back to the menu's button.
+        // Removing moved the focus on (admin.js); the others give it back to the menu's button (Hide, on the
+        // header since 0.102, is in no menu and keeps its focus).
         var menu = blockMenuOf(action);
         if (menu && Folio.menus) { Folio.menus.close(menu, !action.hasAttribute('data-block-remove') && menu.isConnected); }
         updateAll();

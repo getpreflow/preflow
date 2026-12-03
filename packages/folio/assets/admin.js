@@ -1582,8 +1582,10 @@
         return null;
     }
 
-    // Hide / Show (0.101): the card's "_hidden" input (1 hidden, 0 shown) is what the save reads; the
-    // card is muted with its badge and the button names the other action. An edit: the preview follows.
+    // Hide / Show (0.101; a button on the card's header since 0.102): the card's "_hidden" input
+    // (1 hidden, 0 shown) is what the save reads; the card is muted with its badge, and the button
+    // names the other action (its aria-label, tooltip and any text of its own) and shows the eye
+    // crossed out while the block is hidden. An edit: the preview follows.
     function toggleBlockHidden(card, btn) {
         var input = ownOf(card, '[data-block-hidden]');
         if (!input) { return; }
@@ -1592,9 +1594,16 @@
         card.classList.toggle('is-hidden', hidden);
         var badge = ownOf(card, '[data-block-hidden-badge]');
         if (badge) { badge.hidden = !hidden; }
-        var text = btn.querySelector('span');
         var label = btn.getAttribute(hidden ? 'data-text-show' : 'data-text-hide');
-        if (text && label) { text.textContent = label; }
+        if (label) {
+            if (btn.hasAttribute('aria-label')) { btn.setAttribute('aria-label', label); }
+            if (btn.hasAttribute('title')) { btn.setAttribute('title', label); }
+            var text = btn.querySelector('span');
+            if (text) { text.textContent = label; }
+        }
+        var use = btn.querySelector('use');
+        var href = use ? (use.getAttribute('href') || '') : '';
+        if (href.indexOf('#') !== -1) { use.setAttribute('href', href.slice(0, href.indexOf('#')) + (hidden ? '#ui-eye-off' : '#ui-eye')); }
         notifyChange(card);
     }
 

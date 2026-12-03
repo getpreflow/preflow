@@ -87,13 +87,26 @@ final class BlocksTemplateTest extends TestCase
         $this->assertMatchesRegularExpression('#<details class="folio-row-menu folio-block-menu" data-folio-row-menu>\s*<summary class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for Hero" title="Actions for Hero" aria-haspopup="menu">#', $card);
         $this->assertMatchesRegularExpression('#<div class="folio-menu folio-row-menu-panel" role="menu" aria-label="Actions for Hero">#', $card);
         preg_match_all('#<button type="button" class="folio-menu-item[^"]*" role="menuitem" (data-block-[a-z]+)#', $card, $items);
-        $this->assertSame(['data-block-up', 'data-block-down', 'data-block-duplicate', 'data-block-hide', 'data-block-remove'], $items[1], 'Hide (0.101) before the divider');
+        $this->assertSame(['data-block-up', 'data-block-down', 'data-block-duplicate', 'data-block-remove'], $items[1], 'Hide is on the header since 0.102, not in the menu');
+        // Hide / Show (0.101) is one click: an eye button on the header, before the menu, named for screen readers.
+        $this->assertMatchesRegularExpression('#<button type="button" class="btn btn-ghost btn-icon btn-sm folio-block-hide" data-block-hide\s+data-text-hide="Hide" data-text-show="Show" aria-label="Hide" title="Hide"><svg class="folio-icon" aria-hidden="true"><use href="[^"]*\#ui-eye"></use></svg></button>\s*<details class="folio-row-menu folio-block-menu"#', $card);
+        $this->assertSame(1, substr_count($card, 'data-block-hide'));
         // The duplicate request posts the whole list (0.100: a section's copy needs its siblings' anchors); Remove is the danger item after a divider.
         $this->assertMatchesRegularExpression('#data-block-duplicate\s+hx-post="/folio/_blocks/duplicate\?name=sections&amp;uid=' . self::A . '[^"]*" hx-include="closest \[data-blocks-list\], \[name=_csrf_token\]"\s+hx-target="closest \[data-block-card\]" hx-swap="afterend" hx-disabled-elt="this">#', $card);
         $this->assertMatchesRegularExpression('#<div class="folio-menu-sep" role="separator"></div>\s*<button type="button" class="folio-menu-item is-danger" role="menuitem" data-block-remove>#', $card);
         // After the menu: the collapse chevron, the card's one toggle, named by the block.
         $this->assertMatchesRegularExpression('#</details>\s*<button type="button" class="btn btn-ghost btn-icon btn-sm folio-block-toggle" data-block-collapse aria-expanded="false"><svg class="folio-icon folio-block-chevron" aria-hidden="true">[^<]*<use[^>]*\#ui-chevron"></use></svg><span class="folio-sr">Hero</span></button>#', $card);
         $this->assertSame(1, substr_count($card, 'data-block-collapse'));
+    }
+
+    public function test_a_hidden_card_offers_show_with_the_eye_crossed_out(): void
+    {
+        $html = $this->render([['_uid' => self::A, '_block' => 'hero', 'headline' => 'H', '_hidden' => true]]);
+        $card = self::card($html, self::A);
+
+        $this->assertStringContainsString('folio-block-card is-hidden" id="block-' . self::A . '"', $html, 'muted');
+        $this->assertMatchesRegularExpression('#data-block-hidden-badge>Hidden</span>#', $card, 'with its badge');
+        $this->assertMatchesRegularExpression('#data-block-hide\s+data-text-hide="Hide" data-text-show="Show" aria-label="Show" title="Show"><svg class="folio-icon" aria-hidden="true"><use href="[^"]*\#ui-eye-off"></use></svg></button>#', $card);
     }
 
     public function test_a_label_with_an_ampersand_is_escaped_once_in_the_menu(): void
