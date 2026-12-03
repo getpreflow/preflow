@@ -44,6 +44,10 @@ use Preflow\Validation\ValidatorFactory;
  * A block a blocks field's "except" names (since 0.100: a section's inner blocks leave out the
  * section) is refused the same way, keyed "<…><uid>._block" (validation.blocks.excepted, naming the
  * block's label), and its fields are not checked; a stored one is kept as a nested-only block is.
+ * Since 0.101 a block a blocks field's "allowed" does not list (a non-empty "allowed": the only
+ * blocks the field takes) is refused on every write path the same way and with the same message
+ * (validation.blocks.excepted: it cannot be placed here), not only in Folio's picker; one already
+ * stored in that list is kept, so a field whose "allowed" is narrowed later keeps its pages saving.
  * Since 0.96 a nested-only block already stored is kept: given the stored value, a block whose
  * [_uid, _block] pair the stored value holds in the same list (the same field or area, under the
  * same parent blocks) is not refused, as AreaContents keeps a stored block; one added, or moved
@@ -134,12 +138,15 @@ final class BlockValueChecks
      *                                  holds are kept, in their lists; null: every one is new
      * @param list<string> $except the keys the list's field leaves out ("except", since 0.100.0): refused, unless stored there
      * @return array<string, list<string>>
+     *
+     * The list is a blocks field's: since 0.101 a non-empty $offered (its "allowed") is the only
+     * blocks it takes, and any other block is refused, unless stored there.
      */
     public function blocks(array $list, Locales $locales, string $prefix = '', ?array $offered = null, ?array $stored = null, array $except = []): array
     {
         $kept = $this->keptOnce(fn (): array => $stored === null ? [] : $this->keptIn([rtrim($prefix, '.') => $stored]));
 
-        return $this->listErrors($list, $locales, $prefix, $kept, $offered, null, $except);
+        return $this->listErrors($list, $locales, $prefix, $kept, $offered, null, $except, $offered ?? []);
     }
 
     /**
@@ -224,9 +231,10 @@ final class BlockValueChecks
      * @param \Closure(): array<string, list<array{string, string}>> $kept the stored [_uid, _block] pairs per list prefix (keptIn()), asked only for a block it would refuse
      * @param list<string>|null $offered
      * @param list<string> $except the keys the list's blocks field leaves out (since 0.100)
+     * @param list<string> $only the keys a blocks field's "allowed" lists (since 0.101): when not empty, the only blocks the list takes
      * @return array<string, list<string>>
      */
-    private function listErrors(array $list, Locales $locales, string $prefix, \Closure $kept, ?array $offered, ?AreaDefinition $area, array $except = []): array
+    private function listErrors(array $list, Locales $locales, string $prefix, \Closure $kept, ?array $offered, ?AreaDefinition $area, array $except = [], array $only = []): array
     {
         $errors = [];
         foreach (array_values(array_filter($list, 'is_array')) as $index => $block) {
@@ -235,10 +243,14 @@ final class BlockValueChecks
                 continue;
             }
             $uid = BlockLists::uidOf($block, $index);
-            // A block the list's field leaves out ("except"), or a nested-only block the list does
-            // not offer, unless the stored value holds it there.
+            // A block the list's field leaves out ("except") or does not allow ("allowed", since
+            // 0.101), or a nested-only block the list does not offer, unless the stored value holds it there.
+            // A nested-only block keeps its own message (it names where the block belongs).
             $excepted = in_array($definition->key, $except, true);
             $refused = $excepted ? 'validation.blocks.excepted' : ($definition->nested && $offered !== null && !in_array($definition->key, $offered, true) && ($area === null || $area->accepts($definition->key)) ? 'validation.blocks.nested_only' : null);
+            if ($refused === null && $only !== [] && !in_array($definition->key, $only, true)) {
+                $refused = 'validation.blocks.excepted';
+            }
             if ($refused !== null && !(is_string($block['_uid'] ?? null) && in_array([$block['_uid'], $definition->key], $kept()[$prefix] ?? [], true))) {
                 $key = $prefix . $uid . '._block';
                 $errors += $this->validators->make([$key => [new MessageRule(new Message($refused, ['block' => $this->blockLabels !== null ? ($this->blockLabels)($definition->label) : $definition->label]))]], [])->validate()->errors();
@@ -286,23 +298,27 @@ final class BlockValueChecks
      * The keys the list at $path of a field's value is offered: a blocks field's "allowed", an
      * areas field's area's (of the layout its set resolves; none without the set), with that area
      * (null for a blocks field, or an area the layout does not have), and the keys a blocks field
-     * leaves out ("except", since 0.100; an area's own check refuses those of an area). [] lists
-     * none, so a nested-only block is refused there.
+     * leaves out ("except", since 0.100; an area's own check refuses those of an area), and the
+     * keys a blocks field allows ("allowed", since 0.101: when not empty the only blocks it takes;
+     * [] for an area, whose own check refuses what it does not take). [] lists none, so a
+     * nested-only block is refused there.
      *
-     * @return array{list<string>, ?AreaDefinition, list<string>}
+     * @return array{list<string>, ?AreaDefinition, list<string>, list<string>}
      */
     private function offeredIn(TypeFieldDefinition $field, mixed $value, string $path): array
     {
         if ($field->type === BlockLists::BLOCKS) {
-            return [self::keys($field->config['allowed'] ?? []), null, self::keys($field->config['except'] ?? [])];
+            $allowed = self::keys($field->config['allowed'] ?? []);
+
+            return [$allowed, null, self::keys($field->config['except'] ?? []), $allowed];
         }
         $set = BlockLists::setName($field);
         if ($set === null || $this->sets === null || !$this->sets->has($set) || !str_starts_with($path, 'areas.')) {
-            return [[], null, []];
+            return [[], null, [], []];
         }
         $area = AreasValue::fromStored($value)->resolve($this->sets->get($set))?->areas[substr($path, 6)] ?? null;
 
-        return [$area->allowed ?? [], $area, []];
+        return [$area->allowed ?? [], $area, [], []];
     }
 
     /**

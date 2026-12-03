@@ -254,6 +254,49 @@ final class BlockValueChecksTest extends BlocksAppTestCase
         $this->assertSame(['items.' . self::B . '._block' => $here('Section')], $this->errors('board', ['uuid' => 'b2', 'items' => [self::section(self::A), self::section(self::B)]]), 'a new one beside it');
     }
 
+    /**
+     * @since 0.101.0 a blocks field's "allowed" (a block attribute's, or a type field's in JSON)
+     * refuses every block it does not list on every write path, not only in Folio's picker; one
+     * stored before the list changed is kept where it is, as an excepted one is.
+     */
+    public function test_a_block_the_field_does_not_allow_is_refused_on_every_write_path(): void
+    {
+        $this->write('config/blocks.php', "<?php\nreturn [\n"
+            . "    'classes' => [\\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Section::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\SectionQuote::class, \\Preflow\\Blocks\\Tests\\Fixtures\\Checks\\Shelf::class],\n"
+            . "];\n");
+        $this->write('config/models/board.json', (string) json_encode([
+            'key' => 'board', 'table' => 'board', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['items' => ['type' => 'blocks', 'allowed' => ['shelf']]],
+        ]));
+        $shelf = static fn (string $uid, array $items = []): array => ['_uid' => $uid, '_block' => 'shelf', 'items' => $items];
+        $here = static fn (string $block): array => ['"' . $block . '" cannot be placed here. Move it elsewhere or remove it.'];
+
+        $this->assertSame([], $this->errors('board', ['items' => [$shelf(self::A)]]), 'a block the field allows');
+        $this->assertSame(['items.' . self::A . '._block' => $here('Section')], $this->errors('board', ['items' => [self::section(self::A, ['title' => ''])]]), 'a type field\'s "allowed" in JSON; its fields are not checked');
+        $this->assertSame([], $this->errors('page', ['sections' => [$shelf(self::A)]]), 'a field without "allowed" takes every block');
+        $this->assertSame(
+            ['sections.' . self::A . '.quotes.' . self::B . '._block' => $here('Shelf')],
+            $this->errors('page', ['sections' => [self::section(self::A, ['quotes' => [$shelf(self::B)]])]]),
+            'a block attribute\'s "allowed" (Section::$quotes takes quotes only)',
+        );
+
+        // The API's path (the body through RecordInput, then the save).
+        try {
+            $this->data()->saveType($this->app()->container()->get(\Preflow\Data\Records\RecordInput::class)->create($this->types()->get('board'), ['uuid' => 'b1', 'items' => [self::section(self::B)]]));
+            $this->fail('a block the field does not allow was written');
+        } catch (ValidationException $e) {
+            $this->assertSame(['items.' . self::B . '._block' => $here('Section')], $e->errors());
+        }
+        $this->assertNull($this->data()->findType('board', 'b1'));
+
+        // Stored before the field's "allowed" left it out (written without the checks): kept where it is, a new one refused.
+        $stored = ['uuid' => 'b2', 'items' => [self::section(self::A)]];
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('board'), $stored), validate: false);
+        $this->assertSame([], $this->errors('board', $stored), 'kept');
+        $this->data()->saveType(DynamicRecord::fromArray($this->types()->get('board'), $stored));
+        $this->assertSame(['items.' . self::B . '._block' => $here('Section')], $this->errors('board', ['uuid' => 'b2', 'items' => [self::section(self::A), self::section(self::B)]]), 'a new one beside it');
+    }
+
     public function test_stored_nested_only_block_is_kept_and_a_new_one_refused(): void
     {
         $this->nestedOnlyFixtures();
