@@ -4,28 +4,22 @@ declare(strict_types=1);
 
 namespace Preflow\Blocks\Menu;
 
+use Preflow\Validation\Rules\Slug;
+
 /**
  * A section's anchor, the "kontakt" of "#kontakt": the stored anchor, else the slug of its title.
- * A slug is lower case a-z and 0-9 with single hyphens between: German umlauts and ß spelled out
- * (ä → ae, ß → ss), other letters folded to ASCII (é → e), everything else a hyphen. The same on
- * every platform (Normalizer, not iconv).
+ * The slug is the framework's (Preflow\Validation\Rules\Slug::clean()): lower case a-z and 0-9 with
+ * single hyphens between, German umlauts and ß spelled out (ä → ae, ß → ss), other letters folded to
+ * ASCII (é → e, ø → o), everything else a hyphen. The same on every platform (Normalizer, not iconv).
  *
  * @since 0.100.0
  */
 final class Anchors
 {
-    private const array SPELLED = ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'ae', 'Ö' => 'oe', 'Ü' => 'ue', 'ß' => 'ss', 'ẞ' => 'ss'];
-
-    /** The slug of $text ("Über mich" → "ueber-mich"); '' for a text without a letter or digit. */
+    /** The slug of $text ("Über mich" → "ueber-mich"); '' for a text without a letter or digit. The framework's slug (Slug::clean()). */
     public static function of(string $text): string
     {
-        $text = strtr($text, self::SPELLED);
-        $decomposed = \Normalizer::normalize($text, \Normalizer::FORM_D);
-        if (is_string($decomposed)) {
-            $text = (string) preg_replace('/\p{Mn}+/u', '', $decomposed);
-        }
-
-        return trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($text)), '-');
+        return Slug::clean($text);
     }
 
     /**

@@ -22,6 +22,8 @@ final class AnchorsTest extends TestCase
         $this->assertSame('aerger-oel-uebel', Anchors::of('ÄRGER Öl Übel'), 'capital umlauts');
         $this->assertSame('cafe-creme-nino', Anchors::of('Café Crème Niño'), 'other letters folded to ASCII');
         $this->assertSame('kontakt', Anchors::of('--Kontakt--'));
+        $this->assertSame('ueber-mich', Anchors::of("U\u{0308}ber mich"), 'a decomposed umlaut');
+        $this->assertSame('orsted', Anchors::of('Ørsted'), 'a letter without a decomposed form');
     }
 
     public function test_next_free_counts_up_from_two(): void
