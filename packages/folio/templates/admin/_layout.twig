@@ -157,7 +157,11 @@
         </header>
         {# A template asks for the full width with {% set content_width = 'wide' %} (lists); others stop at 1120px. #}
         <main class="folio-content{{ content_width|default('') == 'wide' ? ' is-wide' }}" id="folio-main" tabindex="-1">
-            {%- for type, message in folio_flashes() %}<div class="folio-alert folio-alert-{{ type }}" role="{{ type == 'error' ? 'alert' : 'status' }}">{{ message }}{% set flash_link = folio_flash_link(type) %}{% if flash_link %} <a href="{{ flash_link.url }}">{{ flash_link.label }}</a>{% endif %}</div>{% endfor -%}
+            {#- The notices region: the flashes (a save's "Draft saved.", a refused delete), the first thing in main and
+                one block of it, so a page that lays main out as a row (the split editor) keeps them above it. -#}
+            {%- set flashes = folio_flashes() %}{% if flashes is not empty %}<div class="folio-flashes" data-folio-flashes>
+            {%- for type, message in flashes %}<div class="folio-alert folio-alert-{{ type }}" role="{{ type == 'error' ? 'alert' : 'status' }}">{{ message }}{% set flash_link = folio_flash_link(type) %}{% if flash_link %} <a href="{{ flash_link.url }}">{{ flash_link.label }}</a>{% endif %}</div>{% endfor -%}
+            </div>{% endif -%}
             {% block content %}{% endblock %}</main>
     </div>
 </div>

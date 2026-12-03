@@ -161,6 +161,35 @@ final class SaveStaysInEditorTest extends TestCase
         $this->assertSame('Draft saved.', $m[1] ?? null, 'the site settings publish too');
     }
 
+    #[RunInSeparateProcess]
+    public function test_the_notice_after_a_save_sits_above_the_split_editor_not_in_it(): void
+    {
+        // 0.102.1: the flash was a flex item of main.folio-content, which the split editor lays out as
+        // a row, so it took a column left of the form and narrowed it. It is now in its own region,
+        // above the editor, and the block cards keep their summaries.
+        $this->signIn();
+        $a = 'aaaaaaaaaaaaaaaa';
+        $this->seed('post', 'p1', ['title' => ['en' => 'One'], 'slug' => ['en' => 'one'], '_version' => 1,
+            'sections' => ['_order' => [$a], $a => ['_block' => 'hero', 'headline' => ['en' => 'Welcome aboard']]]]);
+
+        $res = $this->send('POST', '/folio/post/p1', ['_locale' => 'en', 'title' => 'Changed', 'slug' => 'one', '_version' => '1',
+            'sections' => ['_order' => [$a], $a => ['_block' => 'hero', 'headline' => 'Welcome aboard']]]);
+        $this->assertSame('/folio/post/p1/edit?locale=en', $res->getHeaderLine('Location'), (string) $res->getBody());
+
+        $page = (string) $this->send('GET', '/folio/post/p1/edit?locale=en')->getBody();
+        $this->assertStringContainsString('data-folio-split', $page, 'a routed type gets the split editor');
+        $this->assertMatchesRegularExpression(
+            '~<main class="folio-content[^"]*" id="folio-main" tabindex="-1"><div class="folio-flashes" data-folio-flashes><div class="folio-alert folio-alert-success" role="status">Draft saved.</div></div>~',
+            $page,
+            'the notice is in the notices region, the first thing in main',
+        );
+        $this->assertLessThan(strpos($page, '<div class="folio-split"'), strpos($page, 'Draft saved.'), 'above the editor, not inside it');
+        $this->assertMatchesRegularExpression('~<span class="folio-block-summary">Welcome aboard</span>~', $page, 'the card names its block');
+
+        $css = (string) file_get_contents(__DIR__ . '/../../assets/admin.css');
+        $this->assertMatchesRegularExpression('~\.folio-content:has\(\.folio-split\)\s*\{[^}]*flex-direction:\s*column~', $css, 'the notices region stacks above the split, it is no column of it');
+    }
+
     /** @param array<string, mixed> $data */
     private function seed(string $type, string $id, array $data): void
     {

@@ -1991,11 +1991,6 @@ input[type="file"]::file-selector-button:hover { background: var(--c-row-hover);
 /* A row of a form's buttons (settings forms, the account, AI runs). */
 .folio-form-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
-/* A narrow form column (the form next to the preview): block summaries give way to the labels. */
-@container (max-width: 380px) {
-  .folio-block-summary:not(.is-error) { display: none; }
-}
-
 /* ---- alerts and notices ---- */
 /* Alerts (flash messages) and notices: a soft tone fill, a tone glyph at the left, the text in --c-text
    and links in the tone colour. Tones: success (accent), warning, error (danger), info.
@@ -2231,7 +2226,7 @@ a.folio-languages-item:hover { box-shadow: inset 0 0 0 1px currentColor; }
 /* Hidden by its editor (0.101): kept in the list, off the page; muted, its badge names it. */
 .folio-block-card.is-hidden > .folio-block-head .folio-block-title { opacity: .6; }
 .folio-block-card.is-hidden { border-style: dashed; }
-.folio-block-hidden-badge { margin-inline-start: .25rem; }
+.folio-block-hidden-badge { flex: none; margin-inline-start: .25rem; }
 .folio-block-hidden-badge[hidden] { display: none; }
 .folio-block-card.is-located { animation: folio-located 1.2s ease-out; }
 @keyframes folio-located {
@@ -2281,11 +2276,13 @@ a.folio-languages-item:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .folio-block-card.is-drop-before { box-shadow: 0 -3px 0 0 var(--c-accent); }
 .folio-block-card.is-drop-after { box-shadow: 0 3px 0 0 var(--c-accent); }
 .folio-block-card.is-unknown .folio-block-head { padding-left: 10px; }
-/* The title toggles the card for the pointer (blocks.js); the chevron is the keyboard's toggle. */
-.folio-block-title { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+/* The title toggles the card for the pointer (blocks.js); the chevron is the keyboard's toggle. It clips
+   what does not fit (0.102.1: a hidden card's badge lay over the eye button), and the label gives way
+   (ellipsis) before the badge does. */
+.folio-block-title { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; overflow: hidden; cursor: pointer; }
 .folio-block-card.is-unknown .folio-block-title { cursor: default; }
 .folio-block-title .folio-type-icon .folio-icon { width: 14px; height: 14px; }
-.folio-block-label { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.folio-block-label { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .folio-block-card.is-open > .folio-block-head .folio-block-label { font-weight: 600; }
 .folio-block-summary {
   flex: 1;
@@ -2297,6 +2294,17 @@ a.folio-languages-item:hover { box-shadow: inset 0 0 0 1px currentColor; }
   color: var(--c-text-subtle);
 }
 .folio-block-summary.is-error { color: var(--c-danger); }
+/* A narrow form column (the form next to the preview): the summary (a section's title, what tells the
+   cards apart) and a hidden card's badge move to a second line under the label, so the label keeps the
+   whole first line. After the rules above, which it overrides at the same specificity. */
+@container (max-width: 380px) {
+  .folio-block-title { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 2px 0; }
+  .folio-block-title > .folio-type-icon { margin-inline-end: 8px; }
+  .folio-block-label { grid-column: 2 / -1; }
+  .folio-block-hidden-badge { grid-row: 2; grid-column: 2; min-height: 18px; margin: 0 6px 0 0; font-size: 11px; }
+  .folio-block-summary { grid-row: 2; grid-column: 3; flex-basis: 100%; }
+  .folio-block-hidden-badge[hidden] + .folio-block-summary { grid-column: 2 / -1; }
+}
 .folio-block-menu { flex: none; }
 .folio-block-menu > summary,
 .folio-block-hide,
@@ -3417,13 +3425,17 @@ a.folio-asset-use-row:hover { background: var(--c-row-hover); color: var(--c-tex
 
 /* ---- split-view editor (routed types) ---- */
 .folio-main:has(.folio-split) { height: 100vh; }
+/* main stacks the notices region (a save's "Draft saved.") above the split, which takes the rest. */
 .folio-content:has(.folio-split) {
   display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   max-width: none;
   padding: 0;
 }
+.folio-content:has(.folio-split) > .folio-flashes { flex: none; padding: 12px 24px 0; }
+.folio-content:has(.folio-split) > .folio-flashes > .folio-alert { margin-bottom: 12px; }
 .folio-split {
   --folio-form-w: 480px;
   flex: 1;

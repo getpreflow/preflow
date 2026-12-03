@@ -109,6 +109,31 @@ final class BlocksTemplateTest extends TestCase
         $this->assertMatchesRegularExpression('#data-block-hide\s+data-text-hide="Hide" data-text-show="Show" aria-label="Show" title="Show"><svg class="folio-icon" aria-hidden="true"><use href="[^"]*\#ui-eye-off"></use></svg></button>#', $card);
     }
 
+    /**
+     * 0.102.1: in a narrow form column the "Hidden" badge spilled out of the card's title and lay over
+     * the eye button (a hidden block could not be shown again), and every summary was dropped, so a list
+     * of sections read "Section, Section, …". The title clips what does not fit, the label gives way
+     * (ellipsis) before the badge, and a narrow column moves the summary to a line of its own.
+     */
+    public function test_the_card_head_keeps_the_badge_off_the_buttons_and_the_summary_visible(): void
+    {
+        $css = (string) file_get_contents(__DIR__ . '/../../assets/admin.css');
+        $rule = static function (string $selector) use ($css): string {
+            preg_match_all('~(?:^|\})\s*' . preg_quote($selector, '~') . '\s*\{([^}]*)\}~m', $css, $m);
+
+            return implode(';', $m[1]);
+        };
+
+        $this->assertMatchesRegularExpression('~overflow:\s*hidden~', $rule('.folio-block-title'), 'nothing of the title paints over the eye or the menu');
+        $this->assertMatchesRegularExpression('~flex:\s*none~', $rule('.folio-block-hidden-badge'), 'the badge keeps its size');
+        $this->assertMatchesRegularExpression('~flex:\s*0 1 auto~', $rule('.folio-block-label'), 'the label gives way first');
+        $this->assertMatchesRegularExpression('~min-width:\s*0~', $rule('.folio-block-label'));
+        preg_match('~@container \(max-width: 380px\) \{(.*?)\n\}~s', $css, $narrow);
+        $this->assertNotEmpty($narrow, 'the narrow column rule is there');
+        $this->assertStringNotContainsString('display: none', $narrow[1], 'a narrow column keeps the summaries');
+        $this->assertMatchesRegularExpression('~\.folio-block-summary[^{]*\{[^}]*flex-basis:\s*100%~', $narrow[1], 'on a line of its own');
+    }
+
     public function test_a_label_with_an_ampersand_is_escaped_once_in_the_menu(): void
     {
         $this->write('config/blocks.php', "<?php\nreturn ['classes' => [\\Preflow\\Folio\\Tests\\Fixtures\\Blocks\\QaBlock::class]];\n");
