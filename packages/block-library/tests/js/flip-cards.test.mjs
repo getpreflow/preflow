@@ -1,5 +1,7 @@
 // The flip cards block's script (src/FlipCards/FlipCards.js): it marks each block ready
-// (data-pf-flip-cards-ready, which turns the cards on in FlipCards.css), hides the details, and a
+// (data-pf-flip-cards-ready, which turns the cards on in FlipCards.css), gives each card button its
+// aria-expanded and aria-controls (the markup has none: without the script it opens nothing), hides
+// the details, and a
 // click on a card (or Enter, which a button turns into a click) opens its details over the grid;
 // the close button, Escape or a second click closes them and focus goes back to the card. A block
 // in an editing render (pf-flip-cards--editing) is left alone. Calling the init again adds no second
@@ -22,8 +24,6 @@ function card(doc, list, id, { details = true } = {}) {
         return { item, button: face };
     }
     face.setAttribute('type', 'button');
-    face.setAttribute('aria-expanded', 'false');
-    face.setAttribute('aria-controls', id);
     const panel = item.appendChild(doc.createElement('div'));
     panel.className = 'pf-flip-cards__details';
     panel.setAttribute('id', id);
@@ -58,6 +58,9 @@ test('init marks the block ready and hides the details; a click opens them, a se
     load(w, FLIP_JS);
 
     assert.equal(root.getAttribute('data-pf-flip-cards-ready'), '');
+    assert.equal(a.button.getAttribute('aria-expanded'), 'false', 'the script, not the markup, says the card opens something');
+    assert.equal(a.button.getAttribute('aria-controls'), 'fc-1', 'and which panel');
+    assert.equal(b.button.getAttribute('aria-controls'), 'fc-2');
     assert.equal(a.panel.hidden, true);
     assert.equal(b.panel.hidden, true);
 
@@ -112,7 +115,8 @@ test('a block in an editing render is left alone', () => {
     assert.equal(root.hasAttribute('data-pf-flip-cards-ready'), false);
     assert.equal(a.panel.hidden, false, 'the details stay in view');
     a.button.click();
-    assert.equal(a.button.getAttribute('aria-expanded'), 'false');
+    assert.equal(a.button.getAttribute('aria-expanded'), null, 'nothing opens, so nothing claims to');
+    assert.equal(a.button.getAttribute('aria-controls'), null);
 });
 
 test('a second init adds no listener; a block the live preview swapped in works again', () => {

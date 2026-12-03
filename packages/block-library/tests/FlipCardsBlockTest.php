@@ -74,14 +74,16 @@ final class FlipCardsBlockTest extends BlockLibraryAppTestCase
         $this->assertMatchesRegularExpression('#<div class="pf-flip-cards pf-flip-cards--cols-2"><ul class="pf-flip-cards__grid">#', $html);
         $this->assertSame(2, substr_count($html, '<li class="pf-flip-cards__item">'));
         $this->assertMatchesRegularExpression(
-            '#<button type="button" class="pf-flip-cards__card" aria-expanded="false" aria-controls="(FlipCards-[0-9a-f]+-b1-1)">'
-            . '<span class="pf-flip-cards__front"><span class="pf-flip-cards__media" aria-hidden="true"><svg [^>]*class="pf-icon"[^>]*>.*?</svg></span><span class="pf-flip-cards__title" id="\1-title">Advice &lt;now&gt;</span></span>'
+            '#<button type="button" class="pf-flip-cards__card">'
+            . '<span class="pf-flip-cards__front"><span class="pf-flip-cards__media" aria-hidden="true"><svg [^>]*class="pf-icon"[^>]*>.*?</svg></span><span class="pf-flip-cards__title" id="(FlipCards-[0-9a-f]+-b1-1)-title">Advice &lt;now&gt;</span></span>'
             . '<span class="pf-flip-cards__back"><span class="pf-flip-cards__media pf-flip-cards__media--small" aria-hidden="true"><svg [^>]*>.*?</svg></span><span class="pf-flip-cards__title pf-flip-cards__title--small" aria-hidden="true">Advice &lt;now&gt;</span>'
             . '<span class="pf-flip-cards__intro">We listen first.</span><span class="pf-flip-cards__hint">Click for details</span></span></button>'
             . '<div class="pf-flip-cards__details" id="\1" role="region" aria-labelledby="\1-title" tabindex="-1"><div class="pf-flip-cards__text"><h3>For whom</h3><ul><li>Teams</li></ul></div>'
             . '<button type="button" class="pf-flip-cards__close" aria-label="Close">×</button></div></li>#s',
             $html,
         );
+        $this->assertStringNotContainsString('aria-expanded', $html, 'without the script the card opens nothing, so it claims nothing: FlipCards.js adds aria-expanded and aria-controls');
+        $this->assertStringNotContainsString('aria-controls', $html);
         $this->assertStringEndsWith('-b1-2', $this->id($html, 2), 'each card its own id');
         $this->assertStringContainsString('<div class="pf-flip-cards__details" id="' . $this->id($html, 2) . '"', $html);
         $this->assertStringContainsString('<span class="pf-flip-cards__hint">Read more</span>', $html, 'the editor\'s hint');
@@ -210,10 +212,10 @@ final class FlipCardsBlockTest extends BlockLibraryAppTestCase
         $this->assertSame($twig, $blade);
     }
 
-    /** The id the nth card's button names in aria-controls. */
+    /** The id of the nth card's details panel (the one FlipCards.js names in the button's aria-controls). */
     private function id(string $html, int $n): string
     {
-        preg_match_all('/aria-controls="([^"]+)"/', $html, $ids);
+        preg_match_all('/<div class="pf-flip-cards__details" id="([^"]+)"/', $html, $ids);
 
         return $ids[1][$n - 1] ?? '';
     }

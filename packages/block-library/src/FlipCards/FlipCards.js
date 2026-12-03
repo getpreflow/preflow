@@ -1,6 +1,8 @@
 /* preflow/block-library: the flip cards block's script, added to a page that shows flip cards (not in
    an editor's preview, where every face stays in view). It marks each block data-pf-flip-cards-ready,
-   which turns its cards on in FlipCards.css, and hides the details. A click on a card (Enter on the
+   which turns its cards on in FlipCards.css, gives each card button aria-expanded and aria-controls
+   (its details panel; the markup has neither, as without this script the card opens nothing), and
+   hides the details. A click on a card (Enter on the
    focused card is a click) opens its details over the grid and moves focus to them; the close button,
    Escape or a second click on the card closes them, and focus goes back to the card. One card of a
    block is open at a time. Without this script every card shows its front, intro and details, one
@@ -20,6 +22,14 @@ function initFlipCards(root) {
             return;
         }
         block.setAttribute('data-pf-flip-cards-ready', '');
+        Array.prototype.forEach.call(block.querySelectorAll('button.pf-flip-cards__card'), function (card) {
+            var item = card.closest('.pf-flip-cards__item');
+            var panel = item ? item.querySelector('.pf-flip-cards__details') : null;
+            if (panel) {
+                card.setAttribute('aria-expanded', 'false');
+                card.setAttribute('aria-controls', panel.getAttribute('id') || '');
+            }
+        });
         Array.prototype.forEach.call(block.querySelectorAll('.pf-flip-cards__details'), function (panel) {
             panel.hidden = true;
         });

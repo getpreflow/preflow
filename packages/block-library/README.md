@@ -523,7 +523,7 @@ the icon (see that package's README for `config/icons.php`).
 ```html
 <div class="pf-flip-cards pf-flip-cards--cols-3"><ul class="pf-flip-cards__grid">
   <li class="pf-flip-cards__item">
-    <button type="button" class="pf-flip-cards__card" aria-expanded="false" aria-controls="…-1">
+    <button type="button" class="pf-flip-cards__card">
       <span class="pf-flip-cards__front">
         <span class="pf-flip-cards__media" aria-hidden="true"><svg class="pf-icon">…</svg></span>
         <span class="pf-flip-cards__title" id="…-1-title">Title</span></span>
@@ -542,8 +542,10 @@ the icon (see that package's README for `config/icons.php`).
 ```
 
 **The script.** `src/FlipCards/FlipCards.js` is added once per page, inline with the page's CSP
-nonce. It marks each block `data-pf-flip-cards-ready` and hides the details; the CSS turns the cards
-only on a block marked so. Without the script (or before it runs) each card shows its front, its
+nonce. It marks each block `data-pf-flip-cards-ready`, gives each card button `aria-expanded` and
+`aria-controls` (its details panel) and hides the details; the CSS turns the cards only on a block
+marked so. The markup carries no `aria-expanded`: without the script the card opens nothing, and the
+details are in view already. Without the script (or before it runs) each card shows its front, its
 intro and its details one below the other, so nothing is out of reach. One card of a block is open
 at a time: it takes the whole grid, its back beside its details (below them when the block is
 narrow), and the block gets `pf-flip-cards--open`. Each block is started once, and the script starts
