@@ -440,8 +440,10 @@ A section without a menu label is not listed.
 
 The editor's select lists *None* and these, in this order. The key becomes the class
 `pf-section--<key>`, which the site's CSS styles. Keys are lower-case letters, digits, `-` and `_`;
-`none` is taken. The list is read on every request (through `BlockFieldConfigSources`), so a
-change shows without clearing a cache. A section whose stored variant the list no longer has
+`none` is taken. The blocks registry fills the list in on every request (through
+`BlockFieldConfigSources`), so its cache never needs clearing for a change. `config/blocks.php`
+itself is held by the boot manifest, though: in production, run `preflow optimize` after changing
+`section_backgrounds`, as after any config change. A section whose stored variant the list no longer has
 renders as `pf-section--none`; a save with a key the list does not have is refused.
 
 **The image and parallax.** With an image the section gets `pf-section--image`, and the image sits in

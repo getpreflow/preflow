@@ -531,7 +531,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
     - `Menu\MenuSection` (a block names its title, anchor and menu label fields), `Menu\MenuEntry`, `Menu\BlockMenu`, `Menu\Anchors`, and the template function `blocks_menu()`: the menu is built from the same blocks the page renders, so it never points to a section that is gone. The anchor is the stored one as a slug (`Slug::clean()`), else the title's.
     - The rule `UniqueAnchors`: two sections of one list with one anchor are refused on every write path (`validation.blocks.anchor_taken`).
     - The `except` option of blocks fields (`BlockRegistry::grouped($allowed, $except)`): blocks a field does not take, refused for a newly placed block on every write path (`validation.blocks.excepted`); a stored one keeps saving.
-    - `BlockFieldConfigSources`: a package fills a block field's config from the site's config; applied every time the registry is made, so a config change needs no cache clear.
+    - `BlockFieldConfigSources`: a package fills a block field's config from the site's config; applied every time the registry is made, so the blocks registry's cache never needs clearing for it. `config/blocks.php` itself is held by the boot manifest, so in production run `preflow optimize` after changing `section_backgrounds`, as after any config change.
   - **Added (fields):**
     - The `icon` field type with icon sets from `config/icons.php` (`IconSet`, `FolderIconSet`, `IconSets`); a custom set is a class. The template function `icon_svg()` prints the icon inline; each SVG is cleaned to an allowlist of drawing elements, with no scripts, styles or external links.
     - `location_map()` with `Maps\MapProvider` (Google Maps built in, `placeUrl()` for the open link): a map that loads nothing from the provider until a visitor clicks; the site allows the provider in `frame-src`.
@@ -542,7 +542,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
   - **Added (folio):** an icon picker for the `icon` field (a searchable grid); Duplicate gives a copy of a menu section the next free anchor (`kontakt-2`); the Add-block picker and the "+" lines honour `except`.
   - **Added (validation):** the messages `validation.blocks.anchor_taken` and `validation.blocks.excepted`, in every shipped language.
   - **Fixed (folio):** the analytics chart test pinned the clock; after midnight, before the nightly finalise, yesterday is provisional too (product behaviour is right, only the test used the real clock).
-  - **Constraints:** `preflow/blocks`, `preflow/fields` and `preflow/validation` need each other at 0.100; `preflow/block-library` and `preflow/folio` require and conflict below 0.100.0 with `preflow/blocks` and `preflow/fields`.
+  - **Constraints:** `preflow/blocks` and `preflow/fields` each require `preflow/validation` `^0.100.0` (and conflict below it); they do not require each other. `preflow/validation` requires nothing new. `preflow/block-library` and `preflow/folio` each require `preflow/blocks` and `preflow/fields` `^0.100.0` (and conflict below it).
   - **Upgrading:** nothing to do; `config/icons.php` and `section_backgrounds` are optional. A site that adds a map allows the provider's origin in `frame-src`.
 - **Analytics tidy-up (v0.99.3, released 2026-12-02):** the small follow-ups left from analytics releases 1 and 2a.
   - **Added (analytics):** `AnalyticsReader::overview($from, $to)`: `summary` with `timeline` and `previous_timeline`, from one read of the store, and the route `GET {prefix}/analytics/overview` that answers it. `summary()` uses the same single read (it read twice).
@@ -2474,7 +2474,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
     - A broken extension screen or customization now fails the first admin request in web mode (in the console still at
       boot). A setup that threw runs again on the next admin request.
     - Pages, controllers or model files added on the server without a deploy are not routed until `preflow optimize`
-      runs again. Environment variables set only by the web server are not watched; re-run `optimize` after changing
+      runs again. Environment variables set only by the web server are not watched; re-run `preflow optimize` after changing
       one.
     - The admin prefix may be written with or without a leading slash, as before.
   - **Follow-ups:**

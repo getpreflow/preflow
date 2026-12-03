@@ -21,7 +21,7 @@ use Preflow\Data\TypeFieldDefinition;
  * registry is made, whether built from the classes or read from blocks.cache or the boot
  * manifest, which store the fields as declared. So the registry's caches never hold a filled config
  * (no blocks cache to clear after a config change; config/blocks.php itself is held by the boot
- * manifest in production, so run `optimize` after changing it, like any config), and every reader of
+ * manifest in production, so run `preflow optimize` after changing it, like any config), and every reader of
  * the registry gets the filled config: the
  * core checks (SelectRules: a select's value is one of the options), an editor (Folio's select),
  * the content description of the API. BlocksServiceProvider binds one instance in register(), or
