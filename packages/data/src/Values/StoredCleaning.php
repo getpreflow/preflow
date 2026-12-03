@@ -27,6 +27,9 @@ final class StoredCleaning
     /** @var array<string, \Closure(mixed, TypeDefinition): mixed> system key => its step */
     private array $systemKeys = [];
 
+    /** @var array<string, array{0: \Closure(mixed, TypeDefinition): list<array{path: string, locale: ?string, html: string}>, 1: ?\Closure(TypeDefinition): bool}> */
+    private array $richTextKeys = [];
+
     public function __construct(private readonly FieldKinds $kinds)
     {
     }
@@ -100,5 +103,40 @@ final class StoredCleaning
     public function systemKey(string $key, \Closure $clean): void
     {
         $this->systemKeys[$key] = $clean;
+    }
+
+    /**
+     * The system key $key holds rich text (0.102.2): $richTexts gets its stored value (JSON text on
+     * SQL included) and the type, and gives each piece of rich text in it, as ListsRichText does for
+     * a field (path inside the key, locale, html). `preflow richtext:check` (Html\RichTextCheck)
+     * reads it on the types $appliesTo accepts (null: every type; give one, so tables that never
+     * hold the key, such as revisions, are not read for it), and fixes a piece by writing the key
+     * again: register its write step with systemKey() too. Registering a key again replaces it.
+     *
+     * @param \Closure(mixed $stored, TypeDefinition $def): list<array{path: string, locale: ?string, html: string}> $richTexts
+     * @param (\Closure(TypeDefinition $def): bool)|null $appliesTo
+     * @since 0.102.2
+     */
+    public function systemKeyRichText(string $key, \Closure $richTexts, ?\Closure $appliesTo = null): void
+    {
+        $this->richTextKeys[$key] = [$richTexts, $appliesTo];
+    }
+
+    /**
+     * The system keys of $def that hold rich text (systemKeyRichText()), each with its reader.
+     *
+     * @return array<string, \Closure(mixed, TypeDefinition): list<array{path: string, locale: ?string, html: string}>>
+     * @since 0.102.2
+     */
+    public function richTextKeys(TypeDefinition $def): array
+    {
+        $keys = [];
+        foreach ($this->richTextKeys as $key => [$richTexts, $appliesTo]) {
+            if ($appliesTo === null || $appliesTo($def)) {
+                $keys[$key] = $richTexts;
+            }
+        }
+
+        return $keys;
     }
 }

@@ -20,6 +20,9 @@ use Preflow\Data\Values\ListsRichText;
  * each table once) CHUNK at a time in the order of their ids. For each field whose value lists its
  * rich text (Values\ListsRichText: a rich text field, the rich text inside blocks at any depth) it
  * checks each piece, each locale of a translatable field apart, with RichTextTidy::reasons().
+ * System keys a package stores rich text in are checked too (StoredCleaning::systemKeyRichText():
+ * preflow/blocks' "_areas", a page's areas), on the types the package names; a hit names the key
+ * as its field ("page home: _areas › main.<uid>.body").
  * Tables without such a field (revisions, which keep their copies as JSON text) are never read
  * for it, and never written.
  *
@@ -281,6 +284,9 @@ final class RichTextCheck
 
     private function holdsRichText(TypeDefinition $def): bool
     {
+        if ($this->dm->cleaning()->richTextKeys($def) !== []) {
+            return true;
+        }
         foreach ($def->fields as $field) {
             if ($this->dm->fieldKinds()->valueOf($field) instanceof ListsRichText) {
                 return true;
@@ -342,6 +348,27 @@ final class RichTextCheck
                             'reasons' => $reasons,
                         ];
                     }
+                }
+            }
+        }
+
+        // System keys a package stores rich text in (preflow/blocks' "_areas"), as it registered them.
+        foreach ($this->dm->cleaning()->richTextKeys($def) as $key => $richTexts) {
+            if (($row[$key] ?? null) === null) {
+                continue;
+            }
+            foreach ($richTexts($row[$key], $def) as $piece) {
+                $reasons = RichTextTidy::reasons($piece['html']);
+                if ($reasons !== []) {
+                    $hits[] = [
+                        'type' => $def->key,
+                        'table' => $def->table,
+                        'id' => (string) $row[$def->idField],
+                        'field' => $key,
+                        'locale' => $piece['locale'],
+                        'path' => $piece['path'],
+                        'reasons' => $reasons,
+                    ];
                 }
             }
         }

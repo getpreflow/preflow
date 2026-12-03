@@ -582,6 +582,13 @@ final class BlocksServiceProvider extends ServiceProvider
                 ? $value
                 : self::blocksValue($container, $data->fieldKinds())->cleanAreaMap($value);
         });
+        // A page's areas hold rich text in their blocks: `preflow richtext:check` checks and fixes it
+        // (0.102.2), on the types with page layouts (the published copies share the type's key).
+        $data->cleaning()->systemKeyRichText(
+            PageLayouts::AREAS,
+            static fn (mixed $value, TypeDefinition $def): array => self::blocksValue($container, $data->fieldKinds())->areaMapRichTexts($value),
+            static fn (TypeDefinition $def): bool => $container->get(PageLayouts::class)->forType($def->key) !== null,
+        );
         // A page's areas give their blocks' words to the search text of a type that searches its
         // values (0.95, "searchValues": true; SearchTexts counts the key only for such types): the
         // areas its layout shows (the stored "_layout", or the pin of its slug), as the page renders

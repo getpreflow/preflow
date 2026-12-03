@@ -230,4 +230,58 @@ final class RichTextCheckTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $check->find('nope');
     }
+
+    /**
+     * A system key a package stores beside the fields (preflow/blocks' "_areas") gives its rich text
+     * through StoredCleaning::systemKeyRichText(): checked and fixed like a field, on the types it
+     * applies to, in every table of the type; its write step (systemKey()) does the tidy.
+     */
+    #[DataProvider('storages')]
+    public function test_a_system_key_with_rich_text_is_checked_and_fixed(string $storage): void
+    {
+        $dm = $this->dm($storage);
+        if ($dm->driver('default') instanceof SqliteDriver) {
+            foreach (['posts', 'posts__published'] as $table) {
+                $dm->raw("ALTER TABLE {$table} ADD COLUMN _notes TEXT");
+            }
+        }
+        $value = \Preflow\Data\Values\Core\RichTextValue::class;
+        $rich = new $value(static fn () => \Preflow\Data\Html\SymfonyHtmlCleaner::standard());
+        $field = new TypeFieldDefinition('note', 'richtext');
+        // "_notes": {"<name>": {"<locale>": html}}, JSON text on SQL.
+        $decode = static fn (mixed $v): array => is_string($v) ? (array) json_decode($v, true) : (array) $v;
+        $dm->cleaning()->systemKey('_notes', static function (mixed $v) use ($decode, $rich, $field): mixed {
+            $map = array_map(static fn (array $locales): array => $rich->clean($locales, $field), $decode($v));
+
+            return is_string($v) ? json_encode($map) : $map;
+        });
+        $dm->cleaning()->systemKeyRichText('_notes', static function (mixed $v) use ($decode): array {
+            $pieces = [];
+            foreach ($decode($v) as $name => $locales) {
+                foreach ($locales as $locale => $html) {
+                    $pieces[] = ['path' => (string) $name, 'locale' => (string) $locale, 'html' => $html];
+                }
+            }
+
+            return $pieces;
+        }, static fn (TypeDefinition $def): bool => $def->key === 'post');
+        $notes = ['a' => ['en' => '<p>ok</p>', 'de' => '<div><br>Notiz<br><br></div>']];
+        foreach (['posts', 'posts__published'] as $table) {
+            $dm->driver('default')->save($table, 'p3', ['uuid' => 'p3', 'intro' => '<p>Fine</p>', '_notes' => $storage === 'sqlite' ? json_encode($notes) : $notes]);
+        }
+
+        $this->assertSame([
+            'post p3: _notes › a [de] — leading empty line, div paragraphs',
+            'post (posts__published) p3: _notes › a [de] — leading empty line, div paragraphs',
+        ], $this->check($dm)->lines());
+
+        $result = $this->check($dm)->fix($this->dir . '/backups');
+
+        $this->assertCount(2, $result['fixed']);
+        $this->assertSame([], $result['left']);
+        foreach (['posts', 'posts__published'] as $table) {
+            $this->assertSame(['a' => ['en' => '<p>ok</p>', 'de' => '<p>Notiz</p>']], $decode(self::row($dm, $table, 'p3')['_notes']), $table);
+        }
+        $this->assertSame([], $this->check($dm)->find());
+    }
 }

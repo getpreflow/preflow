@@ -442,6 +442,25 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
     }
 
     /**
+     * The rich text of a page's areas ("_areas": {area: [blocks…]}, JSON text on SQL included), as
+     * richTexts() gives a blocks field's, each piece's path starting with its area
+     * ("main.<uid>.body"): what blocks register for `preflow richtext:check` (0.102.2).
+     *
+     * @return list<array{path: string, locale: ?string, html: string}>
+     * @internal
+     */
+    public function areaMapRichTexts(mixed $areas): array
+    {
+        $decoded = self::decoded($areas);
+        if (!is_array($decoded) || $decoded === []) {
+            return [];
+        }
+        $pieces = $this->richTexts(['layout' => null, 'areas' => $decoded], new TypeFieldDefinition('_areas', BlockLists::AREAS));
+
+        return array_map(static fn (array $piece): array => ['path' => str_starts_with($piece['path'], 'areas.') ? substr($piece['path'], 6) : $piece['path']] + $piece, $pieces);
+    }
+
+    /**
      * A block as an API reads it: visibleBlock() (fields its show_when hides null), each declared
      * field through its value's toOutput(), a field declared hidden left out (0.94); a block no
      * class declares as given.
