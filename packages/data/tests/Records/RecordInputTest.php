@@ -130,6 +130,17 @@ final class RecordInputTest extends TestCase
         $this->assertSame(['en' => '<p>Hi</p>', 'de' => '<p>Neu</p>'], $input->update($this->find($dm), ['body' => '<p>Neu</p>'], 'de')->get('body'));
     }
 
+    /** 0.102.2: an API body's rich text is tidied as Folio's form tidies it (RichTextTidy), in the record and as saved. */
+    public function test_rich_text_of_a_body_is_tidied(): void
+    {
+        $dm = $this->dm();
+        $written = $this->input($dm)->update($this->stored($dm), ['body' => ['de' => '<div><br>Neu<br><br></div><p><br></p>']]);
+
+        $this->assertSame(['en' => '<p>Hi</p>', 'de' => '<p>Neu</p>'], $written->get('body'));
+        $dm->saveType($written);
+        $this->assertSame(['en' => '<p>Hi</p>', 'de' => '<p>Neu</p>'], $this->find($dm)->get('body'));
+    }
+
     public function test_unknown_field_locale_readonly_and_id_are_refused_together(): void
     {
         $dm = $this->dm();

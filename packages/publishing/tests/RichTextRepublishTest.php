@@ -23,12 +23,12 @@ use Preflow\Testing\ContextFactory;
 final class RichTextRepublishTest extends PublishingAppTestCase
 {
     /** Safe input not in cleaned form; stored as CLEAN. */
-    private const string RAW = "<p>it's<br></p>";
+    private const string RAW = "<p>it's<br>ok</p>";
 
     /** The same text in another uncleaned form. */
-    private const string RAW_TOO = "<p>it's<br/></p>";
+    private const string RAW_TOO = "<p>it's<br/>ok</p>";
 
-    private const string CLEAN = '<p>it&#039;s<br /></p>';
+    private const string CLEAN = '<p>it&#039;s<br />ok</p>';
 
     protected function setUp(): void
     {
@@ -78,7 +78,7 @@ final class RichTextRepublishTest extends PublishingAppTestCase
     /** @param array<string, mixed> $values */
     private function record(string $type, array $values = []): DynamicRecord
     {
-        return DynamicRecord::fromArray($this->dm()->getTypeRegistry()->get($type), ['uuid' => 'a1', 'title' => 'T', 'body' => self::RAW, 'intro' => ['en' => self::RAW, 'de' => "<p>c'est<br></p>"], ...$values]);
+        return DynamicRecord::fromArray($this->dm()->getTypeRegistry()->get($type), ['uuid' => 'a1', 'title' => 'T', 'body' => self::RAW, 'intro' => ['en' => self::RAW, 'de' => "<p>c'est<br>ok</p>"], ...$values]);
     }
 
     /** @return array<string, mixed> */
@@ -107,7 +107,7 @@ final class RichTextRepublishTest extends PublishingAppTestCase
         $secondLive = $this->publisher()->snapshot($type, 'a1');
 
         $this->assertSame(self::CLEAN, $second->get('body'));
-        $this->assertSame(['en' => self::CLEAN, 'de' => '<p>c&#039;est<br /></p>'], $this->intro($second));
+        $this->assertSame(['en' => self::CLEAN, 'de' => '<p>c&#039;est<br />ok</p>'], $this->intro($second));
         $this->assertSame((int) $first->get('_version'), (int) $second->get('_version'), 'same content again: same version');
         $this->assertSame($first->get(ChangeDates::FIELD), $second->get(ChangeDates::FIELD), 'same content again: same change date');
         $this->assertSame($firstLive?->get(ChangeDates::FIELD), $secondLive?->get(ChangeDates::FIELD), 'the published copy keeps its change date');
@@ -127,7 +127,7 @@ final class RichTextRepublishTest extends PublishingAppTestCase
         $firstLive = $this->publisher()->snapshot($type, 'a1');
 
         // Built in PHP, never saved in this request: the same text in another uncleaned form.
-        $again = $this->record($type, ['body' => self::RAW_TOO, 'intro' => ['en' => self::RAW_TOO, 'de' => "<p>c'est<br /></p>"]]);
+        $again = $this->record($type, ['body' => self::RAW_TOO, 'intro' => ['en' => self::RAW_TOO, 'de' => "<p>c'est<br />ok</p>"]]);
         $this->assertSame(PublishState::Published, $this->publisher()->state($again), 'compared as stored');
         $this->assertSame([], $this->publisher()->changes($again));
         self::at('2026-03-02T08:00:00Z', fn () => $this->publisher()->publish($again, 'import'));
@@ -153,7 +153,7 @@ final class RichTextRepublishTest extends PublishingAppTestCase
         });
         $first = $this->stored($type, 'a1');
 
-        $changed = $this->record($type, ['intro' => ['en' => self::RAW, 'de' => "<p>c'est neuf<br></p>"]]);
+        $changed = $this->record($type, ['intro' => ['en' => self::RAW, 'de' => "<p>c'est neuf<br>ok</p>"]]);
         $this->assertSame(PublishState::Changed, $this->publisher()->state($changed));
         $this->assertSame(['intro'], $this->publisher()->changes($changed));
         self::at('2026-03-02T08:00:00Z', fn () => $this->publisher()->publish($changed, 'import'));
@@ -162,7 +162,7 @@ final class RichTextRepublishTest extends PublishingAppTestCase
         $this->assertSame((int) $first->get('_version') + 1, (int) $second->get('_version'));
         $this->assertSame('2026-03-02T08:00:00+00:00', $second->get(ChangeDates::FIELD));
         $this->assertSame(['intro'], $this->publisher()->revisions($type, 'a1')[0]->changed);
-        $this->assertSame('<p>c&#039;est neuf<br /></p>', $this->intro($second)['de']);
+        $this->assertSame('<p>c&#039;est neuf<br />ok</p>', $this->intro($second)['de']);
     }
 
     public function test_a_draft_save_of_the_published_text_uncleaned_stays_published(): void

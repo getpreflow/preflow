@@ -182,6 +182,27 @@ final class BlockRichTextOnWriteTest extends BlocksAppTestCase
         $this->assertSame('2026-02-05T10:00:00+00:00', $this->raw($type, 'p1')[ChangeDates::FIELD]);
     }
 
+    /** 0.102.2: what an editor left (empty edge lines, <div> paragraphs) is tidied in blocks too, at any depth. */
+    #[DataProvider('storages')]
+    public function test_rich_text_in_blocks_is_tidied_on_save(string $type): void
+    {
+        $left = '<div><br />Eins<br /><br /></div><p><br /></p>';
+        $this->save($type, [
+            'uuid' => 'p1',
+            'title' => 'T',
+            'sections' => [self::card(self::A, ['body' => ['en' => $left, 'de' => '<p><br /></p>'], 'children' => [self::card(self::B, ['note' => $left])]])],
+            'columns' => ['layout' => 'full', 'areas' => ['c1' => [self::card(self::C, ['note' => $left])]]],
+            '_layout' => 'standard',
+            '_areas' => ['main' => [self::card(self::C, ['note' => $left])]],
+        ]);
+
+        $row = $this->row($type, 'p1');
+        $this->assertSame(['en' => '<p>Eins</p>', 'de' => ''], $row['sections'][0]['body']);
+        $this->assertSame('<p>Eins</p>', $row['sections'][0]['children'][0]['note'], 'a nested block');
+        $this->assertSame('<p>Eins</p>', $row['columns']['areas']['c1'][0]['note'], 'an areas field');
+        $this->assertSame('<p>Eins</p>', $row['_areas']['main'][0]['note'], 'a page area');
+    }
+
     #[DataProvider('storages')]
     public function test_unknown_block_is_stored_as_given(string $type): void
     {
@@ -201,14 +222,14 @@ final class BlockRichTextOnWriteTest extends BlocksAppTestCase
         $record = DynamicRecord::fromArray($this->types()->get($type), [
             'uuid' => 'p1',
             'title' => "it's",
-            'sections' => [self::card(self::A, ['body' => ['en' => self::UNSAFE, 'de' => "<p>c'est<br></p>"], 'note' => "<p>it's</p>", 'count' => 3])],
+            'sections' => [self::card(self::A, ['body' => ['en' => self::UNSAFE, 'de' => "<p>c'est<br>tout</p>"], 'note' => "<p>it's</p>", 'count' => 3])],
             '_layout' => 'standard',
             '_areas' => ['main' => [self::card(self::C, ['note' => self::UNSAFE])]],
         ]);
         $this->data()->saveType($record, false);
 
         $card = $record->get('sections')[0];
-        $this->assertSame(['en' => self::CLEAN, 'de' => '<p>c&#039;est<br /></p>'], $card['body'], 'every locale of a translatable block field');
+        $this->assertSame(['en' => self::CLEAN, 'de' => '<p>c&#039;est<br />tout</p>'], $card['body'], 'every locale of a translatable block field');
         $this->assertSame('<p>it&#039;s</p>', $card['note']);
         $this->assertSame([self::A, 'value_card', 3], [$card['_uid'], $card['_block'], $card['count']], 'the rest of the block as given');
         $this->assertSame(self::CLEAN, $record->get('_areas')['main'][0]['note'], 'a page area');

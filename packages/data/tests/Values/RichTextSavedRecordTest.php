@@ -28,9 +28,9 @@ require_once __DIR__ . '/../Fixtures/ModelBridge/RichNote.php';
 final class RichTextSavedRecordTest extends TestCase
 {
     /** Safe, but not in cleaned form. */
-    private const string RAW = "<p>it's<br></p>";
+    private const string RAW = "<p>it's<br>ok</p>";
 
-    private const string CLEAN = '<p>it&#039;s<br /></p>';
+    private const string CLEAN = '<p>it&#039;s<br />ok</p>';
 
     private string $dir;
 
@@ -84,7 +84,7 @@ final class RichTextSavedRecordTest extends TestCase
 
     private static function rawPage(): DynamicRecord
     {
-        return DynamicRecord::fromArray(self::page(), ['uuid' => 'a', 'title' => "it's", 'body' => self::RAW, 'intro' => ['en' => self::RAW, 'de' => "<p>c'est<br></p>"], 'extra' => "<b>it's</b>"]);
+        return DynamicRecord::fromArray(self::page(), ['uuid' => 'a', 'title' => "it's", 'body' => self::RAW, 'intro' => ['en' => self::RAW, 'de' => "<p>c'est<br>ok</p>"], 'extra' => "<b>it's</b>"]);
     }
 
     /** @return array<string, mixed> the intro as a map (SQLite hands it back as JSON text) */
@@ -96,7 +96,7 @@ final class RichTextSavedRecordTest extends TestCase
     private function assertHoldsStored(DynamicRecord $record): void
     {
         $this->assertSame(self::CLEAN, $record->get('body'));
-        $this->assertSame(['en' => self::CLEAN, 'de' => '<p>c&#039;est<br /></p>'], $record->get('intro'), 'every locale of a translatable field');
+        $this->assertSame(['en' => self::CLEAN, 'de' => '<p>c&#039;est<br />ok</p>'], $record->get('intro'), 'every locale of a translatable field');
         $this->assertSame("it's", $record->get('title'), 'a field that is no rich text: as given');
         $this->assertSame("<b>it's</b>", $record->get('extra'), 'a key that is no field: as given');
     }

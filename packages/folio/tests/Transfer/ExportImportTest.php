@@ -538,12 +538,12 @@ final class ExportImportTest extends TestCase
             'body' => ['type' => 'richtext'],
             'intro' => ['type' => 'richtext', 'translatable' => true],
         ]]);
-        $this->driver()->save('essay', 'e1', ['body' => "<p>it's<br></p>", 'intro' => ['en' => "<p>it's<br></p>"], 'uuid' => 'e1', '_updated_at' => '2026-03-01T08:00:00+00:00']);
+        $this->driver()->save('essay', 'e1', ['body' => "<p>it's<br>ok</p>", 'intro' => ['en' => "<p>it's<br>ok</p>"], 'uuid' => 'e1', '_updated_at' => '2026-03-01T08:00:00+00:00']);
         $this->driver()->save('essay', 'e2', ['body' => '<p>old</p>', 'uuid' => 'e2', '_updated_at' => '2026-03-01T08:00:00+00:00']);
         $archive = $this->export();
         $dm = $this->app()->container()->get(DataManager::class);
         $dm->saveType($dm->findType('essay', 'e1') ?? $this->fail('stored'), false);
-        $this->assertSame('<p>it&#039;s<br /></p>', $this->driver()->findOne('essay', 'e1')['body'] ?? null, 'stored cleaned here');
+        $this->assertSame('<p>it&#039;s<br />ok</p>', $this->driver()->findOne('essay', 'e1')['body'] ?? null, 'stored cleaned here');
         $dm->saveType(\Preflow\Data\DynamicRecord::fromArray($dm->getTypeRegistry()->get('essay'), ['uuid' => 'e2', 'body' => '<p>new</p>']), false);
 
         $summary = $this->import($archive);
