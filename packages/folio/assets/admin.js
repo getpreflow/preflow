@@ -1945,6 +1945,23 @@
         });
     }
 
+    // Rich text keeps its paragraphs (0.102.1). Trix's own block is a <div>; a <p> it reads (an import, an
+    // API write, "Write a draft") it takes in with the paragraph's margins as line breaks and writes back
+    // at once as "<div><br>text<br><br></div>", so every editor load changed the text. As the first
+    // editor starts (trix-before-initialize, after trix.js, which loads after this file), Trix's block
+    // becomes a <p>: "<p>text</p>" comes back unchanged, and a <div> paragraph comes back as a <p>.
+    // Once per page (the root's flag).
+    function initRichTextParagraphs() {
+        var root = document.documentElement;
+        if (!root || root.hasAttribute('data-folio-richtext-ready')) { return; }
+        root.setAttribute('data-folio-richtext-ready', '');
+        document.addEventListener('trix-before-initialize', function () {
+            var trix = window.Trix;
+            var block = trix && trix.config && trix.config.blockAttributes ? trix.config.blockAttributes['default'] : null;
+            if (block && block.tagName !== 'p') { block.tagName = 'p'; }
+        });
+    }
+
     function initUnsavedGuard() {
         // The record editor's forms, and an asset's Details form (its Save is in the topbar: data-folio-save).
         // A form elsewhere opts in with data-folio-guard (the redirect form, the drawer's alt texts).
@@ -4602,6 +4619,7 @@
         document.addEventListener('click', onRelationClick);
         initSplit();
         initEditorRestore();
+        initRichTextParagraphs();
         initUnsavedGuard();
         initUnsavedStates();
         initFormEdits();

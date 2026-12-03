@@ -17,7 +17,9 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
  * Rich-text field backed by the vendored Trix editor. HTML is cleaned on save
  * AND cleaned again on frontend render (defense in depth), so `|raw` output is
  * always safe. Trix self-initializes from the `<trix-editor input="ID">` element
- * bound to the hidden input — no custom admin JS required.
+ * bound to the hidden input. Its paragraph is a `<p>` (admin.js sets Trix's block tag as the first
+ * editor starts, since 0.102.1): with Trix's own `<div>`, a stored `<p>` came back from every editor
+ * load as `<div><br>…<br><br></div>`.
  *
  * Since 0.93 the cleaning is the core's (RichTextValue over an HtmlCleaner): Folio gives it the
  * DataManager's cleaner (a site's bound HtmlCleaner, else the core's), the one every typed write
