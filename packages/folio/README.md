@@ -1745,6 +1745,11 @@ starts with a newline keeps it.
   leave" in the unsaved-changes dialog still goes where the editor was going.
 - **Discard changes** resets the working copy to what is published.
 - **Unpublish** removes the snapshot, so the public URL returns 404.
+- **What stays published** (since 0.102): a singleton (the site settings) and the record a type
+  serves as its home (`"frontend": {"home": "home"}`) offer no Unpublish. The core Publisher
+  refuses it too (`StaysPublished`, bound by Folio as `FolioStaysPublished`), so a hand-made
+  request, an API controller or app code gets the same answer: a `ValidationException` with the
+  reason under `_published`, and nothing leaves the site.
 - **Autosave:** existing records save themselves 3 seconds after the last change.
   Uploads are only stored on a manual save.
 - **Conflicts:** each save sends the `_version` it was loaded with. If someone else

@@ -87,6 +87,7 @@ final class Publisher
         private readonly ?RecordColumns $columns = null,
         ?ActivityLog $activity = null,
         ?LoggerInterface $logger = null,
+        private readonly StaysPublished $staysPublished = new NoStaysPublished(),
     ) {
         if ($keepRevisions !== null && $keepRevisions < 0) {
             throw new \InvalidArgumentException('publishing.revisions must be 0 (keep all) or more.');
@@ -670,12 +671,31 @@ final class Publisher
     }
 
     /**
+     * Why the record may not be unpublished (StaysPublished: an admin's settings, a type's home
+     * page); null: it may. An admin asks before it offers "Unpublish".
+     *
+     * @since 0.102.0
+     */
+    public function unpublishRefusal(string $type, string $id): ?\Preflow\Validation\Message
+    {
+        return $this->staysPublished->why($type, $id);
+    }
+
+    /**
      * Takes the record off the site. Its old addresses then redirect to $target, or answer 404
      * when there is none (RecordAddresses::removed()). $by (@since 0.77): who, for the activity
      * log, which hears of it when something was live.
+     *
+     * @throws ValidationException (since 0.102) when the record stays published (unpublishRefusal()):
+     *                             "_published" holds the reason; nothing is taken off the site
      */
     public function unpublish(string $type, string $id, ?RemovalTarget $target = null, ?string $by = null): void
     {
+        $refusal = $this->unpublishRefusal($type, $id);
+        if ($refusal !== null) {
+            // Nothing is taken off the site (0.102): a settings record, a home page (StaysPublished).
+            throw new ValidationException(new ValidationResult(['_published' => [(string) $refusal]]));
+        }
         $run = self::writesRun();
         $live = $run && $this->activity->on() ? $this->snapshot($type, $id) : null;
         if ($run) {

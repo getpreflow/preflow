@@ -190,6 +190,13 @@ final class PublishingController
             return NotFound::response($request, \Preflow\Folio\FolioText::get('folio.errors.unknown_type'));
         }
         // "Send its old links to…": none chosen leaves them answering 404.
+        // 0.102: a record that stays published (a singleton, a type's home) is refused, with the reason.
+        $refusal = $this->publisher->unpublishRefusal($type, $id);
+        if ($refusal !== null) {
+            self::flash($request, 'error', \Preflow\Folio\FolioText::get($refusal->key, $refusal->params));
+
+            return $this->backToEditor($type, $id);
+        }
         $target = \Preflow\Folio\Redirects\RemovalTarget::parse(((array) $request->getParsedBody())['_redirect_to'] ?? null, $this->resolver);
         $this->publisher->unpublish($type, $id, $target, self::userId($request));
 

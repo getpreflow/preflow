@@ -501,6 +501,8 @@ return [
         'not_saved_conflict' => 'Nicht gespeichert – jemand anderes hat diesen Eintrag geändert. Lade neu oder speichere, um zu überschreiben.',
         'not_saved_invalid' => 'Nicht gespeichert – :field: :message',
         'not_discarded' => 'Nicht verworfen – :field: :message',
+        'stays_settings' => 'Einstellungen bleiben veröffentlicht. Ändere sie und veröffentliche sie erneut.',
+        'stays_home' => 'Die Startseite bleibt veröffentlicht: ohne sie hat die Website keine Startseite.',
         'discard' => 'Änderungen verwerfen',
         'confirm_discard' => 'Alle Änderungen seit der letzten Veröffentlichung verwerfen?',
         'unpublish' => 'Veröffentlichung zurückziehen',

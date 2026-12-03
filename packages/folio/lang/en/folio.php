@@ -516,6 +516,8 @@ return [
         'not_saved_conflict' => 'Not saved — someone else changed this record. Reload or save to overwrite.',
         'not_saved_invalid' => 'Not saved — :field: :message',
         'not_discarded' => 'Not discarded — :field: :message',
+        'stays_settings' => 'Settings stay published. Change them and publish again instead.',
+        'stays_home' => 'The home page stays published: without it the site has no start page.',
         'discard' => 'Discard changes',
         'confirm_discard' => 'Discard all changes since the last publish?',
         'unpublish' => 'Unpublish',

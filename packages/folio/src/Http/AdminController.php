@@ -531,7 +531,8 @@ final class AdminController
             $shown = $snapshots === null ? $record : (isset($snapshots[$id]) ? DynamicRecord::fromArray($typeDef, $snapshots[$id]->toArray()) : null);
             $menu[$id] = [
                 'view_url' => $route !== null && $shown !== null ? $this->frontend->urlFor($shown, $default) : null,
-                'unpublish_url' => $mayPublish && $isLive ? $base . '/unpublish' : null,
+                // 0.102: none for a record that stays published (a singleton, a type's home).
+                'unpublish_url' => $mayPublish && $isLive && $this->publisher?->unpublishRefusal($type, $id) === null ? $base . '/unpublish' : null,
                 'unpublish_addresses' => $addresses[$id] ?? 0,
                 'share_url' => $share ? $base . '/share' : null,
             ];
@@ -2371,7 +2372,8 @@ final class AdminController
             'revisions' => $stored !== null ? $this->revisionRows($type, $typeDef, (string) $id) : [],
             'autosave_url' => $edit ? $base . '/autosave' : null,
             'share_url' => $edit && $this->previewLinks?->enabled() === true && $this->frontend->routeFor($type) !== null ? $base . '/share' : null,
-            'unpublish_url' => $publish && $state !== PublishState::Draft ? $base . '/unpublish' : null,
+            // 0.102: none for a record that stays published (a singleton, a type's home).
+            'unpublish_url' => $publish && $state !== PublishState::Draft && $this->publisher?->unpublishRefusal($type, (string) $id) === null ? $base . '/unpublish' : null,
             // The public addresses unpublishing takes off the site: above 0, it asks where their old links go.
             'unpublish_addresses' => $publish && $state !== PublishState::Draft ? count($this->addresses?->of($type, (string) $id) ?? []) : 0,
             'discard_url' => $edit && $state === PublishState::Changed ? $base . '/discard' : null,

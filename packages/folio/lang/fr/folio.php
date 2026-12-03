@@ -501,6 +501,8 @@ return [
         'not_saved_conflict' => 'Non enregistré — quelqu’un d’autre a modifié cette entrée. Rechargez ou enregistrez pour écraser.',
         'not_saved_invalid' => 'Non enregistré — :field : :message',
         'not_discarded' => 'Non abandonné — :field : :message',
+        'stays_settings' => 'Les réglages restent publiés. Modifiez-les et publiez-les à nouveau.',
+        'stays_home' => 'La page d’accueil reste publiée : sans elle, le site n’a pas de page de départ.',
         'discard' => 'Abandonner les modifications',
         'confirm_discard' => 'Abandonner toutes les modifications depuis la dernière publication ?',
         'unpublish' => 'Retirer la publication',

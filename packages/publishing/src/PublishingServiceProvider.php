@@ -17,7 +17,7 @@ use Preflow\Data\Schema\RecordTables;
  * LiveContent and PublishedModels, configured by config/publishing.php (PublishingConfig).
  *
  * The Publisher asks PublishingTypes, RecordChecks, LanguageChecks, RecordIndex,
- * RecordAddresses and RecordColumns, the tables (PublishingTables, the `publishing.tables` migrate step) ask
+ * RecordAddresses, RecordColumns and StaysPublished (0.102), the tables (PublishingTables, the `publishing.tables` migrate step) ask
  * RecordColumns, and `publish` asks PublishSkips. RecordWriter and RecordDeleter, the one write
  * and delete path for records, also ask SaveHooks and RecordTypes. A provider (the app's, Folio)
  * binds its own in register(), and boot() binds the plain defaults for the rest.
@@ -48,6 +48,7 @@ final class PublishingServiceProvider extends ServiceProvider
                 $c->get(RecordColumns::class),
                 self::activity($c),
                 self::logger($c),
+                $c->get(StaysPublished::class),
             );
         });
         $container->singleton(Scheduler::class, static fn (Container $c): Scheduler => new Scheduler(
@@ -176,6 +177,9 @@ final class PublishingServiceProvider extends ServiceProvider
         }
         if (!$container->bound(RecordColumns::class)) {
             $container->singleton(RecordColumns::class, static fn (): RecordColumns => new NoRecordColumns());
+        }
+        if (!$container->bound(StaysPublished::class)) {
+            $container->singleton(StaysPublished::class, static fn (): StaysPublished => new NoStaysPublished());
         }
         if (!$container->bound(PublishSkips::class)) {
             $container->singleton(PublishSkips::class, static fn (): PublishSkips => new NoPublishSkips());

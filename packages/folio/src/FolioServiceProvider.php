@@ -2243,6 +2243,15 @@ final class FolioServiceProvider extends ServiceProvider
                 $c->get(DataManager::class),
             ));
         }
+        // 0.102: singletons and a type's home record stay published, on every path through the Publisher.
+        if (!$container->bound(\Preflow\Publishing\StaysPublished::class)) {
+            $container->singleton(\Preflow\Publishing\StaysPublished::class, static fn (Container $c): \Preflow\Publishing\StaysPublished => new \Preflow\Folio\Publishing\FolioStaysPublished(
+                $c->get(TypeCatalog::class),
+                $c->get(DataManager::class),
+                static fn (): ?FrontendResolver => $c->has(FrontendResolver::class) ? $c->get(FrontendResolver::class) : null,
+                $c->get(\Preflow\Publishing\PublishingTypes::class),
+            ));
+        }
     }
 
     /**

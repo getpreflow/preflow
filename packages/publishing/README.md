@@ -49,7 +49,8 @@ $publisher->stateCounts('post');                 // (since 0.77) ['draft' => 3, 
 $publisher->changes($record);                    // (since 0.75) what a publish would change: ['title', '_locales']
 $publisher->live('post', $id);                   // what the site shows: the snapshot
 $publisher->query('post');                       // a QueryBuilder over the snapshots
-$publisher->unpublish('post', $id);              // the snapshot goes; the page answers 404
+$publisher->unpublish('post', $id);              // the snapshot goes; the page answers 404 (refused for a record that stays published)
+$publisher->unpublishRefusal('post', $id);       // (since 0.102) why it may not be unpublished (a Message), or null
 $publisher->discard('post', $id);                // the working copy goes back to what is published (RecordWriter::discard() applies the schedule rule)
 $publisher->revisions('post', $id);              // newest first: list<Revision>
 $publisher->restore('post', $id, $revisionId);   // into the working copy; publish it again to go live
@@ -264,8 +265,17 @@ service provider's `register()`; the package binds a plain default for each one 
 | `PublishSkips` | `reason($record)`: why `publish <type>` leaves a never-published record alone without `--all` | none |
 | `SaveHooks` | `before($record, $kind)`, `after($record, $kind)` (a `WriteKind`), `beforeDelete()`, `afterDelete()` around each write; `replacesSave($type)` and `save($record, $previous)` for a type that stores its records itself | none |
 | `RecordTypes` | `orderable($type)`: records kept in a manual order (`_order`) | none |
+| `StaysPublished` (since 0.102) | `why($type, $id)`: a `Message` when the record must stay on the site (a settings record, a home page), null when it may be unpublished | `NoStaysPublished`: none |
 
 `complete_languages` only takes effect with a `LanguageChecks` that finds something.
+
+**Records that stay published (0.102).** Some records make no sense offline: the site's settings,
+the start page. Taking one offline by mistake leaves the site without its start page or its
+contact details. A `StaysPublished` names them, and `unpublish()` then refuses with a
+`ValidationException` whose `_published` error says why; nothing leaves the site. Every path goes
+through the Publisher, so an admin, an API controller and app code get the same refusal. An admin
+asks `unpublishRefusal()` first and offers no Unpublish button. Folio binds its own: singletons and
+the record a type serves as its home.
 
 **The core's rules at publish (0.93).** Before 0.93 a site without Folio published whatever its
 working copy held: a required field left empty went live, while the same record saved through
