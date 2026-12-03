@@ -36,15 +36,15 @@ final class IconFieldTypeTest extends TestCase
     {
         $html = $this->type()->renderEditor(new FieldContext(name: 'symbol', label: 'Symbol', value: 'building', config: ['set' => 'site']));
 
-        $this->assertStringContainsString('<fieldset class="form-group folio-icon"', $html);
+        $this->assertStringContainsString('<fieldset class="form-group folio-iconpick"', $html);
         $this->assertStringContainsString('<legend>Symbol</legend>', $html);
         $this->assertStringContainsString('type="search"', $html);
         $this->assertStringContainsString('data-folio-icon-search', $html);
         $this->assertSame(3, substr_count($html, 'type="radio" name="symbol"'), 'None and two icons');
         $this->assertMatchesRegularExpression('/value="building" checked>/', $html);
         $this->assertStringNotContainsString('value="" checked', $html);
-        $this->assertStringContainsString('<span class="folio-icon-name">arrow-up</span>', $html, 'the name is the label');
-        $this->assertStringContainsString('class="pf-icon folio-icon-glyph"', $html);
+        $this->assertStringContainsString('<span class="folio-iconpick-name">arrow-up</span>', $html, 'the name is the label');
+        $this->assertStringContainsString('class="pf-icon folio-iconpick-glyph"', $html);
         $this->assertLessThan(strpos($html, 'value="arrow-up"'), strpos($html, 'value=""'), 'None first');
         $this->assertStringNotContainsString('style=', $html, 'no inline styles (CSP)');
         $this->assertStringNotContainsString('<script', $html, 'no inline script (CSP)');
@@ -81,6 +81,37 @@ final class IconFieldTypeTest extends TestCase
         $this->assertSame('building', $type->renderAdmin('building', []));
         $this->assertSame([], $type->rules([]), 'the check is the core\'s (ValidIcon)');
         $this->assertContains('fields.js', $type->assets());
+    }
+
+    /**
+     * 0.102: the picker's classes live in their own namespace (folio-iconpick…). admin.css sizes
+     * Folio's UI icons with `.folio-icon` (1.15em square); a picker that wore that class collapsed
+     * to 16×16 px and could not be used with a mouse.
+     */
+    public function test_the_picker_wears_no_class_that_admin_css_sizes_as_a_ui_icon(): void
+    {
+        $html = $this->type()->renderEditor(new FieldContext(name: 'symbol', label: 'Symbol', value: 'building', config: ['set' => 'site']));
+        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/admin.css');
+
+        preg_match_all('/class="([^"]*)"/', $html, $m);
+        $classes = array_unique(array_merge(...array_map(static fn (string $c): array => preg_split('/\s+/', trim($c)) ?: [], $m[1])));
+        // the UI icon classes: every class admin.css gives a fixed square size in em or px on its own
+        preg_match_all('/(?:^|\})\s*\.([a-z0-9_-]+)\s*\{[^}]*\bwidth:\s*[0-9.]+(?:em|px)[^}]*\bheight:/m', $css, $ui);
+        $uiIcons = array_unique($ui[1]);
+        $this->assertContains('folio-icon', $uiIcons, 'the guard finds the UI icon rule');
+
+        foreach ($classes as $class) {
+            if (str_starts_with($class, 'folio-')) {
+                $this->assertStringStartsWith('folio-iconpick', $class, "the picker's own classes are namespaced: {$class}");
+            }
+            if (!str_starts_with($class, 'folio-iconpick')) {
+                $this->assertNotContains($class, $uiIcons, "{$class} is a UI icon class");
+            }
+        }
+        $this->assertStringContainsString('<fieldset class="form-group folio-iconpick"', $html);
+        // each choice is a real control with a size of its own, so a mouse can hit it
+        $this->assertMatchesRegularExpression('/\.folio-iconpick-choice\s*\{[^}]*min-height:\s*[0-9.]+(?:rem|px)/', $css);
+        $this->assertMatchesRegularExpression('/\.folio-iconpick\s*\{[^}]*min-width:\s*0/', $css, 'the fieldset never collapses below its grid');
     }
 
     private function type(): IconFieldType

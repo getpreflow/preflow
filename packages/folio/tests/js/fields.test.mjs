@@ -183,16 +183,16 @@ test('a picked colour, a swatch and clear write into the text and announce the e
 
 function icons(names) {
     return page(({ el, form }) => {
-        const box = el(form, 'fieldset', { 'data-folio-icon': '' }, 'form-group folio-icon');
+        const box = el(form, 'fieldset', { 'data-folio-icon': '' }, 'form-group folio-iconpick');
         const search = el(box, 'input', { type: 'search', 'data-folio-icon-search': '', 'data-folio-no-edit': '' });
-        const grid = el(box, 'div', {}, 'folio-icon-choices');
+        const grid = el(box, 'div', {}, 'folio-iconpick-choices');
         const choices = {};
         ['', ...names].forEach((name) => {
-            const label = el(grid, 'label', { 'data-folio-icon-name': name }, 'folio-icon-choice');
+            const label = el(grid, 'label', { 'data-folio-icon-name': name }, 'folio-iconpick-choice');
             el(label, 'input', { type: 'radio', name: 'symbol', value: name });
             choices[name] = label;
         });
-        const none = el(box, 'p', { 'data-folio-icon-empty': '' }, 'folio-icon-empty');
+        const none = el(box, 'p', { 'data-folio-icon-empty': '' }, 'folio-iconpick-empty');
         none.hidden = true;
         return { search, choices, none };
     });

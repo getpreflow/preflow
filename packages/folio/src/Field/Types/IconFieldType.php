@@ -46,7 +46,7 @@ final class IconFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio\
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $t = static fn (string $key, array $params = []): string => $e(FolioText::get('folio.fields.icon.' . $key, $params));
         $label = $ctx->label ?? ucfirst(str_replace('_', ' ', $ctx->name));
-        $id = 'folio-icon-' . trim((string) preg_replace('/[^a-z0-9]+/i', '-', $ctx->name), '-');
+        $id = 'folio-iconpick-' . trim((string) preg_replace('/[^a-z0-9]+/i', '-', $ctx->name), '-');
         $hasError = $ctx->errors !== [];
         $current = is_string($ctx->value) ? trim($ctx->value) : '';
         $setName = is_string($ctx->config['set'] ?? null) ? $ctx->config['set'] : null;
@@ -55,29 +55,29 @@ final class IconFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio\
         $names = $set?->names() ?? [];
 
         $choice = static function (string $value, string $text, string $glyph, bool $checked) use ($e, $ctx): string {
-            return '<label class="folio-icon-choice" data-folio-icon-name="' . $e($value) . '">'
+            return '<label class="folio-iconpick-choice" data-folio-icon-name="' . $e($value) . '">'
                 . '<input type="radio" name="' . $e($ctx->name) . '" value="' . $e($value) . '"' . ($checked ? ' checked' : '') . '>'
-                . '<span class="folio-icon-tile">' . $glyph . '</span>'
-                . '<span class="folio-icon-name">' . $e($text) . '</span></label>';
+                . '<span class="folio-iconpick-tile">' . $glyph . '</span>'
+                . '<span class="folio-iconpick-name">' . $e($text) . '</span></label>';
         };
 
-        $html = '<fieldset class="form-group folio-icon' . ($hasError ? ' has-error' : '') . '" data-folio-icon>' . "\n";
+        $html = '<fieldset class="form-group folio-iconpick' . ($hasError ? ' has-error' : '') . '" data-folio-icon>' . "\n";
         $html .= '  <legend>' . $e($label) . ($ctx->required ? ' <span class="form-required">*</span>' : '') . '</legend>' . "\n";
         if ($names !== []) {
-            $html .= '  <input type="search" id="' . $e($id) . '-search" class="folio-icon-search" data-folio-icon-search data-folio-no-edit'
+            $html .= '  <input type="search" id="' . $e($id) . '-search" class="folio-iconpick-search" data-folio-icon-search data-folio-no-edit'
                 . ' placeholder="' . $t('search') . '" aria-label="' . $t('search_named', ['label' => $label]) . '" autocomplete="off" spellcheck="false">' . "\n";
         }
-        $html .= '  <div class="folio-icon-choices">';
-        $html .= $choice('', FolioText::get('folio.fields.icon.none'), '<span class="folio-icon-none" aria-hidden="true"></span>', $current === '');
+        $html .= '  <div class="folio-iconpick-choices">';
+        $html .= $choice('', FolioText::get('folio.fields.icon.none'), '<span class="folio-iconpick-none" aria-hidden="true"></span>', $current === '');
         foreach ($names as $name) {
-            $html .= $choice($name, $name, $sets->html($name, $setName, 'folio-icon-glyph'), $current === $name);
+            $html .= $choice($name, $name, $sets->html($name, $setName, 'folio-iconpick-glyph'), $current === $name);
         }
         if ($current !== '' && !in_array($current, $names, true)) {
-            $html .= $choice($current, FolioText::get('folio.fields.icon.missing', ['icon' => $current]), '<span class="folio-icon-none" aria-hidden="true"></span>', true);
+            $html .= $choice($current, FolioText::get('folio.fields.icon.missing', ['icon' => $current]), '<span class="folio-iconpick-none" aria-hidden="true"></span>', true);
         }
         $html .= "</div>\n";
         if ($names !== []) {
-            $html .= '  <p class="folio-icon-empty" data-folio-icon-empty hidden>' . $t('no_match') . "</p>\n";
+            $html .= '  <p class="folio-iconpick-empty" data-folio-icon-empty hidden>' . $t('no_match') . "</p>\n";
         }
         if ($set === null) {
             $html .= '  <small class="form-help">' . $t($setName !== null && $sets->names() !== [] ? 'unknown_set' : 'no_set', ['set' => (string) $setName]) . "</small>\n";
