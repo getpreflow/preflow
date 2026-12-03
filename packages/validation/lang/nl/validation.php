@@ -74,6 +74,7 @@ return [
         'min' => 'Voeg minstens :count blok toe.|Voeg minstens :count blokken toe.',
         'max' => 'Hoogstens :count blok toegestaan.|Hoogstens :count blokken toegestaan.',
         'nested_only' => '":block" kan alleen worden geplaatst in een blok dat het aanbiedt.',
+        'anchor_taken' => 'Het anker ":anchor" wordt al door een andere sectie gebruikt.',
     ],
     'record' => [
         'unknown_field' => 'Het type ":type" heeft geen veld ":field".',

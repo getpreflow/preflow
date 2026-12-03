@@ -78,6 +78,7 @@ return [
         'min' => 'Füge mindestens :count Block hinzu.|Füge mindestens :count Blöcke hinzu.',
         'max' => 'Höchstens :count Block erlaubt.|Höchstens :count Blöcke erlaubt.',
         'nested_only' => '„:block“ kann nur in einen Block gesetzt werden, der ihn anbietet.',
+        'anchor_taken' => 'Der Anker „:anchor“ wird schon von einem anderen Abschnitt verwendet.',
     ],
     'record' => [
         'unknown_field' => 'Der Typ ":type" hat kein Feld ":field".',

@@ -27,9 +27,11 @@ use Preflow\Blocks\Layouts\Rules\AreaContents;
 use Preflow\Blocks\Layouts\Rules\LayoutChoice;
 use Preflow\Blocks\Layouts\Rules\MessageRule;
 use Preflow\Blocks\Layouts\Rules\PinnedSlug;
+use Preflow\Blocks\Menu\BlockMenu;
 use Preflow\Blocks\Preview\PreviewCanvas;
 use Preflow\Blocks\Preview\TypePreviews;
 use Preflow\Blocks\Rules\BlockCount;
+use Preflow\Blocks\Rules\UniqueAnchors;
 use Preflow\Blocks\Values\AreasFieldValue;
 use Preflow\Blocks\Values\BlocksFieldValue;
 use Preflow\Core\Container\ServiceProvider;
@@ -98,7 +100,7 @@ use Preflow\View\TemplateFunctionDefinition;
  * a typed record (a RecordRules check), so a seed, an import or a REST save is refused for a block
  * value Folio's form refuses, with the same keys and messages. Since 0.94 a blocks field's "min"
  * and "max" are the kind's check (Rules\BlockCount, FieldKinds::rules()), counted at the top and in
- * blocks alike.
+ * blocks alike. Since 0.100 Rules\UniqueAnchors refuses two sections of one list with the same anchor.
  *
  * Field values (since 0.93): with a DataManager, BlocksFieldValue and AreasFieldValue on its
  * FieldKinds (read, written and cleaned through each block field's own value), and a page's
@@ -107,6 +109,11 @@ use Preflow\View\TemplateFunctionDefinition;
  * page's "_areas" for a type with "searchValues" (Search\SearchTexts::systemKey()).
  * The default BlockTextCleaner is CoreBlockTextCleaner: rich text is cleaned on render without
  * Folio too.
+ *
+ * A one-page site's menu (since 0.100): BlockMenu, the entries of the sections (Menu\MenuSection) of
+ * a blocks field, and the template function blocks_menu(items) that gives them as {anchor, label,
+ * uid}; with a DataManager, Rules\UniqueAnchors on every validated write (two sections of one list
+ * with the same anchor: the later one is refused).
  *
  * Listed in config/providers.php by a site without Folio; Folio registers it itself.
  */
@@ -194,6 +201,12 @@ final class BlocksServiceProvider extends ServiceProvider
             static fn (string $message) => self::note($c, $message),
         ));
 
+        // A one-page site's menu (0.100): the sections of a blocks field, in the locale blocks() renders in.
+        $container->singleton(BlockMenu::class, static fn (Container $c): BlockMenu => new BlockMenu(
+            $c->get(BlockRegistry::class),
+            $c->get(BlockLocale::class),
+        ));
+
         // In register(): Folio adds its field types' block rules to the instance in its boot.
         self::registerValueChecks($container);
     }
@@ -233,6 +246,11 @@ final class BlocksServiceProvider extends ServiceProvider
                 callable: static fn (mixed $blocks, ?bool $preview = null): string => $container->get(BlockRenderer::class)->render($blocks, $preview),
                 isSafe: true,
             ));
+            // blocks_menu(items) (since 0.100): the menu entries of a blocks field (a list or its JSON text), as {anchor, label, uid}.
+            $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
+                name: 'blocks_menu',
+                callable: static fn (mixed $blocks): array => self::menuOf($container, $blocks),
+            ));
             // preview_mark(type, record) (since 0.92): a linked record's element marked for the editor.
             $container->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
                 name: 'preview_mark',
@@ -240,6 +258,28 @@ final class BlocksServiceProvider extends ServiceProvider
                 isSafe: true,
             ));
         }
+    }
+
+    /**
+     * blocks_menu(items): BlockMenu's entries of a blocks field's list (or its JSON text) as arrays
+     * {anchor, label, uid}, in the locale blocks() renders in; [] for anything else.
+     *
+     * @return list<array{anchor: string, label: string, uid: string}>
+     */
+    private static function menuOf(Container $container, mixed $blocks): array
+    {
+        if (is_string($blocks)) {
+            $blocks = trim($blocks) === '' ? null : json_decode($blocks, true);
+        }
+        if (!is_array($blocks)) {
+            return [];
+        }
+        $entries = [];
+        foreach ($container->get(BlockMenu::class)->entries($blocks) as $entry) {
+            $entries[] = ['anchor' => $entry->anchor, 'label' => $entry->label, 'uid' => $entry->uid];
+        }
+
+        return $entries;
     }
 
     /**
@@ -771,6 +811,17 @@ final class BlocksServiceProvider extends ServiceProvider
         // field and one nested in a block (BlockValueChecks reads the kinds) are counted, with or
         // without Folio. Folio's field type gives the same rule in its place (CoreFieldRules).
         $data->fieldKinds()->rules(BlockLists::BLOCKS, static fn (array $config): array => BlockCount::of($config));
+        // Two sections of one block list with the same anchor (0.100): the later one refused at its anchor
+        // field ("<field>.<uid>.<anchor field>"), a record check so the key names the block. Bound once,
+        // built on the first validated write (PageLayouts is bound in boot).
+        $container->singleton(UniqueAnchors::class, static fn (Container $c): UniqueAnchors => new UniqueAnchors(
+            $c->get(BlockRegistry::class),
+            $c->get(AreaLayoutSets::class),
+            $c->bound(PageLayouts::class) ? $c->get(PageLayouts::class) : null,
+        ));
+        $data->recordRules()->check(static function (DynamicRecord $record, array $given) use ($container): array {
+            return self::errorsOf($container, $container->get(UniqueAnchors::class)->problems($record->getType(), $record->toArray(), $given));
+        });
         // The areas field (0.92): a layout from a named set and its areas, stored as JSON text on SQL.
         $data->fieldKinds()->column(BlockLists::AREAS, ColumnKind::Text);
         // What a blocks and an areas field's values mean (0.93): read, written and cleaned on every typed write.

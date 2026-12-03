@@ -224,6 +224,16 @@ final class ValidationTranslationTest extends TestCase
         $this->assertSame('エリア "aside" に置けるブロックは最大 1 個です。', $max(1)->text($translator), 'one form');
     }
 
+    /** @since 0.100.0 two sections of one list with one anchor (preflow/blocks' UniqueAnchors). */
+    public function test_the_anchor_taken_message(): void
+    {
+        $message = new \Preflow\Validation\Message('validation.blocks.anchor_taken', ['anchor' => 'kontakt']);
+
+        $this->assertSame('The anchor "kontakt" is already used by another section.', (string) $message);
+        $this->assertSame('Der Anker „kontakt“ wird schon von einem anderen Abschnitt verwendet.', $message->text(self::translator('de')));
+        $this->assertSame('L\'ancre « kontakt » est déjà utilisée par une autre section.', $message->text(self::translator('fr')));
+    }
+
     /** @since 0.94.0 a blocks field's count (preflow/blocks' BlockCount), worded as Folio worded it. */
     public function test_the_block_count_chooses_its_plural_form(): void
     {

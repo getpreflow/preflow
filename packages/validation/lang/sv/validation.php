@@ -74,6 +74,7 @@ return [
         'min' => 'Lägg till minst :count block.',
         'max' => 'Högst :count block är tillåtna.',
         'nested_only' => '":block" kan bara placeras i ett block som erbjuder det.',
+        'anchor_taken' => 'Ankaret ":anchor" används redan av en annan sektion.',
     ],
     'record' => [
         'unknown_field' => 'Typen ":type" har inget fält ":field".',

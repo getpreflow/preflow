@@ -538,6 +538,67 @@ share link and outside every render it prints nothing, so no markup changes for 
 - **Your own marks:** bind a `RecordPreviewMarks` (`attributes(string $type, string $id): array`).
   A name that is not a lower-case `data-…` name (`data-` and lower-case letters, digits and `-`) is refused with an exception.
 
+## A page's menu (0.100)
+
+### The problem it solves
+
+A one-page site is one long page of sections, and its menu links to them: "Über mich" goes to
+`#ueber-mich`, "Kontakt" to `#kontakt`. Written by hand, the menu and the sections drift apart. An
+editor adds a section and it is missing from the menu. An editor renames a section and the link
+points nowhere. An editor duplicates the contact section and two sections answer to `#kontakt`, so
+the second can never be reached.
+
+### The idea: the section says what its menu entry is
+
+A block that is a section implements `Preflow\Blocks\Menu\MenuSection`. Its three static methods
+name the fields that hold the section's title, its anchor and its menu label:
+
+```php
+#[Block(key: 'section', label: 'Section')]
+final class Section implements MenuSection
+{
+    #[BlockField(type: 'string', translatable: true)] public string $title = '';
+    #[BlockField(type: 'string')] public string $anchor = '';
+    #[BlockField(type: 'string', translatable: true)] public string $menu_label = '';
+
+    public static function titleField(): string { return 'title'; }
+    public static function anchorField(): string { return 'anchor'; }
+    public static function menuLabelField(): string { return 'menu_label'; }
+}
+```
+
+The template builds the menu from the same blocks it renders:
+
+```twig
+<nav>{% for entry in blocks_menu(page.sections) %}<a href="#{{ entry.anchor }}">{{ entry.label }}</a>{% endfor %}</nav>
+{{ blocks(page.sections) }}
+```
+
+| Question | Answer |
+|---|---|
+| Which blocks get an entry? | Top-level blocks whose class is a `MenuSection` and whose menu label is not blank, in the list's order. Nested blocks never do. |
+| What is the anchor? | The stored anchor as a slug, else the title's slug (`Anchors::effective()`). |
+| How is a title slugged? | `Anchors::of()`: `ä → ae`, `ß → ss`, other letters folded to ASCII, anything else a hyphen. `Über mich` → `ueber-mich`, `Straße & Co.` → `strasse-co`. |
+| In which language? | The one `blocks()` renders in. A translatable label is read there. |
+| What does an entry hold? | `anchor`, `label` and the block's `uid`. |
+
+### Two sections never share an anchor
+
+`Rules\UniqueAnchors` runs on every validated write, with or without Folio. When two sections of one
+list end up with the same anchor in any language, the later one is refused at its anchor field
+(`sections.<uid>.anchor`), with `validation.blocks.anchor_taken`: *The anchor "kontakt" is already
+used by another section.* Each list is checked on its own, so a nested section is never compared with
+the top level. Rendering never invents an anchor: the editor gives the copy a new one, or Folio's
+Duplicate does (`Anchors::nextFree('kontakt', $taken)` gives `kontakt-2`).
+
+### For APIs
+
+The anchor and the menu label are stored values, so they travel with the record. An API controller
+that wants the menu as the page shows it asks the `BlockMenu` service:
+`$container->get(BlockMenu::class)->entries($sections, 'de')` gives a list of `MenuEntry`.
+
+The menu is part of the content, so it can never point to a section that is gone.
+
 ## Type preview (0.94)
 
 ### The problem it solves
