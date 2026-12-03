@@ -22,7 +22,8 @@ use Preflow\View\JsPosition;
  * or focusing it turns it to its back (the picture small, the title, the intro and a hint); a click
  * (or Enter) opens its details over the grid, a region with a close button (Escape closes it too, and
  * focus goes back to the card). A card with details is a <button aria-expanded aria-controls>; one
- * without is a plain box that opens nothing and shows no hint.
+ * without is a plain box (pf-flip-cards__card--static) that opens nothing, shows no hint and never
+ * turns (nothing focuses it, and a tap is no reliable hover): its front, then its intro.
  *
  * The details are always in the page. FlipCards.js (added once per page, inline with the page's CSP
  * nonce) marks each block data-pf-flip-cards-ready and hides the details; FlipCards.css turns the

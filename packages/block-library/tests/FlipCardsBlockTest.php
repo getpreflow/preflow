@@ -104,12 +104,29 @@ final class FlipCardsBlockTest extends BlockLibraryAppTestCase
 
         $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => $page]);
 
-        $this->assertStringContainsString('<div class="pf-flip-cards__card"><span class="pf-flip-cards__front">', $html, 'nothing to open: no button');
+        $this->assertStringContainsString('<div class="pf-flip-cards__card pf-flip-cards__card--static"><span class="pf-flip-cards__front">', $html, 'nothing to open: no button, and it does not turn');
         $this->assertStringContainsString('<span class="pf-flip-cards__intro">Just this.</span></span></div></li>', $html);
         $this->assertStringNotContainsString('pf-flip-cards__details', $html);
         $this->assertStringNotContainsString('pf-flip-cards__hint', $html);
         $this->assertStringNotContainsString('aria-expanded', $html);
         $this->assertStringNotContainsString('<button', $html);
+    }
+
+    public function test_a_static_card_keeps_its_intro_in_view_without_turning(): void
+    {
+        // A card without details is no button: no keyboard focus, and a tap is no reliable :hover. So
+        // it never turns; its intro shows under the front (the back's repeated picture and title hidden).
+        $css = (string) file_get_contents(dirname(__DIR__) . '/src/FlipCards/FlipCards.css');
+        $rules = (string) preg_replace('~/\*.*?\*/~s', '', $css);
+
+        $this->assertStringContainsString('.pf-flip-cards:not(.pf-flip-cards--editing) .pf-flip-cards__card--static .pf-flip-cards__back > :not(.pf-flip-cards__intro)', $rules, 'only the intro of the back shows');
+        preg_match_all('/([^{}]*)\{[^}]*(?:rotateY|backface-visibility|grid-area)[^}]*\}/', $rules, $turning);
+        $this->assertNotEmpty($turning[1]);
+        foreach ($turning[1] as $selectors) {
+            foreach (array_map('trim', explode(',', $selectors)) as $selector) {
+                $this->assertStringContainsString('.pf-flip-cards__card:not(.pf-flip-cards__card--static)', $selector, 'a rule that turns a card leaves the static ones alone: ' . $selector);
+            }
+        }
     }
 
     public function test_editing_render_shows_every_face(): void
@@ -167,7 +184,7 @@ final class FlipCardsBlockTest extends BlockLibraryAppTestCase
         $html = $this->render('page.twig', '{{ blocks(page) }}', ['page' => [self::block([self::card('c1', ['title' => 'Only'])], '9')]]);
 
         $this->assertStringContainsString('<div class="pf-flip-cards pf-flip-cards--cols-3">', $html, 'an unknown column count renders as 3');
-        $this->assertStringContainsString('<div class="pf-flip-cards__card"><span class="pf-flip-cards__front"><span class="pf-flip-cards__title" id="', $html);
+        $this->assertStringContainsString('<div class="pf-flip-cards__card pf-flip-cards__card--static"><span class="pf-flip-cards__front"><span class="pf-flip-cards__title" id="', $html);
         $this->assertStringNotContainsString('pf-flip-cards__intro', $html);
         $this->assertStringNotContainsString('pf-flip-cards__media', $html);
     }

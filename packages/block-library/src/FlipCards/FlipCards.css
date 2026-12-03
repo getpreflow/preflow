@@ -6,8 +6,9 @@
  *
  *   - without FlipCards.js (or before it runs): each card shows its front, its intro and its details,
  *     one below the other; nothing turns.
- *   - [data-pf-flip-cards-ready] (the script ran): pointing at a card or focusing it turns it to its
- *     back; an open card (pf-flip-cards__item--open, the block pf-flip-cards--open) takes the whole
+ *   - [data-pf-flip-cards-ready] (the script ran): pointing at a card with details or focusing it
+ *     turns it to its back (a card without details, pf-flip-cards__card--static, never turns: it shows
+ *     its front and intro); an open card (pf-flip-cards__item--open, the block pf-flip-cards--open) takes the whole
  *     grid, its back beside its details, and the other cards step aside until it closes.
  *   - pf-flip-cards--editing (an editor's preview): every face, one below the other, still.
  *
@@ -181,14 +182,20 @@ button.pf-flip-cards__card {
     display: none;
 }
 
+/* A card without details (pf-flip-cards__card--static) is no button: nothing focuses it and a tap is no
+   reliable :hover. It never turns: its front, then its intro (the back's picture and title repeat the front). */
+.pf-flip-cards:not(.pf-flip-cards--editing) .pf-flip-cards__card--static .pf-flip-cards__back > :not(.pf-flip-cards__intro) {
+    display: none;
+}
+
 /* Editing: every face, one below the other, the back set off by a line. */
 .pf-flip-cards--editing .pf-flip-cards__back {
     padding-top: 1rem;
     border-top: 1px dashed var(--pf-block-border, color-mix(in srgb, currentColor 20%, transparent));
 }
 
-/* The script ran: the faces lie on each other and turn. */
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card {
+/* The script ran: the faces of a card with details lie on each other and turn. */
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static) {
     display: grid;
     min-height: var(--pf-flip-cards-height, 20rem);
     padding: 0;
@@ -197,8 +204,8 @@ button.pf-flip-cards__card {
     perspective: 60rem;
 }
 
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__front,
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__back {
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static) .pf-flip-cards__front,
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static) .pf-flip-cards__back {
     grid-area: 1 / 1;
     justify-content: center;
     padding: var(--pf-flip-cards-padding, 1.5rem);
@@ -209,20 +216,20 @@ button.pf-flip-cards__card {
     transition: transform var(--pf-flip-cards-duration, 0.6s) ease-in-out;
 }
 
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__back {
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static) .pf-flip-cards__back {
     background: var(--pf-flip-cards-back, var(--pf-block-surface, transparent));
     transform: rotateY(180deg);
 }
 
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:hover .pf-flip-cards__front,
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:focus-visible .pf-flip-cards__front,
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__item--open .pf-flip-cards__front {
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static):hover .pf-flip-cards__front,
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static):focus-visible .pf-flip-cards__front,
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__item--open .pf-flip-cards__card:not(.pf-flip-cards__card--static) .pf-flip-cards__front {
     transform: rotateY(-180deg);
 }
 
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:hover .pf-flip-cards__back,
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:focus-visible .pf-flip-cards__back,
-.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__item--open .pf-flip-cards__back {
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static):hover .pf-flip-cards__back,
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static):focus-visible .pf-flip-cards__back,
+.pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__item--open .pf-flip-cards__card:not(.pf-flip-cards__card--static) .pf-flip-cards__back {
     transform: rotateY(0deg);
 }
 
@@ -255,8 +262,8 @@ button.pf-flip-cards__card {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__front,
-    .pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__back {
+    .pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static) .pf-flip-cards__front,
+    .pf-flip-cards[data-pf-flip-cards-ready] .pf-flip-cards__card:not(.pf-flip-cards__card--static) .pf-flip-cards__back {
         transition: none;
     }
 

@@ -525,7 +525,9 @@ the block gets `pf-flip-cards--editing` and no script: the front, the back (hint
 details show one below the other and stand still, so every field can be clicked.
 
 **Empty fields.** A card without a title is left out; with no card left the block renders nothing.
-A card without details is a plain box, not a button: it turns, but opens nothing and shows no hint.
+A card without details is a plain box (`pf-flip-cards__card--static`), not a button: it opens
+nothing, shows no hint and never turns, since nothing could focus it and a tap is no reliable hover.
+It shows its front with its intro below.
 A card with neither an icon nor an image (or an image the library no longer has) shows its title
 alone, with no empty frame.
 
