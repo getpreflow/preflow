@@ -647,14 +647,19 @@ black, so give it the text colour in your CSS:
 .pf-icon { width: 1.5em; height: 1.5em; fill: currentColor; }
 ```
 
-**What is taken out of a file.** The SVG goes straight into the page, so each file is cleaned when it
-is read: `<script>`, event handler attributes (`onload=` and the like), `<style>` elements and
-`style` attributes (a strict Content-Security-Policy blocks them in inline SVG anyway; style the icon
-from your CSS through `.pf-icon`), `<foreignObject>`, embedded
-documents, animations that set a link, and every `href`/`xlink:href` that leaves the document (only
-`#…` stays, as `<use href="#dot"/>` needs). Elements of another namespace (an editor's metadata) are
-dropped too. A file that is no valid XML, or that declares entities, gives nothing. Comments inside
-the `<svg>` stay.
+**What is kept of a file.** The SVG goes straight into the page, so each file is cleaned when it is
+read, and only the drawing is kept. The elements that stay are `svg`, `g`, `path`, `rect`, `circle`,
+`ellipse`, `line`, `polyline`, `polygon`, `defs`, `use`, `symbol`, `clipPath`, `mask`,
+`linearGradient`, `radialGradient`, `stop` and `pattern`. Every other element goes with everything
+inside it: `<script>`, `<style>`, `<text>`, `<title>` and `<desc>` (the icon is hidden from screen
+readers anyway), animations, links, images, `<foreignObject>`, and any HTML element. On the elements
+that stay, event handler attributes (`onload=` and the like), `style` attributes (a strict
+Content-Security-Policy blocks them in inline SVG; style the icon from your CSS through `.pf-icon`)
+and every `href`/`xlink:href` that leaves the document are removed (only `#…` stays, as
+`<use href="#dot"/>` needs). Elements of another namespace (an editor's metadata) go too. A comment
+stays only directly inside the `<svg>` and only when it holds no `<` or `>` (a licence's attribution
+does not); text and comments deeper down go. A file that is no valid XML, or that declares entities,
+gives nothing.
 
 **A set of your own.** Instead of a folder, a set can be a class implementing
 `Preflow\Fields\Icons\IconSet` (`names(): list<string>` and `svg(string $name): string`, '' for an
@@ -665,7 +670,7 @@ build the sets another way altogether, bind your own `Preflow\Fields\Icons\IconS
 
 **Font Awesome and other icon libraries.** You can copy SVG files from an icon library into your
 folder. Font Awesome Free's icons are licensed CC BY 4.0: keep the attribution comment that is inside
-each file (the cleaning keeps comments inside the `<svg>`), and keep the library's licence with your
+each file (the cleaning keeps a plain comment directly inside the `<svg>`, where Font Awesome puts it), and keep the library's licence with your
 site. The framework ships no icons.
 
 ## Adding a field type

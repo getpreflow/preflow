@@ -9,11 +9,12 @@ namespace Preflow\Fields\Icons;
  * (`^[a-z0-9][a-z0-9-]*$`, "arrow-up.svg" is "arrow-up") is an icon; other files are left out. A
  * folder that is not there has no icons.
  *
- * svg() is the file without what could run or load something: `<script>`, event handler attributes
- * (`onload=`…), styles (`<style>`, `style=`), `<foreignObject>`, and `href`/`xlink:href` that leave the document (only `#…` stays),
- * with `aria-hidden="true" focusable="false"` on the root `<svg>` (the icon is decorative: the text
- * next to it says what it means). A file that is no SVG (does not parse) is ''. Comments inside the
- * `<svg>` (a licence's attribution) stay.
+ * svg() is the file's drawing only (Svg::sanitize()): an allowlist of SVG elements (shapes, groups,
+ * definitions, gradients, clips, masks, patterns), without event handler and style attributes and
+ * `href`/`xlink:href` that leave the document (only `#…` stays), with `aria-hidden="true"
+ * focusable="false"` on the root `<svg>` (the icon is decorative: the text next to it says what it
+ * means). A file that is no SVG (does not parse) is ''. A plain comment directly inside the `<svg>`
+ * (a licence's attribution) stays.
  *
  * Names and icons are read once per instance (IconSets keeps one per set).
  *

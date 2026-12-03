@@ -15,19 +15,26 @@ final class Svg
 {
     private const string NAMESPACE = 'http://www.w3.org/2000/svg';
 
-    /** Elements that run code or embed other documents, and <style> (a strict CSP blocks it in inline SVG). */
-    private const array DROPPED = ['script', 'foreignobject', 'iframe', 'embed', 'object', 'style'];
-
-    private const array ANIMATIONS = ['animate', 'set', 'animatemotion', 'animatetransform'];
+    /**
+     * The elements an icon keeps (compared in lower case): shapes, groups, definitions, references,
+     * gradients, clips, masks and patterns. Everything else goes with its content: script, style,
+     * text, title and desc (the icon is aria-hidden), animations (one can set an href), links,
+     * images, and every HTML name (a browser's HTML parser leaves the SVG at some of them).
+     */
+    private const array ALLOWED = [
+        'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'defs', 'use',
+        'symbol', 'clippath', 'mask', 'lineargradient', 'radialgradient', 'stop', 'pattern',
+    ];
 
     /**
-     * The SVG without scripts, event handler attributes (on…), styles (`<style>` and style
-     * attributes: a strict CSP blocks them in inline SVG), foreignObject, embedded documents,
-     * animations of an href or a handler, processing instructions and links that leave the document
-     * (an href or xlink:href that does not start with "#"), and with aria-hidden="true"
-     * focusable="false" on the root. Elements of another namespace than the root's (an editor's
-     * metadata, HTML) are dropped too. '' when it is no SVG: XML that does not parse, a root that is
-     * no <svg>, or a document that declares entities.
+     * The SVG with only the elements of ALLOWED (in the root's namespace), without event handler
+     * attributes (on…), style attributes (a strict CSP blocks them in inline SVG) and links that
+     * leave the document (an href or xlink:href that does not start with "#"), and with
+     * aria-hidden="true" focusable="false" on the root. Comments stay only as direct children of the
+     * root (a licence's attribution) and only when an HTML parser cannot read them otherwise (no
+     * "<" or ">", not starting or ending with "-"); text, CDATA and processing instructions go.
+     * '' when it is no SVG: XML that does not parse, a root that is no <svg>, or a document that
+     * declares entities.
      */
     public static function sanitize(string $xml): string
     {
@@ -56,7 +63,7 @@ final class Svg
         if ($namespace !== null && $namespace !== self::NAMESPACE) {
             return '';
         }
-        self::clean($root, $namespace);
+        self::clean($root, $namespace, true);
         $root->setAttribute('aria-hidden', 'true');
         $root->setAttribute('focusable', 'false');
 
@@ -94,7 +101,7 @@ final class Svg
         return is_string($html) ? $html : '';
     }
 
-    private static function clean(\DOMElement $element, ?string $namespace): void
+    private static function clean(\DOMElement $element, ?string $namespace, bool $root = false): void
     {
         foreach (iterator_to_array($element->attributes) as $attribute) {
             $name = strtolower($attribute->localName ?? $attribute->nodeName);
@@ -104,27 +111,22 @@ final class Svg
             }
         }
         foreach (iterator_to_array($element->childNodes) as $child) {
-            if ($child instanceof \DOMProcessingInstruction) {
+            $keep = match (true) {
+                $child instanceof \DOMElement => $child->namespaceURI === $namespace && in_array(strtolower($child->localName ?? ''), self::ALLOWED, true),
+                $child instanceof \DOMComment => $root && self::plainComment($child->data),
+                default => false,
+            };
+            if (!$keep) {
                 $element->removeChild($child);
-                continue;
+            } elseif ($child instanceof \DOMElement) {
+                self::clean($child, $namespace);
             }
-            if (!$child instanceof \DOMElement) {
-                continue;
-            }
-            $name = strtolower($child->localName ?? '');
-            $animatesLink = in_array($name, self::ANIMATIONS, true) && self::animatesLink($child);
-            if ($child->namespaceURI !== $namespace || in_array($name, self::DROPPED, true) || $animatesLink) {
-                $element->removeChild($child);
-                continue;
-            }
-            self::clean($child, $namespace);
         }
     }
 
-    private static function animatesLink(\DOMElement $animation): bool
+    /** A comment an HTML parser reads as one comment: no "<" or ">", not starting or ending with "-". */
+    private static function plainComment(string $data): bool
     {
-        $target = strtolower(trim($animation->getAttribute('attributeName')));
-
-        return str_ends_with($target, 'href') || str_starts_with($target, 'on');
+        return !str_contains($data, '<') && !str_contains($data, '>') && !str_starts_with($data, '-') && !str_ends_with($data, '-');
     }
 }

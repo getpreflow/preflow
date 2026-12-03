@@ -108,6 +108,53 @@ final class FolderIconSetTest extends TestCase
         $this->assertStringContainsString('<rect width="4" height="4"/>', $svg);
     }
 
+    /** @return iterable<string, array{string}> a planted file whose markup leaves SVG in a browser's HTML parser, unless cleaned */
+    public static function breakouts(): iterable
+    {
+        $ns = 'xmlns="http://www.w3.org/2000/svg"';
+        yield 'p then noembed with a comment' => ["<svg {$ns}><p/><noembed><!--</noembed><img src=x onerror=alert(1)>--></noembed></svg>"];
+        yield 'title in desc with a comment' => ["<svg {$ns}><desc><title><!--</title><img src=x onerror=alert(1)>--></title></desc></svg>"];
+        yield 'img' => ["<svg {$ns}><rect width=\"2\" height=\"2\"/><img src=\"https://example.org/pixel.png\"/></svg>"];
+        yield 'meta refresh' => ["<svg {$ns}><meta http-equiv=\"refresh\" content=\"0;url=https://example.org/\"/><rect width=\"2\" height=\"2\"/></svg>"];
+        yield 'uppercase ATTRIBUTENAME' => ["<svg {$ns}><a><set ATTRIBUTENAME=\"href\" to=\"javascript:alert(1)\"/><rect width=\"2\" height=\"2\"/></a></svg>"];
+        yield 'abrupt comment at the top' => ["<svg {$ns}><!--><img src=x onerror=alert(1)>--><rect width=\"2\" height=\"2\"/></svg>"];
+        yield 'comment in a nested element' => ["<svg {$ns}><g><!-- </svg><img src=x onerror=alert(1)> --><rect width=\"2\" height=\"2\"/></g></svg>"];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('breakouts')]
+    public function test_in_a_browser_s_html_parser_every_element_of_an_icon_stays_svg(string $file): void
+    {
+        $this->write('planted.svg', $file);
+        $html = IconSets::fromConfig(['sets' => ['site' => 'icons']], $this->dir)->html('planted');
+
+        $doc = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><body>' . $html . '</body></html>', LIBXML_NOERROR);
+        $body = $doc->body;
+        $this->assertNotNull($body);
+        foreach ($body->querySelectorAll('*') as $element) {
+            $this->assertSame('http://www.w3.org/2000/svg', $element->namespaceURI, $element->localName . ' in ' . $html);
+        }
+        foreach (['onerror', 'alert', 'example.org', 'javascript:', '<set', '<img', '<meta', '<title', '<desc', '<noembed', '<p'] as $gone) {
+            $this->assertStringNotContainsStringIgnoringCase($gone, $html, $gone);
+        }
+    }
+
+    public function test_only_svg_drawing_elements_stay_and_comments_only_at_the_top(): void
+    {
+        $this->write('mixed.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><!-- Licence: CC BY 4.0 --><title>Box</title>'
+            . '<defs><linearGradient id="g"><stop offset="0"/></linearGradient><clipPath id="c"><circle cx="8" cy="8" r="8"/></clipPath></defs>'
+            . '<g clip-path="url(#c)"><!-- inner --><path d="M0 0h4v4z"/><polygon points="0,0 1,1 0,1"/><text>words</text></g></svg>');
+        $svg = (new FolderIconSet($this->dir . '/icons'))->svg('mixed');
+
+        $this->assertStringContainsString('<!-- Licence: CC BY 4.0 -->', $svg, 'the attribution stays');
+        $this->assertStringNotContainsString('inner', $svg, 'no comment below the top');
+        $this->assertStringNotContainsString('<title', $svg);
+        $this->assertStringNotContainsString('<text', $svg);
+        $this->assertStringNotContainsString('words', $svg);
+        foreach (['<linearGradient id="g"><stop offset="0"/></linearGradient>', '<clipPath id="c">', '<path d="M0 0h4v4z"/>', '<polygon '] as $kept) {
+            $this->assertStringContainsString($kept, $svg);
+        }
+    }
+
     public function test_a_file_that_is_no_svg_renders_nothing(): void
     {
         $this->write('broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg');
