@@ -271,6 +271,25 @@ final class DemoSeeder
                 'source' => $t('Feedback form', 'Rückmeldung'),
             ],
             [
+                '_uid' => 'b10000000000000d',
+                '_block' => 'quotes',
+                'columns' => '2',
+                'quotes' => [
+                    [
+                        '_uid' => 'b1000000000000d1',
+                        '_block' => 'quote',
+                        'quote' => $t('Posting took five minutes.', 'Die Ausschreibung dauerte fünf Minuten.'),
+                        'author' => 'A recruiter',
+                    ],
+                    [
+                        '_uid' => 'b1000000000000d2',
+                        '_block' => 'quote',
+                        'quote' => $t('I found my job on a Sunday morning.', 'Meine Stelle fand ich an einem Sonntagmorgen.'),
+                        'author' => 'A designer',
+                    ],
+                ],
+            ],
+            [
                 '_uid' => 'b100000000000008',
                 '_block' => 'video',
                 'video' => ['provider' => 'youtube', 'id' => 'aqz-KE-bpKQ', 'url' => 'https://youtu.be/aqz-KE-bpKQ', 'poster' => null],
@@ -316,6 +335,38 @@ final class DemoSeeder
                 ],
             ],
             [
+                '_uid' => 'b10000000000000e',
+                '_block' => 'icon_list',
+                'title' => $t('What you get', 'Was Sie bekommen'),
+                'columns' => '3',
+                'items' => [
+                    ['_uid' => 'b1000000000000e1', '_block' => 'icon_list_item', 'icon' => '', 'text' => $t('Jobs in every field', 'Stellen in jeder Branche')],
+                    ['_uid' => 'b1000000000000e2', '_block' => 'icon_list_item', 'icon' => '', 'text' => $t('Alerts by email', 'Benachrichtigungen per E-Mail')],
+                    ['_uid' => 'b1000000000000e3', '_block' => 'icon_list_item', 'icon' => '', 'text' => $t('No account needed to apply', 'Bewerben ohne Konto')],
+                ],
+            ],
+            [
+                '_uid' => 'b10000000000000f',
+                '_block' => 'flip_cards',
+                'columns' => '2',
+                'cards' => [
+                    [
+                        '_uid' => 'b1000000000000f1',
+                        '_block' => 'flip_card',
+                        'title' => $t('For employers', 'Für Arbeitgeber'),
+                        'intro' => $t('Post, edit and close your jobs.', 'Stellen ausschreiben, ändern und schliessen.'),
+                        'details' => $t('<ul><li>A job goes live after a review.</li><li>Applications come by email.</li></ul>', '<ul><li>Eine Stelle geht nach einer Prüfung online.</li><li>Bewerbungen kommen per E-Mail.</li></ul>'),
+                    ],
+                    [
+                        '_uid' => 'b1000000000000f2',
+                        '_block' => 'flip_card',
+                        'title' => $t('For applicants', 'Für Bewerbende'),
+                        'intro' => $t('Search, save and apply.', 'Suchen, merken und bewerben.'),
+                        'details' => $t('<p>Every job shows its salary range and where it is.</p>', '<p>Jede Stelle zeigt ihre Lohnspanne und ihren Ort.</p>'),
+                    ],
+                ],
+            ],
+            [
                 '_uid' => 'b10000000000000c',
                 '_block' => 'columns',
                 'columns' => [
@@ -324,6 +375,16 @@ final class DemoSeeder
                         'c1' => [['_uid' => 'b1000000000000c1', '_block' => 'text', 'body' => '<h2>Two columns</h2><p>The columns block holds other blocks in a column layout the site lists.</p>']],
                         'c2' => [['_uid' => 'b1000000000000c2', '_block' => 'text', 'body' => '<p>Below a width of its own, the columns stack, so it works in a narrow space as in a wide one.</p>']],
                     ],
+                ],
+            ],
+            [
+                '_uid' => 'b100000000000010',
+                '_block' => 'section',
+                'title' => $t('A section', 'Ein Abschnitt'),
+                'anchor' => 'section',
+                'menu_label' => $t('Section', 'Abschnitt'),
+                'blocks' => [
+                    ['_uid' => 'b100000000000101', '_block' => 'text', 'body' => '<p>A section groups blocks under a title, with an anchor for a one-page menu and a background the site names in <code>config/blocks.php</code>.</p>'],
                 ],
             ],
         );

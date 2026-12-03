@@ -172,23 +172,28 @@ final class BlockLibraryPageTest extends TestCase
         $this->assertEqualsCanonicalizing(['Sections', 'Jobs', 'News'], array_slice($groups, 0, 3), (string) json_encode($sections));
         $this->assertSame(['Content', 'Media', 'Layout'], array_slice($groups, 3), (string) json_encode($sections));
         $this->assertEqualsCanonicalizing(['hero', 'text'], $sections['Sections']);
-        $this->assertSame(['quote', 'call_to_action', 'cards', 'faq'], $sections['Content']);
+        $this->assertSame(['quote', 'quotes', 'call_to_action', 'cards', 'faq', 'icon_list', 'flip_cards'], $sections['Content']);
         $this->assertSame(['image', 'gallery', 'video', 'table'], $sections['Media']);
-        $this->assertSame(['columns', 'divider'], $sections['Layout']);
+        $this->assertSame(['columns', 'divider', 'section'], $sections['Layout']);
 
-        // A FAQ question and a card only inside their blocks.
+        // A FAQ question, a card, an icon list's item and a flip card only inside their blocks.
+        $nestedOnly = ['faq_item', 'card', 'icon_list_item', 'flip_card'];
         $nested = array_filter($offered, static fn (string $name): bool => $name !== 'sections', ARRAY_FILTER_USE_KEY);
         $only = [];
         foreach ($nested as $name => $groups) {
+            $keys = array_merge(...array_values($groups));
             if (str_ends_with($name, '[items]') || str_ends_with($name, '[cards]')) {
-                $only[substr($name, strrpos($name, '[') + 1, -1)] = array_merge(...array_values($groups));
+                $field = substr($name, strrpos($name, '[') + 1, -1);
+                $only[$field] = array_values(array_unique([...$only[$field] ?? [], ...$keys]));
+                sort($only[$field]);
             } else {
-                $this->assertNotContains('faq_item', array_merge(...array_values($groups)), $name);
-                $this->assertNotContains('card', array_merge(...array_values($groups)), $name);
+                foreach ($nestedOnly as $key) {
+                    $this->assertNotContains($key, $keys, $name);
+                }
             }
         }
         ksort($only);
-        $this->assertSame(['cards' => ['card'], 'items' => ['faq_item']], $only);
+        $this->assertSame(['cards' => ['card', 'flip_card'], 'items' => ['faq_item', 'icon_list_item']], $only);
     }
 
     /**

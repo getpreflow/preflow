@@ -43,13 +43,17 @@
                 "image",
                 "gallery",
                 "quote",
+                "quotes",
                 "call_to_action",
                 "cards",
+                "icon_list",
+                "flip_cards",
                 "video",
                 "table",
                 "faq",
                 "columns",
-                "divider"
+                "divider",
+                "section"
             ]
         }
     }
