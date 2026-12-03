@@ -695,7 +695,10 @@ readers anyway), animations, links, images, `<foreignObject>`, and any HTML elem
 that stay, event handler attributes (`onload=` and the like), `style` attributes (a strict
 Content-Security-Policy blocks them in inline SVG; style the icon from your CSS through `.pf-icon`)
 and every `href`/`xlink:href` that leaves the document are removed (only `#…` stays, as
-`<use href="#dot"/>` needs). Elements of another namespace (an editor's metadata) go too. A comment
+`<use href="#dot"/>` needs). So is any attribute whose value has a `url(…)` that leaves the
+document: `fill`, `stroke`, `mask`, `clip-path`, `filter`, `cursor` and the like keep `url(#…)`
+(a gradient, mask or clip in the same file) and lose `url(https://…)`, `url(//…)` or `url(data:…)`
+(an attribute with a CSS escape and a `(` goes as well, as an escaped `url` is still one). Elements of another namespace (an editor's metadata) go too. A comment
 stays only directly inside the `<svg>` and only when it holds no `<` or `>` (a licence's attribution
 does not); text and comments deeper down go. A file that is no valid XML, or that declares entities,
 gives nothing.

@@ -29,7 +29,8 @@ final class Svg
     /**
      * The SVG with only the elements of ALLOWED (in the root's namespace), without event handler
      * attributes (on…), style attributes (a strict CSP blocks them in inline SVG) and links that
-     * leave the document (an href or xlink:href that does not start with "#"), and with
+     * leave the document (an href or xlink:href that does not start with "#", any attribute with a
+     * url() that does not start with "#", such as fill or cursor), and with
      * aria-hidden="true" focusable="false" on the root. Comments stay only as direct children of the
      * root (a licence's attribution) and only when an HTML parser cannot read them otherwise (no
      * "<" or ">", not starting or ending with "-"); text, CDATA and processing instructions go.
@@ -105,7 +106,7 @@ final class Svg
     {
         foreach (iterator_to_array($element->attributes) as $attribute) {
             $name = strtolower($attribute->localName ?? $attribute->nodeName);
-            $external = $name === 'href' && !str_starts_with(trim($attribute->value), '#');
+            $external = ($name === 'href' && !str_starts_with(trim($attribute->value), '#')) || self::loadsElsewhere($attribute->value);
             if (str_starts_with($name, 'on') || $name === 'style' || $external) {
                 $element->removeAttributeNode($attribute);
             }
@@ -122,6 +123,27 @@ final class Svg
                 self::clean($child, $namespace);
             }
         }
+    }
+
+    /**
+     * Whether an attribute's value names another document through CSS url() (fill, mask, clip-path,
+     * filter, cursor and every other presentation attribute): each url() must point into this
+     * document ("url(#g)"). A value with a CSS escape and a "(" counts as one too, since an escaped
+     * "url" is still one.
+     */
+    private static function loadsElsewhere(string $value): bool
+    {
+        if (str_contains($value, '\\') && str_contains($value, '(')) {
+            return true;
+        }
+        preg_match_all('/url\(\s*[\'"]?\s*(.?)/i', $value, $m);
+        foreach ($m[1] as $first) {
+            if ($first !== '#') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** A comment an HTML parser reads as one comment: no "<" or ">", not starting or ending with "-". */

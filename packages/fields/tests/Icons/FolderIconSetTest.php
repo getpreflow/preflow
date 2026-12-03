@@ -108,6 +108,25 @@ final class FolderIconSetTest extends TestCase
         $this->assertStringContainsString('<rect width="4" height="4"/>', $svg);
     }
 
+    public function test_attributes_that_load_from_another_document_are_removed(): void
+    {
+        $this->write('loads.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" cursor="url(https://example.org/c.cur), auto">'
+            . '<defs><linearGradient id="g"><stop offset="0"/></linearGradient><mask id="m"/></defs>'
+            . '<rect width="4" height="4" fill="url(https://example.org/p.svg#p)"/>'
+            . '<rect width="5" height="5" MASK="URL( \'//example.org/m.svg#m\' )" filter="url(data:image/svg+xml,x)"/>'
+            . '<rect width="7" height="7" stroke="\\75 rl(https://example.org/e.svg#e)"/>'
+            . '<rect width="6" height="6" fill="url(#g)" mask="url( #m )" clip-path="url(#c)"/></svg>');
+        $svg = (new FolderIconSet($this->dir . '/icons'))->svg('loads');
+
+        $this->assertStringNotContainsString('example.org', $svg);
+        $this->assertStringNotContainsString('cursor=', $svg);
+        $this->assertStringNotContainsString('data:', $svg);
+        $this->assertStringContainsString('<rect width="4" height="4"/>', $svg);
+        $this->assertStringContainsString('<rect width="5" height="5"/>', $svg);
+        $this->assertStringContainsString('<rect width="7" height="7"/>', $svg, 'an escaped url() too');
+        $this->assertStringContainsString('<rect width="6" height="6" fill="url(#g)" mask="url( #m )" clip-path="url(#c)"/>', $svg, 'a reference inside the document stays');
+    }
+
     /** @return iterable<string, array{string}> a planted file whose markup leaves SVG in a browser's HTML parser, unless cleaned */
     public static function breakouts(): iterable
     {
