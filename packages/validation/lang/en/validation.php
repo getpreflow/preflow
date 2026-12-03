@@ -59,6 +59,10 @@ return [
     'location' => 'Must be a place with a latitude and a longitude, such as 47.3769, 8.5417.',
     'location_lat' => 'The latitude must be a number from -90 to 90 (north is positive), such as 47.3769.',
     'location_lng' => 'The longitude must be a number from -180 to 180 (east is positive), such as 8.5417.',
+    // The icon field (0.100; preflow/fields' ValidIcon): :icon, :set.
+    'icon' => 'The icon set has no icon ":icon"; choose one of its icons.',
+    'icon_set' => 'The icon set ":set" is not configured; name it in config/icons.php.',
+    'icon_none' => 'No icon set is configured.',
     'link' => [
         'kind' => 'Choose what the link points to: :kinds.',
         'target' => 'Choose or enter what the link points to.',

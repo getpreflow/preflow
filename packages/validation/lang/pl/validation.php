@@ -47,6 +47,9 @@ return [
     'location' => 'Musi być miejscem z szerokością i długością geograficzną, np. 47.3769, 8.5417.',
     'location_lat' => 'Szerokość geograficzna musi być liczbą od -90 do 90 (północ jest dodatnia), np. 47.3769.',
     'location_lng' => 'Długość geograficzna musi być liczbą od -180 do 180 (wschód jest dodatni), np. 8.5417.',
+    'icon' => 'Zestaw ikon nie ma ikony „:icon”; wybierz jedną z jego ikon.',
+    'icon_set' => 'Zestaw ikon „:set” nie jest skonfigurowany; dodaj go w config/icons.php.',
+    'icon_none' => 'Nie skonfigurowano żadnego zestawu ikon.',
     'link' => [
         'kind' => 'Wybierz, do czego prowadzi link: :kinds.',
         'target' => 'Wybierz lub wpisz, do czego prowadzi link.',

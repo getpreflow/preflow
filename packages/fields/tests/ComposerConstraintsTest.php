@@ -16,7 +16,8 @@ use PHPUnit\Framework\TestCase;
  * render's locale the template functions read; the floor data 0.91 needs). Data 0.93.0 (FieldKinds::value(),
  * the field values the twelve types register). Data 0.95.0 (Values\HoldsSearchText, which the link, table and
  * location values implement: the words they give to a type's search text). Blocks (optional, suggested) 0.91.0:
- * BlockFieldChecks, through which block fields' options are checked.
+ * BlockFieldChecks, through which block fields' options are checked. Validation 0.100.0 (the icon field's
+ * messages, "validation.icon", ".icon_set" and ".icon_none": an older validation would show their keys).
  */
 final class ComposerConstraintsTest extends TestCase
 {
@@ -28,7 +29,7 @@ final class ComposerConstraintsTest extends TestCase
             'preflow/blocks' => '<0.91.0',
             'preflow/core' => '<0.84.0',
             'preflow/data' => '<0.95.0',
-            'preflow/validation' => '<0.91.0',
+            'preflow/validation' => '<0.100.0',
             'preflow/view' => '<0.91.0',
         ], $composer['conflict'] ?? null);
         foreach ($composer['conflict'] as $package => $below) {

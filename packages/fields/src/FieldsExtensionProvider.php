@@ -6,6 +6,7 @@ namespace Preflow\Fields;
 
 use Preflow\Core\Context\Contexts;
 use Preflow\Data\Locales;
+use Preflow\Fields\Icons\IconSets;
 use Preflow\Fields\Values\Code;
 use Preflow\Fields\Values\DateRange;
 use Preflow\Fields\Values\DateTimeValue;
@@ -54,6 +55,10 @@ use Preflow\View\TemplateFunctionDefinition;
  * - location_data(value): a location field's {lat, lng, address}, or null;
  * - geo_href(value): its `geo:lat,lng` address (opens the map app on a phone), or null.
  *
+ * - icon(name, set = null, class = ''): an icon field's inline SVG (IconSets::html()) with
+ *   `class="pf-icon {class}"`, from the set named or the first of config/icons.php; '' (no markup)
+ *   for none or a name the set lacks (since 0.100.0).
+ *
  * value is the field's value as a template gets it (the stored object, or JSON text of it). The
  * locale is the render's (Contexts::current()->locale) unless given. A record link resolves
  * through the RecordAddresses bound when the function runs.
@@ -64,11 +69,15 @@ final class FieldsExtensionProvider implements TemplateExtensionProvider
 {
     private readonly EmbedOutput $embeds;
 
+    /** @var \Closure(): IconSets */
+    private readonly \Closure $iconSets;
+
     /**
      * @param \Closure(): ?RecordAddresses $addresses the bound RecordAddresses, asked on each call
      * @param (\Closure(): EmbedProviders)|null $providers the app's video hosts (default: YouTube and Vimeo)
      * @param (\Closure(): EmbedPlayer)|null $player the bound EmbedPlayer (default: PrivacyEmbedPlayer)
      * @param (\Closure(): ?AssetCollector)|null $assets the page's assets, for the player's script and rules
+     * @param (\Closure(): IconSets)|null $iconSets the app's icon sets (default: none; since 0.100.0)
      */
     public function __construct(
         private readonly \Closure $addresses,
@@ -76,7 +85,9 @@ final class FieldsExtensionProvider implements TemplateExtensionProvider
         ?\Closure $providers = null,
         ?\Closure $player = null,
         ?\Closure $assets = null,
+        ?\Closure $iconSets = null,
     ) {
+        $this->iconSets = $iconSets ?? static fn (): IconSets => new IconSets();
         $this->embeds = new EmbedOutput(
             $providers ?? EmbedProviders::lazyBuiltIn(),
             $player ?? static fn (): EmbedPlayer => new PrivacyEmbedPlayer(),
@@ -155,6 +166,11 @@ final class FieldsExtensionProvider implements TemplateExtensionProvider
             new TemplateFunctionDefinition(
                 name: 'geo_href',
                 callable: static fn (mixed $value): ?string => Location::fromStored($value)?->geoHref(),
+            ),
+            new TemplateFunctionDefinition(
+                name: 'icon',
+                callable: fn (mixed $name, ?string $set = null, string $class = ''): string => is_string($name) ? ($this->iconSets)()->html($name, $set, $class) : '',
+                isSafe: true,
             ),
             new TemplateFunctionDefinition(
                 name: 'json_data',

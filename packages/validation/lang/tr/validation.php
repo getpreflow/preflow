@@ -47,6 +47,9 @@ return [
     'location' => 'Enlem ve boylamı olan bir yer olmalıdır, örneğin 47.3769, 8.5417.',
     'location_lat' => 'Enlem -90 ile 90 arasında bir sayı olmalıdır (kuzey pozitiftir), örneğin 47.3769.',
     'location_lng' => 'Boylam -180 ile 180 arasında bir sayı olmalıdır (doğu pozitiftir), örneğin 8.5417.',
+    'icon' => 'Simge setinde ":icon" simgesi yok; setin simgelerinden birini seçin.',
+    'icon_set' => '":set" simge seti yapılandırılmamış; config/icons.php içinde tanımlayın.',
+    'icon_none' => 'Yapılandırılmış bir simge seti yok.',
     'link' => [
         'kind' => 'Bağlantının neyi gösterdiğini seçin: :kinds.',
         'target' => 'Bağlantının neyi gösterdiğini seçin veya girin.',

@@ -51,6 +51,9 @@ return [
     'location' => 'Doit être un lieu avec une latitude et une longitude, par exemple 47.3769, 8.5417.',
     'location_lat' => 'La latitude doit être un nombre de -90 à 90 (le nord est positif), par exemple 47.3769.',
     'location_lng' => 'La longitude doit être un nombre de -180 à 180 (l’est est positif), par exemple 8.5417.',
+    'icon' => 'Le jeu d’icônes n’a pas d’icône « :icon » ; choisissez l’une de ses icônes.',
+    'icon_set' => 'Le jeu d’icônes « :set » n’est pas configuré ; déclarez-le dans config/icons.php.',
+    'icon_none' => 'Aucun jeu d’icônes n’est configuré.',
     'link' => [
         'kind' => 'Choisissez la cible du lien : :kinds.',
         'target' => 'Choisissez ou saisissez la cible du lien.',

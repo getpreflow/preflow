@@ -1,13 +1,13 @@
 {
     "name": "preflow/fields",
-    "description": "Preflow fields — field types as core values: parsing, checks, storage and template helpers (link, email, phone, date and time, colour, video embed, table, code, JSON, location)",
+    "description": "Preflow fields — field types as core values: parsing, checks, storage and template helpers (link, email, phone, date and time, colour, video embed, table, code, JSON, location, icon)",
     "type": "library",
     "license": "MIT",
     "require": {
         "php": ">=8.4",
         "preflow/core": "^0.84.0 || @dev",
         "preflow/data": "^0.95.0 || @dev",
-        "preflow/validation": "^0.91.0 || @dev",
+        "preflow/validation": "^0.100.0 || @dev",
         "preflow/view": "^0.91.0 || @dev"
     },
     "require-dev": {
@@ -22,7 +22,7 @@
         "preflow/blocks": "<0.91.0",
         "preflow/core": "<0.84.0",
         "preflow/data": "<0.95.0",
-        "preflow/validation": "<0.91.0",
+        "preflow/validation": "<0.100.0",
         "preflow/view": "<0.91.0"
     },
     "autoload": {

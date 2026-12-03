@@ -47,6 +47,9 @@ return [
     'location' => 'Moet een plaats met een breedte- en lengtegraad zijn, bijvoorbeeld 47.3769, 8.5417.',
     'location_lat' => 'De breedtegraad moet een getal van -90 tot 90 zijn (noord is positief), bijvoorbeeld 47.3769.',
     'location_lng' => 'De lengtegraad moet een getal van -180 tot 180 zijn (oost is positief), bijvoorbeeld 8.5417.',
+    'icon' => 'De iconenset heeft geen icoon ":icon"; kies een van de iconen.',
+    'icon_set' => 'De iconenset ":set" is niet ingesteld; noem hem in config/icons.php.',
+    'icon_none' => 'Er is geen iconenset ingesteld.',
     'link' => [
         'kind' => 'Kies waarnaar de link verwijst: :kinds.',
         'target' => 'Kies of vul in waarnaar de link verwijst.',

@@ -47,6 +47,9 @@ return [
     'location' => 'Deve ser um local com latitude e longitude, por exemplo 47.3769, 8.5417.',
     'location_lat' => 'A latitude deve ser um número de -90 a 90 (norte é positivo), por exemplo 47.3769.',
     'location_lng' => 'A longitude deve ser um número de -180 a 180 (leste é positivo), por exemplo 8.5417.',
+    'icon' => 'O conjunto de ícones não tem o ícone ":icon"; escolha um dos seus ícones.',
+    'icon_set' => 'O conjunto de ícones ":set" não está configurado; declare-o em config/icons.php.',
+    'icon_none' => 'Nenhum conjunto de ícones está configurado.',
     'link' => [
         'kind' => 'Escolha para onde o link aponta: :kinds.',
         'target' => 'Escolha ou digite para onde o link aponta.',

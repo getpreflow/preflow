@@ -5,7 +5,7 @@ like, how it is checked, how it is stored and what a template does with it. All 
 without Folio. Folio only adds the editor input for each type.
 
 The types are `link`, `email`, `phone`, `color`, `code`, `json`, `datetime`, `time`, `daterange`,
-`embed` (a video), `table` and `location`; each is built the same way (see
+`embed` (a video), `table`, `location` and `icon` (0.100); each is built the same way (see
 [Adding a field type](#adding-a-field-type)).
 
 At a glance (each type's section below has the options, the checks and the template functions):
@@ -24,6 +24,7 @@ At a glance (each type's section below has the options, the checks and the templ
 | `embed` | an object: provider, id, url, poster | `embed`: `{provider, id, url, poster}` | no |
 | `table` | an object: head and rows | `table`: `{head, rows}` | its header and cells, when the type asks |
 | `location` | an object: lat, lng, address | `location`: `{lat, lng, address}` | its address, when the type asks |
+| `icon` | the icon's name as text | `string` | no |
 
 **What a value gives to search (0.95).** Loose search reads text fields. A structured value is no
 text, so by default it is not searched. A type that asks (`"searchValues": true`, or
@@ -96,7 +97,7 @@ The provider adds these functions to the app's template engine:
 
 `link_href`, `link_attrs`, `link_label`, `mailto_href`, `tel_href`, `code_html`, `datetime_local`,
 `time_format`, `daterange_start`, `daterange_end`, `embed_player`, `embed_data`, `table_html`,
-`table_data`, `location_data`, `geo_href`, `json_data`.
+`table_data`, `location_data`, `geo_href`, `json_data`, `icon` (0.100).
 
 They are not prefixed. When the site (or another package) adds a function of the same name, the
 order of registration decides: with Twig the one added first stays and the second stops the boot
@@ -588,6 +589,80 @@ the data README, "Searching structured values") finds a record by a table's head
 language of a cell) and a location's address; an embed gives no words, and neither do coordinates.
 Transfer and export carry the stored objects as they are. In a block the options go in the field's `config`
 (`#[BlockField(type: 'table', config: ['max_columns' => 2])]`); the checks apply there too.
+
+## Icons (0.100)
+
+An icon field holds the name of an icon from an icon set. A set is usually a folder of SVG files, one
+file per icon. You declare the sets in `config/icons.php`:
+
+```php
+<?php
+
+return [
+    'sets' => [
+        'site' => 'resources/icons',   // a folder, relative to the app root
+    ],
+];
+```
+
+The first set is the default. A field names its set with `"set"`, or leaves it out for the default:
+
+```json
+"symbol": {"type": "icon", "set": "site"}
+```
+
+In a block it is the same, with the option in `config`:
+
+```php
+#[BlockField(type: 'icon', label: 'Icon', config: ['set' => 'site'])]
+public ?string $icon = null;
+```
+
+**What the folder holds.** Every `*.svg` file whose name is lowercase letters, digits and dashes is an
+icon: `resources/icons/arrow-up.svg` is the icon `arrow-up`. Other files are left out, so
+`Arrow Up.svg` is not offered. The editor lists the names sorted.
+
+**What is stored.** The name as text (`"arrow-up"`), `null` when no icon is chosen. A save refuses a
+name the set does not have: "The icon set has no icon "nope"; choose one of its icons." Without
+`config/icons.php` there is no set, and a save with any icon is refused with "No icon set is
+configured." (an empty field still saves). The check runs on every write, with or without Folio, for
+a type's field and for a block's.
+
+**In templates.** `icon(name, set = null, class = '')` gives the icon's SVG inline, with
+`class="pf-icon …"` on the `<svg>`:
+
+```twig
+{{ icon(block.icon) }}
+{{ icon(feature.symbol, 'site', 'feature-icon') }}
+```
+
+An empty name or a name the set lacks gives nothing at all: no empty `<svg>`, so a card without an
+icon has no hole. The icon is marked decorative (`aria-hidden="true" focusable="false"`): put the
+words that say what it means next to it. The SVG keeps its own `fill`; a file without one is drawn in
+black, so give it the text colour in your CSS:
+
+```css
+.pf-icon { width: 1.5em; height: 1.5em; fill: currentColor; }
+```
+
+**What is taken out of a file.** The SVG goes straight into the page, so each file is cleaned when it
+is read: `<script>`, event handler attributes (`onload=` and the like), `<foreignObject>`, embedded
+documents, animations that set a link, and every `href`/`xlink:href` that leaves the document (only
+`#…` stays, as `<use href="#dot"/>` needs). Elements of another namespace (an editor's metadata) are
+dropped too. A file that is no valid XML, or that declares entities, gives nothing. Comments inside
+the `<svg>` stay.
+
+**A set of your own.** Instead of a folder, a set can be a class implementing
+`Preflow\Fields\Icons\IconSet` (`names(): list<string>` and `svg(string $name): string`, '' for an
+unknown name). Name the class in `config/icons.php` (`'brand' => App\Icons\BrandIcons::class`); the
+container builds it. Its SVG goes into the page as it returns it, so it must be markup you trust. To
+build the sets another way altogether, bind your own `Preflow\Fields\Icons\IconSets` before
+`FieldsServiceProvider` boots.
+
+**Font Awesome and other icon libraries.** You can copy SVG files from an icon library into your
+folder. Font Awesome Free's icons are licensed CC BY 4.0: keep the attribution comment that is inside
+each file (the cleaning keeps comments inside the `<svg>`), and keep the library's licence with your
+site. The framework ships no icons.
 
 ## Adding a field type
 

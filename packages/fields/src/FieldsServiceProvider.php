@@ -15,7 +15,9 @@ use Preflow\Data\Schema\ColumnKind;
 use Preflow\Data\TypeRegistry;
 use Preflow\Fields\Rules\ValidDateRange;
 use Preflow\Fields\Rules\ValidDateTime;
+use Preflow\Fields\Icons\IconSets;
 use Preflow\Fields\Rules\ValidEmbed;
+use Preflow\Fields\Rules\ValidIcon;
 use Preflow\Fields\Rules\ValidLink;
 use Preflow\Fields\Rules\ValidLocation;
 use Preflow\Fields\Rules\ValidPhone;
@@ -27,6 +29,7 @@ use Preflow\Fields\Values\Field\DateRangeValue;
 use Preflow\Fields\Values\Field\DateTimeValueKind;
 use Preflow\Fields\Values\Field\EmailValue;
 use Preflow\Fields\Values\Field\EmbedValue;
+use Preflow\Fields\Values\Field\IconValue;
 use Preflow\Fields\Values\Field\JsonValue;
 use Preflow\Fields\Values\Field\LinkValue;
 use Preflow\Fields\Values\Field\LocationValue;
@@ -52,6 +55,9 @@ use Preflow\View\TemplateEngineInterface;
  * (the embed's markup) and LocationPicker (a map in an editor) are the site's to bind, both
  * optional.
  *
+ * IconSets (0.100) is bound from config/icons.php (no file: no set); bind your own first to build
+ * the sets another way.
+ *
  * Its boot also checks the options of these types in every type's fields (kept in the boot
  * manifest), and with preflow/blocks it adds the same check for block fields (BlockFieldChecks),
  * so a misspelt option stops the boot with or without Folio.
@@ -64,6 +70,14 @@ final class FieldsServiceProvider extends ServiceProvider
 {
     public function register(Container $container): void
     {
+        // The icon sets of config/icons.php (0.100); a site may bind its own IconSets first.
+        if (!$container->bound(IconSets::class)) {
+            $container->singleton(IconSets::class, static function () use ($container): IconSets {
+                $app = $container->get(Application::class);
+
+                return IconSets::fromConfig($app->configFile('icons'), $app->basePath(), static fn (string $class): object => $container->get($class));
+            });
+        }
         if (!$container->bound(EmbedProviders::class)) {
             $container->singleton(EmbedProviders::class, static fn (): EmbedProviders => new EmbedProviders());
         }
@@ -95,6 +109,7 @@ final class FieldsServiceProvider extends ServiceProvider
 
                     return $addresses instanceof AssetImages ? $addresses : null;
                 },
+                static fn (): IconSets => $container->get(IconSets::class),
             );
             $types = $data->getTypeRegistry();
             if ($types !== null) {
@@ -117,6 +132,7 @@ final class FieldsServiceProvider extends ServiceProvider
                 static fn (): EmbedProviders => $container->get(EmbedProviders::class),
                 static fn (): EmbedPlayer => $container->bound(EmbedPlayer::class) ? $container->get(EmbedPlayer::class) : new PrivacyEmbedPlayer(),
                 static fn (): ?AssetCollector => $container->has(AssetCollector::class) ? $container->get(AssetCollector::class) : null,
+                static fn (): IconSets => $container->get(IconSets::class),
             );
             foreach ($provider->getTemplateFunctions() as $function) {
                 $engine->addFunction($function);
@@ -151,10 +167,12 @@ final class FieldsServiceProvider extends ServiceProvider
      *
      * @param (\Closure(): EmbedProviders)|null $embedProviders the app's video hosts, asked when a value is checked (default: YouTube and Vimeo)
      * @param (\Closure(): ?AssetImages)|null $images whether a poster is an image of the library (null: shape only)
+     * @param (\Closure(): IconSets)|null $iconSets the app's icon sets, asked when a value is checked (default: none; since 0.100.0)
      */
-    public static function registerKinds(FieldKinds $kinds, ?\Closure $embedProviders = null, ?\Closure $images = null): void
+    public static function registerKinds(FieldKinds $kinds, ?\Closure $embedProviders = null, ?\Closure $images = null, ?\Closure $iconSets = null): void
     {
         $embedProviders ??= EmbedProviders::lazyBuiltIn();
+        $iconSets ??= static fn (): IconSets => new IconSets();
 
         // link: an object ({kind, target, label, new_tab}), JSON text in an SQL column.
         $kinds->column('link', ColumnKind::Text);
@@ -222,5 +240,11 @@ final class FieldsServiceProvider extends ServiceProvider
         $kinds->column('location', ColumnKind::Text);
         $kinds->rules('location', static fn (array $config): array => [new ValidLocation()]);
         $kinds->value('location', new LocationValue());
+
+        // icon (0.100): the name of an icon of the field's "set" (config/icons.php; the first set
+        // without one), text; a name the set lacks is refused. Not searchable: a name is no word of the content.
+        $kinds->column('icon', ColumnKind::Text);
+        $kinds->rules('icon', static fn (array $config): array => [new ValidIcon($iconSets(), is_string($config['set'] ?? null) ? $config['set'] : null)]);
+        $kinds->value('icon', new IconValue());
     }
 }

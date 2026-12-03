@@ -20,7 +20,7 @@ namespace Preflow\Fields;
 final class FieldOptions
 {
     /** The field types of this package that take options or refuse "translatable". */
-    public const array TYPES = ['link', 'email', 'phone', 'color', 'code', 'json', 'datetime', 'time', 'daterange', 'embed', 'table', 'location'];
+    public const array TYPES = ['link', 'email', 'phone', 'color', 'code', 'json', 'datetime', 'time', 'daterange', 'embed', 'table', 'location', 'icon'];
 
     /**
      * The types a show_when may only test with "empty" or "filled": a structured value (an object)
@@ -99,6 +99,7 @@ final class FieldOptions
             'embed' => EmbedOptions::check($config, $embedProviders),
             'table' => TableOptions::check($config),
             'location' => self::checkLocation($config),
+            'icon' => self::checkIcon($config),
             'email', 'json' => self::refuseTranslatable($type, $config),
             default => null,
         };
@@ -138,6 +139,22 @@ final class FieldOptions
         self::refuseTranslatable('location', $config);
         if (array_key_exists('location', $config)) {
             throw new \LogicException('"location" holds options, but a location field takes none; remove "location". A map comes from a LocationPicker the site binds.');
+        }
+    }
+
+    /**
+     * An icon field takes "set" (0.100): the name of a set of config/icons.php, as text. Whether the
+     * set is configured is the value's check (ValidIcon), so a site without config/icons.php still
+     * boots.
+     *
+     * @param array<string, mixed> $config
+     */
+    private static function checkIcon(array $config): void
+    {
+        self::refuseTranslatable('icon', $config);
+        self::refuseNested('icon', $config, ['set']);
+        if (array_key_exists('set', $config) && $config['set'] !== null && (!is_string($config['set']) || trim($config['set']) === '')) {
+            throw new \LogicException('"set" must be the name of an icon set of config/icons.php, such as "site"; leave it out for the first set.');
         }
     }
 

@@ -51,6 +51,9 @@ return [
     'location' => 'Muss ein Ort mit Breiten- und Längengrad sein, z. B. 47.3769, 8.5417.',
     'location_lat' => 'Der Breitengrad muss eine Zahl von -90 bis 90 sein (Norden positiv), z. B. 47.3769.',
     'location_lng' => 'Der Längengrad muss eine Zahl von -180 bis 180 sein (Osten positiv), z. B. 8.5417.',
+    'icon' => 'Das Icon-Set hat kein Icon „:icon“; wähle eines seiner Icons.',
+    'icon_set' => 'Das Icon-Set „:set“ ist nicht eingerichtet; trage es in config/icons.php ein.',
+    'icon_none' => 'Es ist kein Icon-Set eingerichtet.',
     'link' => [
         'kind' => 'Wähle, worauf der Link zeigt: :kinds.',
         'target' => 'Wähle oder gib ein, worauf der Link zeigt.',

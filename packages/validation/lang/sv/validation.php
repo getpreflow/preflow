@@ -47,6 +47,9 @@ return [
     'location' => 'Måste vara en plats med latitud och longitud, till exempel 47.3769, 8.5417.',
     'location_lat' => 'Latituden måste vara ett tal från -90 till 90 (norr är positivt), till exempel 47.3769.',
     'location_lng' => 'Longituden måste vara ett tal från -180 till 180 (öster är positivt), till exempel 8.5417.',
+    'icon' => 'Ikonuppsättningen har ingen ikon ":icon"; välj en av dess ikoner.',
+    'icon_set' => 'Ikonuppsättningen ":set" är inte konfigurerad; ange den i config/icons.php.',
+    'icon_none' => 'Ingen ikonuppsättning är konfigurerad.',
     'link' => [
         'kind' => 'Välj vad länken pekar på: :kinds.',
         'target' => 'Välj eller skriv vad länken pekar på.',
