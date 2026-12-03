@@ -25,6 +25,8 @@ final class PrivacyMapTest extends TestCase
         $this->assertSame('Google Maps', $google->label());
         $this->assertSame('https://www.google.com/maps?q=47.3769,8.5417&z=15&output=embed', $google->embedUrl(new Location(47.3769, 8.5417)));
         $this->assertSame('https://www.google.com', $google->frameOrigin());
+        $this->assertSame('https://www.google.com/maps/search/?api=1&query=47.3769,8.5417', $google->placeUrl(new Location(47.3769, 8.5417)));
+        $this->assertSame('https://www.google.com/maps/search/?api=1&query=-33.5,0', $google->placeUrl(new Location(-33.5, 0.0)));
     }
 
     public function test_before_the_click_the_markup_has_no_iframe_and_no_provider_address_in_a_src(): void
@@ -33,14 +35,14 @@ final class PrivacyMapTest extends TestCase
 
         $this->assertStringNotContainsString('<iframe', $html);
         $this->assertStringNotContainsString('<template', $html);
-        $this->assertDoesNotMatchRegularExpression('~\s(src|srcset|href|poster)="https?://~', $html, 'nothing external is loaded or linked up front');
+        $this->assertDoesNotMatchRegularExpression('~\s(src|srcset|poster)="https?://~', $html, 'nothing external is loaded up front');
         $this->assertStringNotContainsString('<script', $html);
         $this->assertDoesNotMatchRegularExpression('~\son[a-z]+=|\sstyle=~i', $html);
         $this->assertStringContainsString('data-map-src="https://www.google.com/maps?q=47.3769,8.5417&amp;z=15&amp;output=embed"', $html);
         $this->assertStringContainsString('data-map-title="Our practice"', $html);
         $this->assertStringContainsString('Bahnhofplatz 1, Zürich', $html);
         $this->assertStringContainsString('<button type="button" class="preflow-map-load" data-preflow-map-load>Load map (Google Maps)</button>', $html);
-        $this->assertStringContainsString('<a class="preflow-map-open" href="geo:47.3769,8.5417">Open in maps</a>', $html);
+        $this->assertStringContainsString('<a class="preflow-map-open" href="https://www.google.com/maps/search/?api=1&amp;query=47.3769,8.5417" target="_blank" rel="noopener noreferrer">Open in maps</a>', $html);
         $this->assertStringContainsString('contacts Google Maps', $html);
     }
 
@@ -94,7 +96,7 @@ final class PrivacyMapTest extends TestCase
         $html = $map->html(self::PLACE, '', 'google', 'en');
 
         $this->assertStringNotContainsString('<button', $html, 'a button without its script would do nothing');
-        $this->assertStringContainsString('href="geo:47.3769,8.5417"', $html);
+        $this->assertStringContainsString('href="https://www.google.com/maps/search/?api=1&amp;query=47.3769,8.5417" target="_blank" rel="noopener noreferrer"', $html);
     }
 
     public function test_a_provider_the_site_adds_is_used_by_its_key_and_an_unknown_one_is_an_error(): void
@@ -104,6 +106,7 @@ final class PrivacyMapTest extends TestCase
             public function label(): string { return 'OpenStreetMap'; }
             public function embedUrl(Location $place): string { return 'https://www.openstreetmap.org/export/embed.html?mlat=' . $place->lat; }
             public function frameOrigin(): string { return 'https://www.openstreetmap.org'; }
+            public function placeUrl(Location $place): string { return 'https://www.openstreetmap.org/?mlat=' . $place->lat; }
         });
         $assets = new AssetCollector(new NonceGenerator());
         $map = new PrivacyMap(static fn (): MapProviders => $providers, static fn (): AssetCollector => $assets);

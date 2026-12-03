@@ -564,7 +564,7 @@ No map is drawn by default, in the editor or on the page: no map tiles, no third
 **A map that loads on a click: `location_map()`.** `{{ location_map(page.place, "Our practice") }}`
 prints a box with the address, a button "Load map (Google Maps)" ("Karte laden (Google Maps)" in
 German, "Charger la carte (Google Maps)" in French), a note that loading the map contacts the
-provider, and an "Open in maps" link (the `geo:` address). Until a visitor presses the button the
+provider, and an "Open in maps" link (the provider's own page for the place, in a new tab with `rel="noopener noreferrer"`; it loads nothing until clicked). `geo_href()` stays for sites that want a `geo:` link. Until a visitor presses the button the
 page loads **nothing** from the provider: there is no iframe, and the map's address waits in a
 `data-map-src` attribute. The click makes the iframe (it has the title and gets the focus) in place
 of the button. The title is optional (without one the frame is named by the address). A value with
@@ -591,7 +591,7 @@ return [
 A directive given there replaces the default one, so keep `'self'` and the video hosts you use.
 
 **Another map host.** Implement `Preflow\Fields\Maps\MapProvider` (`key()`, `label()`,
-`embedUrl(Location $place)` and `frameOrigin()`) and add it in a service provider's boot():
+`embedUrl(Location $place)`, `placeUrl(Location $place)` for the open link, and `frameOrigin()`) and add it in a service provider's boot():
 `$container->get(\Preflow\Fields\Maps\MapProviders::class)->add(new MyMaps());`. A template then
 asks for it by key, `location_map(page.place, "", "mymaps")`, and the site allows its `frameOrigin()`
 in `frame-src`. An unknown key is an error that lists the known ones.

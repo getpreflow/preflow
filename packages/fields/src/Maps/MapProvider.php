@@ -29,6 +29,9 @@ interface MapProvider
     /** The address of the embeddable map of $place: the iframe's src, loaded only after a click. */
     public function embedUrl(Location $place): string;
 
+    /** The address of the place on the provider's own site or app: the "Open in maps" link, which opens in a new tab and loads nothing until clicked. */
+    public function placeUrl(Location $place): string;
+
     /** The origin the iframe loads from ("https://www.google.com"): what the site allows in `frame-src`. */
     public function frameOrigin(): string;
 }

@@ -11,15 +11,14 @@ use Preflow\View\JsPosition;
 /**
  * The click-to-load map (what location_map() prints): the address, a button the visitor clicks to
  * load the provider's map, a note that loading contacts the provider, and a link that opens the
- * place in the phone's map app. Before the click the page holds no iframe and no address of the
- * provider in any src or href: the map's address waits in a data attribute, and the script
+ * place on the provider's site in a new tab (loads nothing until clicked). Before the click the page holds no iframe and no provider address in any src: the map's address waits in a data attribute, and the script
  * (assets/map.js) makes the iframe on the click.
  *
  *     <div class="preflow-map" data-preflow-map data-provider="google" data-map-src="…" data-map-title="…">
  *       <p class="preflow-map-address">Bahnhofplatz 1, Zürich</p>   (when there is an address)
  *       <p class="preflow-map-note" data-preflow-map-note>Loading the map contacts Google Maps.</p>
  *       <button type="button" class="preflow-map-load" data-preflow-map-load>Load map (Google Maps)</button>
- *       <a class="preflow-map-open" href="geo:47.3769,8.5417">Open in maps</a>
+ *       <a class="preflow-map-open" href="https://www.google.com/maps/search/?api=1&amp;query=47.3769,8.5417" target="_blank" rel="noopener noreferrer">Open in maps</a>
  *     </div>
  *
  * No inline handler and no style attribute: the script and the few layout rules (assets/map.css)
@@ -68,7 +67,7 @@ final class PrivacyMap
         $text = fn (string $key): string => strtr(self::raw($key, $locale), [':provider' => $host->label()]);
         $e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
         $assets = ($this->assets)();
-        $open = '<a class="preflow-map-open" href="' . $e($place->geoHref()) . '">' . $e($text('open')) . '</a>';
+        $open = '<a class="preflow-map-open" href="' . $e($host->placeUrl($place)) . '" target="_blank" rel="noopener noreferrer">' . $e($text('open')) . '</a>';
         $address = $place->address !== null ? '<p class="preflow-map-address">' . $e($place->address) . '</p>' : '';
 
         if ($assets === null) {

@@ -29,6 +29,11 @@ final class GoogleMaps implements MapProvider
         return 'https://www.google.com/maps?q=' . Location::coordinate($place->lat) . ',' . Location::coordinate($place->lng) . '&z=15&output=embed';
     }
 
+    public function placeUrl(Location $place): string
+    {
+        return 'https://www.google.com/maps/search/?api=1&query=' . Location::coordinate($place->lat) . ',' . Location::coordinate($place->lng);
+    }
+
     public function frameOrigin(): string
     {
         return 'https://www.google.com';
