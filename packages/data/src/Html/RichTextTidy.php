@@ -16,15 +16,18 @@ namespace Preflow\Data\Html;
  *   inside formatting: "<p><em><br>Text" becomes "<p><em>Text").
  * - A <div> paragraph at the top level (no attributes, only text and inline content in it)
  *   becomes a <p>, without the line breaks at its end; line breaks inside stay. An empty one
- *   in the middle becomes "<p><br></p>": an empty line between paragraphs may be meant.
+ *   in the middle becomes a <p> with the same content ("<div><br></div>" becomes "<p><br></p>",
+ *   "<div></div>" becomes "<p></p>"): an empty line between paragraphs may be meant.
  *
  * Everything else stays as it is: text, links, lists, headings, attributes, empty paragraphs
  * between others, a <div> with attributes or with blocks in it, and a bold line stays a bold
  * paragraph (no heading is guessed). HTML that needs none of this comes back byte for byte; HTML
  * that does is parsed as HTML5 (Dom\HTMLDocument, UTF-8) and written again, so entities stay
- * entities ("&amp;", "&lt;", "&nbsp;"). A second tidy() changes nothing.
+ * entities ("&amp;", "&lt;", "&nbsp;"), and a <pre> keeps the line break it starts with. A
+ * second tidy() changes nothing. HTML in which nothing could change (mayChange(): no <div>, no
+ * line break, no no-break space, no empty paragraph) is not parsed at all.
  *
- * Every rich text write runs it (RichTextValue, before the HtmlCleaner cleans the result again);
+ * Every rich text write runs it through stored() (RichTextValue: tidied, then cleaned);
  * `preflow richtext:check` lists stored values it would change (RichTextCheck).
  *
  * @since 0.102.2
@@ -69,10 +72,48 @@ final class RichTextTidy
         return self::run($html)[1];
     }
 
+    /**
+     * What every rich text write stores (RichTextValue's write step): $html tidied, then cleaned
+     * with $cleaner; tidied and cleaned once more when the cleaned text still has something to
+     * tidy (the cleaner removed what made a paragraph look full). Clean HTML comes back as the
+     * cleaner writes it, and a second call keeps its bytes. Compare a text with what a write
+     * stored through this, not through the cleaner alone.
+     */
+    public static function stored(HtmlCleaner $cleaner, string $html): string
+    {
+        if ($html === '') {
+            return '';
+        }
+        $clean = $cleaner->clean(self::tidy($html));
+        $again = self::tidy($clean);
+
+        return $again === $clean ? $clean : $cleaner->clean($again);
+    }
+
+    /**
+     * Whether tidy() could change $html, decided without parsing it: false when it holds no
+     * <div, no <br, no no-break space (as a character or an entity), no paragraph without text
+     * ("<p></p>", "<p> <strong></strong> </p>") and as many </p> as <p> (a stray </p> is parsed
+     * as an empty paragraph). True says only "parse it to know".
+     */
+    public static function mayChange(string $html): bool
+    {
+        if (trim($html, self::SPACE) === '' || !str_contains($html, '<')) {
+            return false;
+        }
+
+        return stripos($html, '<div') !== false
+            || stripos($html, '<br') !== false
+            || str_contains($html, "\u{a0}")
+            || preg_match('~&(?:nbsp|#0*160|#x0*a0);~i', $html) === 1
+            || preg_match('~<p(?:[\s/][^>]*)?>(?:\s|<[^>]*>)*</p\s*>~i', $html) === 1
+            || preg_match_all('~<p[\s>/]~i', $html) !== preg_match_all('~</p\s*>~i', $html);
+    }
+
     /** @return array{0: string, 1: list<string>} */
     private static function run(string $html): array
     {
-        if (trim($html, self::SPACE) === '' || !str_contains($html, '<')) {
+        if (!self::mayChange($html)) {
             return [$html, []];
         }
         $doc = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><head></head><body>' . $html . '</body></html>', LIBXML_NOERROR, 'UTF-8');
@@ -102,6 +143,13 @@ final class RichTextTidy
         $reasons = array_keys(array_filter([self::LEADING => $leading, self::TRAILING => $trailing, self::DIV_PARAGRAPHS => $divs]));
         if ($reasons === []) {
             return [$html, []];
+        }
+        // The parse drops the line break right after <pre> (and <textarea>, <listing>), and the
+        // serialiser does not write one: given back, a block that starts with a line break keeps it.
+        foreach ($body->querySelectorAll('pre, textarea, listing') as $block) {
+            if ($block->firstChild instanceof \Dom\Text && str_starts_with($block->firstChild->data, "\n")) {
+                $block->firstChild->data = "\n" . $block->firstChild->data;
+            }
         }
         $out = $body->innerHTML;
 

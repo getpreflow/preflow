@@ -20,9 +20,10 @@ use Preflow\Data\Values\ListsRichText;
  * string of a map (a translatable field's locales); any other value passes through unchanged.
  *
  * Since 0.102.2 the two write steps (toStored(), clean()) also tidy what an editor left
- * (Html\RichTextTidy: empty lines at the start and end, <div> paragraphs): cleaned, tidied, and
- * cleaned once more when the tidy changed something, so what is stored is always in the cleaner's
- * form and saving it again keeps its bytes. toOutput() does not tidy: stored text renders as
+ * (Html\RichTextTidy: empty lines at the start and end, <div> paragraphs), through
+ * RichTextTidy::stored(): tidied, then cleaned, so what is stored is always in the cleaner's form
+ * and saving it again keeps its bytes. Code that compares a text with what a write stored uses
+ * RichTextTidy::stored() too. toOutput() does not tidy: stored text renders as
  * stored until it is saved again (`preflow richtext:check --fix` rewrites it at once). Rich text
  * in blocks is the exception: preflow/blocks cleans a block's values with clean() also on the
  * way to the template (CoreBlockTextCleaner), so it renders tidied.
@@ -72,14 +73,11 @@ final class RichTextValue implements FieldValue, CleansOnWrite, DescribesShapes,
         return CoreValues::shapes('rich_text');
     }
 
-    /** cleaned(), with each string also tidied (RichTextTidy) and cleaned again when the tidy changed it. */
+    /** Each string as a write stores it (RichTextTidy::stored(): tidied, then cleaned), at every depth. */
     private function tidied(mixed $value): mixed
     {
         if (is_string($value)) {
-            $clean = $this->cleaned($value);
-            $tidy = RichTextTidy::tidy($clean);
-
-            return $tidy === $clean ? $clean : $this->cleaned($tidy);
+            return RichTextTidy::stored(($this->cleaner)(), $value);
         }
         if (is_array($value)) {
             return array_map($this->tidied(...), $value);

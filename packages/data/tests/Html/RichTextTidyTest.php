@@ -123,4 +123,65 @@ final class RichTextTidyTest extends TestCase
     {
         $this->assertSame("<p>Eins</p>\n<p>Zwei</p>", RichTextTidy::tidy("<p><br></p>\n<p>Eins</p>\n<p>Zwei</p>\n<p><br></p>\n"));
     }
+
+    /** @return iterable<string, array{string}> */
+    public static function nothingToLookAt(): iterable
+    {
+        yield 'paragraphs' => ['<P>Eins &amp; zwei</P><p>Drei &#039;vier&#039;</p>'];
+        yield 'a list' => ['<ul><li>Eins</li></ul>'];
+        yield 'a heading and a quote' => ['<h1>Titel</h1><blockquote>Zitat</blockquote>'];
+        yield 'a pre' => ["<pre>\n\ncode</pre>"];
+    }
+
+    /** The cheap check (no parse) passes HTML through that holds nothing a tidy could change. */
+    #[DataProvider('nothingToLookAt')]
+    public function test_html_without_anything_to_tidy_needs_no_parse(string $html): void
+    {
+        $this->assertFalse(RichTextTidy::mayChange($html));
+        $this->assertSame($html, RichTextTidy::tidy($html));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function worthALook(): iterable
+    {
+        yield 'a div' => ['<DIV>x</DIV>'];
+        yield 'a break' => ['<p>x<BR></p>'];
+        yield 'a no-break space entity' => ['<p>&NBSP;</p><p>x</p>'];
+        yield 'a numeric one' => ['<p>&#160;</p><p>x</p>'];
+        yield 'a hex one' => ['<p>&#xA0;</p><p>x</p>'];
+        yield 'the character' => ["<p>\u{a0}</p><p>x</p>"];
+        yield 'an empty paragraph' => ['<p></p><p>x</p>'];
+        yield 'an empty paragraph with formatting and attributes' => ['<p class="a"> <strong></strong> </p><p>x</p>'];
+        yield 'a stray closing tag (the parser makes an empty paragraph of it)' => ['<p>x</p></p>'];
+    }
+
+    #[DataProvider('worthALook')]
+    public function test_html_that_may_hold_leftovers_is_parsed(string $html): void
+    {
+        $this->assertTrue(RichTextTidy::mayChange($html));
+    }
+
+    public function test_a_pre_keeps_its_leading_line_break_when_the_value_is_tidied(): void
+    {
+        $this->assertSame("<p>a</p><pre>\n\nx</pre>", RichTextTidy::tidy("<p>a</p><pre>\n\nx</pre><p><br></p>"));
+        // One line break right after <pre> is no content in HTML (the browser drops it): the text is "x" either way.
+        $this->assertSame("<pre>x</pre>", RichTextTidy::tidy("<p><br></p><pre>\nx</pre>"));
+    }
+
+    /** stored(): what a write stores, tidied and in the cleaner's form, its bytes kept by a second call. */
+    public function test_stored_is_the_write_step(): void
+    {
+        $cleaner = \Preflow\Data\Html\SymfonyHtmlCleaner::standard();
+
+        $stored = RichTextTidy::stored($cleaner, "<div><br>it's<br>so<br><br></div><p><br></p>");
+
+        $this->assertSame('<p>it&#039;s<br />so</p>', $stored);
+        $this->assertSame($stored, RichTextTidy::stored($cleaner, $stored));
+        $this->assertSame('', RichTextTidy::stored($cleaner, ''));
+        $this->assertSame(
+            $cleaner->clean("<p>a</p><pre>\n\nx</pre>"),
+            RichTextTidy::stored($cleaner, "<p>a</p><pre>\n\nx</pre><p><br></p>"),
+            'a pre loses no more than the cleaner alone takes',
+        );
+    }
 }
