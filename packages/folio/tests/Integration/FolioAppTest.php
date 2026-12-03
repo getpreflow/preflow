@@ -1763,6 +1763,101 @@ final class FolioAppTest extends TestCase
         $this->assertStringContainsString('[cover_ids][]" value="2026/10/' . str_repeat('e', 32) . '.png"', $body);
     }
 
+    /**
+     * Duplicate posts the whole list the card is in (hx-include="closest [data-blocks-list]"), as
+     * the browser sends it: the list's _order and every card's inputs.
+     *
+     * @param array<string, mixed> $list
+     */
+    private function duplicateFromList(string $name, string $uid, array $list, string $id): \Psr\Http\Message\ResponseInterface
+    {
+        $body = [];
+        $level = &$body;
+        foreach ((function (string $name): array {
+            preg_match_all('/\[([^\]]+)\]/', $name, $m);
+
+            return [strtok($name, '['), ...$m[1]];
+        })($name) as $key) {
+            $level[$key] = [];
+            $level = &$level[$key];
+        }
+        $level = $list;
+        unset($level);
+
+        return $this->app()->handle((new \Nyholm\Psr7\Factory\Psr17Factory())
+            ->createServerRequest('POST', '/folio/_blocks/duplicate?' . http_build_query(['name' => $name, 'uid' => $uid, 'locale' => 'en', 'depth' => substr_count($name, '['), 'type' => 'page', 'id' => $id]))
+            ->withHeader('Sec-Fetch-Site', 'same-origin')
+            ->withParsedBody($body));
+    }
+
+    public function test_duplicate_with_the_whole_list_posted_copies_only_the_one_card(): void
+    {
+        $this->enableBlocks();
+        $a = 'aaaaaaaaaaaaaaaa';
+        $b = 'bbbbbbbbbbbbbbbb';
+        $id = $this->createPage(['title' => 'About', 'slug' => 'about', 'body' => 'b', 'status' => 'published',
+            'sections' => ['_order' => [$a, $b], $a => ['_block' => 'hero', 'headline' => 'First', 'intro' => 'I'], $b => ['_block' => 'hero', 'headline' => 'Second', 'intro' => 'J']]]);
+
+        $edit = (string) $this->get('/folio/page/' . $id . '/edit')->getBody();
+        $this->assertStringContainsString('hx-include="closest [data-blocks-list], [name=_csrf_token]"', $edit);
+
+        $res = $this->duplicateFromList('sections', $b, ['_order' => [$a, $b],
+            $a => ['_block' => 'hero', 'headline' => 'First', 'intro' => 'I'],
+            $b => ['_block' => 'hero', 'headline' => 'Second, edited', 'intro' => 'J']], $id);
+        $body = (string) $res->getBody();
+
+        $this->assertSame(200, $res->getStatusCode(), $body);
+        $this->assertSame(1, preg_match_all('#data-block-uid="[a-f0-9]{16}"#', $body), 'one card');
+        $this->assertStringContainsString('value="Second, edited"', $body, 'the posted values of the card copied');
+        $this->assertStringNotContainsString('First', $body, 'its neighbour is not copied');
+        $this->assertStringNotContainsString($a, $body);
+        $this->assertStringNotContainsString($b, $body);
+    }
+
+    public function test_duplicate_in_a_nested_list_copies_the_nested_card(): void
+    {
+        $this->enableBlocks(extraClasses: [\Preflow\Folio\Tests\Fixtures\Blocks\SectionBlock\SectionBlock::class], allowedExtra: ['section']);
+        $a = 'aaaaaaaaaaaaaaaa';
+        $c = 'cccccccccccccccc';
+        $d = 'dddddddddddddddd';
+        $id = $this->createPage(['title' => 'About', 'slug' => 'about', 'body' => 'b', 'status' => 'published',
+            'sections' => ['_order' => [$a], $a => ['_block' => 'section', 'heading' => 'Outer',
+                'items' => ['_order' => [$c, $d], $c => ['_block' => 'hero', 'headline' => 'One', 'intro' => 'I'], $d => ['_block' => 'hero', 'headline' => 'Two', 'intro' => 'J']]]]]);
+
+        $name = 'sections[' . $a . '][items]';
+        $res = $this->duplicateFromList($name, $d, ['_order' => [$c, $d],
+            $c => ['_block' => 'hero', 'headline' => 'One', 'intro' => 'I'],
+            $d => ['_block' => 'hero', 'headline' => 'Two, edited', 'intro' => 'J']], $id);
+        $body = (string) $res->getBody();
+
+        $this->assertSame(200, $res->getStatusCode(), $body);
+        $this->assertSame(1, preg_match_all('#data-block-uid="([a-f0-9]{16})"#', $body, $m), 'one card');
+        $this->assertStringContainsString('name="' . $name . '[' . $m[1][0] . '][headline]"', $body, 'the copy is named inside the nested list');
+        $this->assertStringContainsString('value="Two, edited"', $body);
+        $this->assertStringNotContainsString('value="One"', $body, 'its neighbour is not copied');
+        $this->assertStringNotContainsString('Outer', $body, 'nor the section around it');
+        $this->assertStringNotContainsString($d, $body);
+    }
+
+    public function test_duplicate_of_a_section_gives_the_copy_the_next_free_anchor_of_the_list(): void
+    {
+        $this->enableBlocks(extraClasses: [\Preflow\Folio\Tests\Fixtures\Blocks\AnchoredSectionBlock::class], allowedExtra: ['anchored']);
+        $a = 'aaaaaaaaaaaaaaaa';
+        $b = 'bbbbbbbbbbbbbbbb';
+        $section = static fn (string $hash, string $heading): array => ['_block' => 'anchored', 'heading' => $heading, 'hash' => $hash, 'nav' => 'Menu'];
+        $id = $this->createPage(['title' => 'About', 'slug' => 'about', 'body' => 'b', 'status' => 'published',
+            'sections' => ['_order' => [$a], $a => $section('kontakt', 'Contact')]]);
+        $hash = static fn (string $html): ?string => preg_match('#name="sections\[[a-f0-9]{16}\]\[hash\]"[^>]*value="([^"]*)"#', $html, $m) === 1 ? $m[1] : null;
+
+        $res = $this->duplicateFromList('sections', $a, ['_order' => [$a], $a => $section('kontakt', 'Contact')], $id);
+        $this->assertSame(200, $res->getStatusCode(), (string) $res->getBody());
+        $this->assertSame('kontakt-2', $hash((string) $res->getBody()));
+
+        // The copy of the first, once the list holds kontakt-2 too (saved or not): kontakt-3.
+        $res = $this->duplicateFromList('sections', $a, ['_order' => [$a, $b], $a => $section('kontakt', 'Contact'), $b => $section('kontakt-2', 'Contact')], $id);
+        $this->assertSame('kontakt-3', $hash((string) $res->getBody()));
+    }
+
     public function test_duplicate_rejects_bad_input(): void
     {
         $this->enableBlocks();
