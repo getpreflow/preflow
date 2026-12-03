@@ -29,6 +29,27 @@ final class BlockLists
     /** The field type that holds a layout from a named set and a list of blocks per area (since 0.92). */
     public const string AREAS = 'areas';
 
+    /**
+     * The reserved key of a block its editor took off the page (since 0.101.0), beside "_uid" and
+     * "_block": "_hidden": true keeps the block in the stored list, but it is not rendered (nor the
+     * blocks nested in it), has no menu entry and is left out of the values templates read. Any
+     * other value shows the block; toStored() drops "_hidden" unless it is true.
+     *
+     * @since 0.101.0
+     */
+    public const string HIDDEN = '_hidden';
+
+    /**
+     * Whether its editor hid the block ("_hidden": true; only true hides).
+     *
+     * @param array<mixed> $block
+     * @since 0.101.0
+     */
+    public static function isHidden(array $block): bool
+    {
+        return ($block[self::HIDDEN] ?? null) === true;
+    }
+
     /** Whether a field of this type holds block lists, whatever its value. */
     public static function holds(TypeFieldDefinition $field): bool
     {

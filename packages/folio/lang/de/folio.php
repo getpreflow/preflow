@@ -534,6 +534,10 @@ return [
         'expand_all' => 'Alle aufklappen',
         'search' => 'Block hinzufügen – zum Filtern tippen :count',
         'no_match' => 'Kein Block passt zu „:query“.',
+        // The hide switch (0.101): a block kept in the list but left off the page.
+        'hide' => 'Ausblenden',
+        'show' => 'Einblenden',
+        'hidden' => 'Ausgeblendet',
     ],
     // The page layout editor (0.92): the picker, a pinned page's fixed layout, the panel of blocks a layout does not show.
     'page_layouts' => [

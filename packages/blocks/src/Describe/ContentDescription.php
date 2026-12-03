@@ -51,7 +51,8 @@ use Preflow\Data\Values\DescribesShapes;
  *
  * - "layout_key": a key of "layouts" (a string), or null for the type's default;
  * - "area_map": an object of area name => list of blocks, each block an object with "_uid",
- *   "_block" (a key of "blocks") and its fields (a translatable one a map of locale => value).
+ *   "_block" (a key of "blocks") and its fields (a translatable one a map of locale => value);
+ *   since 0.101 a block with "_hidden": true is hidden by its editor (kept, not on the page).
  *
  * In the one description (forType(), since 0.93) a type's "layouts" also has "output", the keys
  * the read output gives (RecordOutput with LayoutResource as its part) and their shapes:
@@ -90,7 +91,7 @@ final readonly class ContentDescription implements DescriptionContributor, Descr
      */
     public const array SHAPES = [
         'layout_key' => 'A key of "layouts" (a string), or null for the type\'s default.',
-        'area_map' => 'An object of area name => list of blocks, each block an object with "_uid", "_block" (a key of "blocks") and its fields (a translatable one a map of locale => value).',
+        'area_map' => 'An object of area name => list of blocks, each block an object with "_uid", "_block" (a key of "blocks") and its fields (a translatable one a map of locale => value). A block with "_hidden": true is hidden by its editor: kept, but not on the page.',
     ];
 
     /**

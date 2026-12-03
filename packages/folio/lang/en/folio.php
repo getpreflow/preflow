@@ -550,6 +550,10 @@ return [
         'expand_all' => 'Expand all',
         'search' => 'Add a block — type to filter :count',
         'no_match' => 'No block matches “:query”.',
+        // The hide switch (0.101): a block kept in the list but left off the page.
+        'hide' => 'Hide',
+        'show' => 'Show',
+        'hidden' => 'Hidden',
     ],
     // The page layout editor (0.92): the picker, a pinned page's fixed layout, the panel of blocks a layout does not show.
     'page_layouts' => [

@@ -34,7 +34,8 @@ use Preflow\Validation\ValidatorFactory;
  * declares, and a key its block does not declare, are kept as given.
  *
  * - toStored(): a list (or its JSON text) with each block's fields through their toStored(); any
- *   other input passes through for the rules.
+ *   other input passes through for the rules. A block's "_hidden" (since 0.101, BlockLists::HIDDEN)
+ *   is kept when true and dropped otherwise, so a block shown again stores nothing.
  * - toOutput(): the stored list (JSON text on SQL included) as BlockRegistry::visibleBlock() reads
  *   it (a field its show_when hides is null), each field through its toOutput(); none is [], and
  *   so is a stored value that is no list (reading never writes: it stays as stored). A field
@@ -46,7 +47,8 @@ use Preflow\Validation\ValidatorFactory;
  *   anywhere in the list refused (0.95, validation.layout.uid_twice as LayoutInput's). Folio's
  *   form builds its value itself and edits such fields.
  * - clean() (on every typed write, StoredCleaning): each block's fields cleaned that clean on
- *   write (rich text), in every list the value holds (BlockLists::map()); a clean value comes back
+ *   write (rich text), in every list the value holds (BlockLists::map()), and (since 0.101) a
+ *   "_hidden" that is not true dropped, as toStored() drops it; a clean value comes back
  *   as given, the same array or the same JSON text, so its bytes and the change date stay; a
  *   cleaned JSON text stays JSON text.
  * - references(): the records every block field references (ListsReferences), by target type, each
@@ -73,7 +75,7 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
     private const array TEXT_KINDS = ['string' => false, 'text' => false, 'richtext' => true];
 
     public const array SHAPES = [
-        'blocks' => 'A list of blocks: each an object with "_uid", "_block" (a key of "blocks") and its fields, each in its own shape (a translatable one a map of locale => value); [] when none.',
+        'blocks' => 'A list of blocks: each an object with "_uid", "_block" (a key of "blocks") and its fields, each in its own shape (a translatable one a map of locale => value); [] when none. A block with "_hidden": true is hidden by its editor: kept, but not on the page; "_hidden": false shows it again.',
     ];
 
     private ?StoredCleaning $cleaning = null;
@@ -417,6 +419,7 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
      */
     public function cleanBlock(array $block): array
     {
+        $block = self::withHiddenFlag($block);
         $definition = ($this->blocks)()->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
 
         return $definition === null ? $block : $this->cleaning()->fields($block, $definition->fields);
@@ -482,6 +485,7 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
      */
     private function storedBlock(array $block): array
     {
+        $block = self::withHiddenFlag($block);
         $definition = ($this->blocks)()->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
         if ($definition === null) {
             return $block;
@@ -491,6 +495,22 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
                 $value = $this->kinds->valueOf($field);
                 $block[$name] = self::perLocale($block[$name], $field, static fn (mixed $one): mixed => $value->toStored($one, $field));
             }
+        }
+
+        return $block;
+    }
+
+    /**
+     * The block with its "_hidden" (BlockLists::HIDDEN, since 0.101) kept only when true: a block
+     * shown again stores nothing.
+     *
+     * @param array<string, mixed> $block
+     * @return array<string, mixed>
+     */
+    private static function withHiddenFlag(array $block): array
+    {
+        if (array_key_exists(BlockLists::HIDDEN, $block) && !BlockLists::isHidden($block)) {
+            unset($block[BlockLists::HIDDEN]);
         }
 
         return $block;

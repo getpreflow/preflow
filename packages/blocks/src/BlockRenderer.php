@@ -17,6 +17,11 @@ use Preflow\Data\LocaleValue;
  * boundary. Blocks nested deeper than $maxDepth (more block levels than the editor saves)
  * still render; $note reports it once per request.
  *
+ * A block its editor hid ("_hidden": true, BlockLists::isHidden(); since 0.101) is not rendered,
+ * nor the blocks nested in it, in the live preview too; a block's template gets its lists without
+ * the hidden blocks (BlockRegistry::shownBlock()), so a data-only child it prints itself is left
+ * out as well.
+ *
  * Preview mode reaches nested blocks: while a preview render runs, a block template
  * that renders its children with blocks(items) previews them too, and each block's
  * root element carries the BlockPreviewMarks attributes.
@@ -110,7 +115,7 @@ final class BlockRenderer
     {
         $preview = ($preview ?? ($this->depth === 0 && self::previewContext())) || $this->inPreview();
         $definition = $this->blocks->get((string) ($block['_block'] ?? ''));
-        if ($definition === null || !$definition->isComponent) {
+        if ($definition === null || !$definition->isComponent || BlockLists::isHidden($block)) {
             return '';
         }
         if ($this->depth >= $this->maxDepth && !$this->notedDepth && $this->note !== null) {
@@ -127,7 +132,8 @@ final class BlockRenderer
 
         // Values reach the block's template cleaned (rich text sanitized) and with a field its show_when
         // hides read as null (since 0.91.0), nested blocks included; the stored block is unchanged.
-        $block = $this->cleaner->block($this->blocks->visibleBlock($block));
+        // Since 0.101 the hidden blocks are left out of its lists (shownBlock()).
+        $block = $this->cleaner->block($this->blocks->visibleBlock($this->blocks->shownBlock($block)));
 
         try {
             $component = $this->container->make($definition->class);

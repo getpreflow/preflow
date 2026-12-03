@@ -12,7 +12,8 @@ use Preflow\Core\Context\Contexts;
 /**
  * A one-page site's menu, read from the stored blocks of a blocks field: one MenuEntry for each
  * top-level block whose class is a MenuSection and whose menu label is not blank, in the order of
- * the list. Nested blocks, other blocks and blocks no class declares are left out.
+ * the list. Nested blocks, other blocks and blocks no class declares are left out, and so (since
+ * 0.101) is a section its editor hid ("_hidden": true, BlockLists::isHidden()): it is not on the page.
  *
  * Values are read in a locale as blocks() reads them (BlockRegistry::localizedBlock()): the one
  * given, else the BlockLocale's for the current render (outside every render a caller gives one). The
@@ -43,7 +44,7 @@ final class BlockMenu
         $entries = [];
         foreach (array_values(array_filter($blocks, 'is_array')) as $index => $block) {
             $class = $this->blocks->get(is_string($block['_block'] ?? null) ? $block['_block'] : '')?->class;
-            if ($class === null || !is_subclass_of($class, MenuSection::class)) {
+            if ($class === null || !is_subclass_of($class, MenuSection::class) || BlockLists::isHidden($block)) {
                 continue;
             }
             $read = $this->blocks->localizedBlock($block, $locales, $locale);

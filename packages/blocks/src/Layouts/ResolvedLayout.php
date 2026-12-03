@@ -37,7 +37,8 @@ final readonly class ResolvedLayout
      * type's own template may include it; null without a layout) and "areas",
      * the areas the layout shows by name, in its order, each a block list for blocks(areas.main).
      * Areas the layout lacks are not in it (they are never rendered). With a block registry each
-     * block is as BlockRegistry::visibleBlock() reads it (a field its show_when hides is null).
+     * block is as BlockRegistry::visibleBlock() reads it (a field its show_when hides is null), and
+     * (since 0.101) the blocks their editor hid are left out (BlockRegistry::shownList()).
      *
      * @return array{layout: array{key: string, label: string, pinned: bool, template: ?string}|null, areas: array<string, list<array<string, mixed>>>}
      */
@@ -46,7 +47,7 @@ final readonly class ResolvedLayout
         $areas = $this->placement->placed();
         if ($this->blocks !== null) {
             foreach ($areas as $name => $blocks) {
-                $areas[$name] = array_map($this->blocks->visibleBlock(...), $blocks);
+                $areas[$name] = array_map($this->blocks->visibleBlock(...), $this->blocks->shownList($blocks));
             }
         }
 

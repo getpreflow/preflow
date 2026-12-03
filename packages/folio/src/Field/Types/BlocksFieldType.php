@@ -116,6 +116,10 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
             }
 
             $block = ['_uid' => $uid, '_block' => $key];
+            // The hide switch (0.101): the card posts "_hidden" 1 (hidden) or 0 (shown); only hidden is stored.
+            if (in_array($data[\Preflow\Blocks\BlockLists::HIDDEN] ?? null, ['1', 1, true], true)) {
+                $block[\Preflow\Blocks\BlockLists::HIDDEN] = true;
+            }
             $blockFiles = is_array($files[$uid] ?? null) ? $files[$uid] : [];
             // A field its show_when hides (0.91), decided on the posted sources before anything is
             // built or uploaded: it keeps its stored value, and a file posted for it is never written.
@@ -731,6 +735,8 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
             'fields' => $fields,
             'open' => $open || $errors !== [],
             'has_errors' => $errors !== [],
+            // Hidden by its editor (0.101): muted with a badge; the page and the preview leave it out.
+            'hidden' => \Preflow\Blocks\BlockLists::isHidden($block),
             // The panel "Not shown in this layout" (0.92): the areas of the layout this block may move to.
             'move' => $move === null ? null : [
                 'url' => $move['url'],

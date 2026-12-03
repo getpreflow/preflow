@@ -3,16 +3,20 @@
 {# t() escapes its params and is safe; a variable loses that mark, hence |raw where it is printed. -#}
 {% set menu_label = t('folio.blocks.actions', {label: label}) -%}
 {# A block card (board PageEditor): grip · the block's tile, label and one-line summary (or its first
-   error) · the "…" menu (the list rows' .folio-menu: Move up, Move down, Duplicate, Remove) · the
-   collapse chevron, the card's one toggle. A click on the title toggles it too (blocks.js). -#}
-<div class="folio-block-card{% if open %} is-open{% endif %}{% if has_errors %} has-error{% endif %}" id="block-{{ uid }}" data-block-card data-block-uid="{{ uid }}">
+   error) · the "…" menu (the list rows' .folio-menu: Move up, Move down, Duplicate, Hide or Show, Remove) · the
+   collapse chevron, the card's one toggle. A click on the title toggles it too (blocks.js).
+   Hide / Show (0.101): the "_hidden" input (1 hidden, 0 shown) is what the save reads; a hidden card is
+   muted (is-hidden) with its badge, and the page and the live preview leave the block out (admin.js). -#}
+<div class="folio-block-card{% if open %} is-open{% endif %}{% if has_errors %} has-error{% endif %}{% if hidden|default(false) %} is-hidden{% endif %}" id="block-{{ uid }}" data-block-card data-block-uid="{{ uid }}">
     <input type="hidden" name="{{ name }}[_order][]" value="{{ uid }}">
     <input type="hidden" name="{{ name }}[{{ uid }}][_block]" value="{{ key }}">
+    <input type="hidden" name="{{ name }}[{{ uid }}][_hidden]" value="{{ hidden|default(false) ? '1' : '0' }}" data-block-hidden>
     <div class="folio-block-head">
         <button type="button" class="folio-block-handle" data-block-handle aria-roledescription="{{ t('folio.blocks.drag_handle') }}" aria-label="{{ t('folio.blocks.reorder', {label: label}) }}" title="{{ t('folio.blocks.drag_help') }}"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-grip"></use></svg></button>
         <span class="folio-block-title" data-block-title>
             {{ types.type_icon(family|default(null), icon) }}
             <span class="folio-block-label">{{ label }}</span>
+            <span class="folio-badge is-draft folio-block-hidden-badge" data-block-hidden-badge{% if not hidden|default(false) %} hidden{% endif %}>{{ t('folio.blocks.hidden') }}</span>
             {% if error|default(null) %}<span class="folio-block-summary is-error">{{ error }}</span>{% elseif summary %}<span class="folio-block-summary">{{ summary }}</span>{% endif %}
         </span>
 {% if move|default(null) and move.items is not empty %}{# The panel "Not shown in this layout" (0.92): Move, to an area of the layout (POST {admin}/_areas, swapped in by htmx). #}{% set move_label = t('folio.page_layouts.move_to') %}        <details class="folio-row-menu folio-block-move" data-folio-row-menu>
@@ -31,6 +35,8 @@
                 <button type="button" class="folio-menu-item" role="menuitem" data-block-duplicate
                         hx-post="{{ duplicate_url }}" hx-include="closest [data-blocks-list], [name=_csrf_token]"
                         hx-target="closest [data-block-card]" hx-swap="afterend" hx-disabled-elt="this"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-copy"></use></svg><span>{{ t('folio.common.duplicate') }}</span></button>
+                <button type="button" class="folio-menu-item" role="menuitem" data-block-hide aria-pressed="{{ hidden|default(false) ? 'true' : 'false' }}"
+                        data-text-hide="{{ t('folio.blocks.hide') }}" data-text-show="{{ t('folio.blocks.show') }}"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-eye"></use></svg><span>{{ hidden|default(false) ? t('folio.blocks.show') : t('folio.blocks.hide') }}</span></button>
                 <div class="folio-menu-sep" role="separator"></div>
                 <button type="button" class="folio-menu-item is-danger" role="menuitem" data-block-remove><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-trash"></use></svg><span>{{ t('folio.common.remove') }}</span></button>
             </div>

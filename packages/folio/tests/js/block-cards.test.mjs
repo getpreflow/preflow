@@ -221,3 +221,48 @@ test('Remove next to an unknown block moves the focus to its Remove, then to "Ad
     remove.click();
     assert.equal(e.doc.activeElement, e.add);
 });
+
+// @since 0.101.0 the hide switch in the card's menu: it flips the card's "_hidden" input (1/0), mutes
+// the card with its badge, names the other action, closes the menu and is an edit (the preview follows).
+test('Hide takes a block off the page and Show puts it back', () => {
+    const e = editor();
+    const { c, menu, summary } = e.cards[1];
+    const doc = e.doc;
+    const input = c.insertBefore(doc.createElement('input'), c.firstChild);
+    input.setAttribute('type', 'hidden');
+    input.setAttribute('name', 'sections[b2][_hidden]');
+    input.setAttribute('data-block-hidden', '');
+    input.value = '0';
+    const title = c.querySelector('[data-block-title]');
+    const badge = title.appendChild(doc.createElement('span'));
+    badge.setAttribute('data-block-hidden-badge', '');
+    badge.hidden = true;
+    const panel = menu.querySelector('[role="menu"]');
+    const hide = panel.insertBefore(doc.createElement('button'), panel.querySelector('[data-block-remove]'));
+    hide.setAttribute('type', 'button');
+    hide.setAttribute('role', 'menuitem');
+    hide.setAttribute('data-block-hide', '');
+    hide.setAttribute('data-text-hide', 'Hide');
+    hide.setAttribute('data-text-show', 'Show');
+    hide.setAttribute('aria-pressed', 'false');
+    const text = hide.appendChild(doc.createElement('span'));
+    text.textContent = 'Hide';
+
+    const before = e.log.edits;
+    summary.click();
+    hide.click();
+    assert.equal(input.value, '1');
+    assert.equal(c.classList.contains('is-hidden'), true, 'the card is muted');
+    assert.equal(badge.hidden, false, 'its badge shows');
+    assert.equal(text.textContent, 'Show');
+    assert.equal(hide.getAttribute('aria-pressed'), 'true');
+    assert.equal(menu.open, false, 'the action closes the menu');
+    assert.ok(e.log.edits > before, 'an edit: the autosave and the preview hear it');
+
+    hide.click();
+    assert.equal(input.value, '0');
+    assert.equal(c.classList.contains('is-hidden'), false);
+    assert.equal(badge.hidden, true);
+    assert.equal(text.textContent, 'Hide');
+    assert.equal(hide.getAttribute('aria-pressed'), 'false');
+});

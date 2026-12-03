@@ -1500,6 +1500,59 @@ final class FolioAppTest extends TestCase
         $this->assertStringNotContainsString('data-folio-block', (string) $this->get('/blocks')->getBody());
     }
 
+    /**
+     * @since 0.101.0 the hide switch: a card posts "_hidden" (1 hidden, 0 shown), the core keeps the
+     * flag; the editor shows a hidden card muted with its badge and "Show" in its menu; the page and
+     * the live preview leave the block out, the blocks nested in it too.
+     */
+    public function test_a_hidden_block_is_saved_shown_muted_and_left_out_of_the_page_and_preview(): void
+    {
+        $this->enableBlocks(withFrontendTemplate: true);
+        $a = 'aaaaaaaaaaaaaaaa';
+        $b = 'bbbbbbbbbbbbbbbb';
+        $c = 'cccccccccccccccc';
+        $values = ['title' => 'Blocks', 'slug' => 'blocks', 'body' => 'b', 'status' => 'published',
+            'sections' => ['_order' => [$a, $b],
+                $a => ['_block' => 'hero', 'headline' => 'Away', '_hidden' => '1', 'tradeoff' => ['_order' => [$c], $c => ['_block' => 'tradeoff_note', 'chose' => 'nested away']]],
+                $b => ['_block' => 'hero', 'headline' => 'Here', '_hidden' => '0'],
+            ]];
+        $id = $this->createPage($values);
+
+        $sections = $this->dm()->findType('page', $id)->get('sections');
+        $sections = is_string($sections) ? json_decode($sections, true) : $sections;
+        $this->assertTrue($sections[0]['_hidden'] ?? null, 'kept on save');
+        $this->assertArrayNotHasKey('_hidden', $sections[1], 'a shown block stores nothing');
+
+        $page = (string) $this->get('/blocks')->getBody();
+        $this->assertStringContainsString('<h1>Here</h1>', $page);
+        $this->assertStringNotContainsString('Away', $page);
+        $this->assertStringNotContainsString('nested away', $page);
+
+        $preview = (string) $this->postPage('/folio/page/' . $id . '/preview', $id, $values)->getBody();
+        $this->assertStringContainsString('<h1>Here</h1>', $preview);
+        $this->assertStringNotContainsString('Away', $preview, 'the live preview leaves it out');
+
+        $editor = (string) $this->get('/folio/page/' . $id . '/edit')->getBody();
+        $this->assertMatchesRegularExpression('~<div class="folio-block-card[^"]* is-hidden[^"]*" id="block-' . $a . '"~', $editor, 'the hidden card is muted');
+        $this->assertDoesNotMatchRegularExpression('~<div class="folio-block-card[^"]* is-hidden[^"]*" id="block-' . $b . '"~', $editor);
+        $this->assertStringContainsString('name="sections[' . $a . '][_hidden]" value="1"', $editor);
+        $this->assertStringContainsString('name="sections[' . $b . '][_hidden]" value="0"', $editor);
+        $this->assertStringContainsString('data-block-hidden-badge', $editor);
+        $this->assertStringContainsString('>Hidden</span>', $editor, 'its badge');
+        $this->assertStringContainsString('data-block-hide', $editor);
+        $this->assertStringContainsString('data-text-hide="Hide"', $editor);
+        $this->assertStringContainsString('data-text-show="Show"', $editor);
+
+        // Shown again: "_hidden" 0, nothing stored.
+        $values['sections'][$a]['_hidden'] = '0';
+        $res = $this->postPage('/folio/page/' . $id, $id, $values);
+        $this->assertLessThan(400, $res->getStatusCode(), (string) $res->getBody());
+        $sections = $this->dm()->findType('page', $id)->get('sections');
+        $sections = is_string($sections) ? json_decode($sections, true) : $sections;
+        $this->assertArrayNotHasKey('_hidden', $sections[0]);
+        $this->assertStringContainsString('<h1>Away</h1>', (string) $this->get('/blocks')->getBody());
+    }
+
     /** A section with one hero inside, published, then previewed with the same values. */
     private function sectionPage(): array
     {

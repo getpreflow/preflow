@@ -337,9 +337,66 @@ final class BlockRegistry
     }
 
     /**
+     * A block list without the blocks their editor hid (BlockLists::isHidden(), since 0.101), and
+     * each block left as shownBlock() reads it: what a page shows. Entries that are no blocks stay.
+     *
+     * @param array<mixed> $list
+     * @return list<mixed>
+     * @since 0.101.0
+     */
+    public function shownList(array $list): array
+    {
+        $out = [];
+        foreach ($list as $block) {
+            if (is_array($block) && BlockLists::isHidden($block)) {
+                continue;
+            }
+            $out[] = is_array($block) ? $this->shownBlock($block) : $block;
+        }
+
+        return $out;
+    }
+
+    /**
+     * A block with the hidden blocks (BlockLists::isHidden(), since 0.101) left out of every list
+     * it holds (its blocks fields, the areas of its areas fields), to any depth: the values its
+     * template gets. The block's own flag is not read: shownList() leaves a hidden block out.
+     *
+     * @param array<string, mixed> $block
+     * @return array<string, mixed>
+     * @since 0.101.0
+     */
+    public function shownBlock(array $block): array
+    {
+        $definition = $this->blocks[is_string($block['_block'] ?? null) ? $block['_block'] : ''] ?? null;
+        if ($definition === null) {
+            return $block;
+        }
+        foreach ($definition->fields as $name => $field) {
+            if (BlockLists::holds($field) && is_array($block[$name] ?? null)) {
+                $block[$name] = $this->shownLists($field, $block[$name]);
+            }
+        }
+
+        return $block;
+    }
+
+    /**
+     * A value holding blocks with the hidden blocks left out of each of its lists.
+     *
+     * @param array<mixed> $value
+     * @return array<mixed>
+     */
+    private function shownLists(TypeFieldDefinition $field, array $value): array
+    {
+        return BlockLists::map($field, $value, fn (array $list): array => $this->shownList($list));
+    }
+
+    /**
      * visibleBlock() for every block of a record's blocks fields and (since 0.92) areas fields (for
      * templates that read a record's values: folio_get, folio_list, a page's record). Other values
-     * stay as given; so does a value that is not an array.
+     * stay as given; so does a value that is not an array. Since 0.101 the blocks their editor hid
+     * ("_hidden": true) are left out, at any depth (shownList()): a template never shows them.
      *
      * @param array<string, mixed> $values a record's values
      * @param array<string, TypeFieldDefinition> $fields its type's fields
@@ -348,12 +405,12 @@ final class BlockRegistry
      */
     public function visibleBlocksIn(array $values, array $fields): array
     {
-        if (!$this->hasShowWhen()) {
-            return $values;
-        }
         foreach ($fields as $name => $field) {
             if (BlockLists::holds($field) && is_array($values[$name] ?? null)) {
-                $values[$name] = $this->visibleLists($field, $values[$name]);
+                $values[$name] = $this->shownLists($field, $values[$name]);
+                if ($this->hasShowWhen()) {
+                    $values[$name] = $this->visibleLists($field, $values[$name]);
+                }
             }
         }
 

@@ -1549,9 +1549,35 @@
         return null;
     }
 
+    // The card's own element of a kind, never one of a card nested in it.
+    function ownOf(card, selector) {
+        var all = card.querySelectorAll(selector);
+        for (var i = 0; i < all.length; i++) {
+            if (all[i].closest('[data-block-card]') === card) { return all[i]; }
+        }
+        return null;
+    }
+
+    // Hide / Show (0.101): the card's "_hidden" input (1 hidden, 0 shown) is what the save reads; the
+    // card is muted with its badge and the button names the other action. An edit: the preview follows.
+    function toggleBlockHidden(card, btn) {
+        var input = ownOf(card, '[data-block-hidden]');
+        if (!input) { return; }
+        var hidden = input.value !== '1';
+        input.value = hidden ? '1' : '0';
+        card.classList.toggle('is-hidden', hidden);
+        var badge = ownOf(card, '[data-block-hidden-badge]');
+        if (badge) { badge.hidden = !hidden; }
+        btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+        var text = btn.querySelector('span');
+        var label = btn.getAttribute(hidden ? 'data-text-show' : 'data-text-hide');
+        if (text && label) { text.textContent = label; }
+        notifyChange(card);
+    }
+
     function onBlockClick(e) {
         // Duplicate is handled by htmx (server-rendered copy with fresh uids).
-        var btn = e.target.closest ? e.target.closest('[data-block-collapse],[data-block-up],[data-block-down],[data-block-remove]') : null;
+        var btn = e.target.closest ? e.target.closest('[data-block-collapse],[data-block-up],[data-block-down],[data-block-hide],[data-block-remove]') : null;
         if (!btn) { return; }
         var card = btn.closest('[data-block-card]');
         if (!card) { return; }
@@ -1564,6 +1590,8 @@
         } else if (btn.hasAttribute('data-block-down')) {
             var next = siblingCard(card, 1);
             if (next) { card.parentNode.insertBefore(next, card); notifyChange(card); }
+        } else if (btn.hasAttribute('data-block-hide')) {
+            toggleBlockHidden(card, btn);
         } else if (btn.hasAttribute('data-block-remove')) {
             var list = card.parentNode;
             var next = card.nextSibling;

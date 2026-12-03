@@ -528,7 +528,7 @@
             updateField(fieldOf(card) || document.body);
             return;
         }
-        var action = t.closest('[data-block-up], [data-block-down], [data-block-duplicate], [data-block-remove]');
+        var action = t.closest('[data-block-up], [data-block-down], [data-block-duplicate], [data-block-hide], [data-block-remove]');
         if (!action) { return; }
         // Removing moved the focus on (admin.js); the others give it back to the menu's button.
         var menu = blockMenuOf(action);
