@@ -221,6 +221,7 @@ final class BlockEditorController
         foreach ($keys as $key) {
             $posted = is_array($posted[$key] ?? null) ? $posted[$key] : [];
         }
+        // $posted is now the whole list the card is in (the card's own inputs when only they were posted).
 
         // The stored block at that path (other locales, uploads), if the record exists.
         $blocks = $this->fieldTypes->get('blocks');
@@ -241,7 +242,7 @@ final class BlockEditorController
         }
 
         $html = $blocks instanceof BlocksFieldType
-            ? $blocks->renderDuplicate($name, $uid, $posted[$uid] ?? null, $stored, $this->locales, $locale, $depth, $record)
+            ? $blocks->renderDuplicate($name, $uid, $posted[$uid] ?? null, $stored, $this->locales, $locale, $depth, $record, $posted)
             : null;
 
         return $html === null

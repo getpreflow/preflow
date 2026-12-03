@@ -399,8 +399,10 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
      * @param mixed                     $posted the posted data of the block (name[uid])
      * @param mixed                     $stored the stored list at this level (or null)
      * @param array{type: string, id: ?string}|null $record
+     * @param mixed                     $postedList the posted data of the whole list the block is in (0.100): its other blocks'
+     *                                              anchors are taken, when the block is a MenuSection (the copy gets the next free one)
      */
-    public function renderDuplicate(string $namePrefix, string $uid, mixed $posted, mixed $stored, Locales $locales, string $locale, int $depth, ?array $record = null): ?string
+    public function renderDuplicate(string $namePrefix, string $uid, mixed $posted, mixed $stored, Locales $locales, string $locale, int $depth, ?array $record = null, mixed $postedList = null): ?string
     {
         if (preg_match(self::UID, $uid) !== 1 || $depth >= $this->maxDepth) {
             return null;
@@ -411,6 +413,9 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
         }
         $copy = $this->withFreshUids($built[0]);
         $definition = $this->blocks->get((string) $copy['_block']);
+        if ($definition !== null && is_subclass_of($definition->class, \Preflow\Blocks\Menu\MenuSection::class)) {
+            $copy = $this->withFreeAnchor($copy, $definition, $this->buildValue(is_array($postedList) ? $postedList : [], $stored, [], new BuildContext($locales, $locale, false, $depth)), $locales, $locale);
+        }
 
         return $definition === null
             ? $this->render('@folio/admin/blocks/unknown.twig', [
@@ -420,6 +425,44 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
                 'raw' => json_encode($copy, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ])
             : $this->renderCard($definition, $copy, $namePrefix, [], $locales, $locale, $depth, open: true, record: $record);
+    }
+
+    /**
+     * The copy of a section with the next free anchor (Anchors::nextFree()) among $siblings (the
+     * list's blocks as posted, the copied one among them) and its own: written the way the field
+     * stores it, a language's own for a translatable anchor (the one the editor shows), else one
+     * plain value, free in every language. A section without title and anchor has none to change.
+     *
+     * @param array<string, mixed>       $copy
+     * @param list<array<string, mixed>> $siblings
+     * @return array<string, mixed>
+     */
+    private function withFreeAnchor(array $copy, \Preflow\Blocks\BlockDefinition $definition, array $siblings, Locales $locales, string $locale): array
+    {
+        $class = $definition->class;
+        $field = $class::anchorField();
+        $shown = $definition->fields[$field] ?? null;
+        if ($shown === null) {
+            return $copy;
+        }
+        $perLocale = $shown->translatable && $locales->isMultilingual();
+        $current = \Preflow\Blocks\Menu\Anchors::effective($this->blocks->localizedBlock($copy, $locales, $locale), $class, $locale);
+        if ($current === '') {
+            return $copy;
+        }
+        $taken = [$current];
+        foreach ($perLocale ? [$locale] : $locales->available as $in) {
+            foreach ($siblings as $block) {
+                $other = $this->blocks->get((string) ($block['_block'] ?? ''))?->class;
+                if ($other !== null && is_subclass_of($other, \Preflow\Blocks\Menu\MenuSection::class)) {
+                    $taken[] = \Preflow\Blocks\Menu\Anchors::effective($this->blocks->localizedBlock($block, $locales, $in), $other, $in);
+                }
+            }
+        }
+        $anchor = \Preflow\Blocks\Menu\Anchors::nextFree($current, array_values(array_filter($taken, static fn (string $a): bool => $a !== '')));
+        $copy[$field] = $perLocale ? [...LocaleValue::map($copy[$field] ?? null, $locales), $locale => $anchor] : $anchor;
+
+        return $copy;
     }
 
     /**

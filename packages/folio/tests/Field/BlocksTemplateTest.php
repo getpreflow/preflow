@@ -88,8 +88,8 @@ final class BlocksTemplateTest extends TestCase
         $this->assertMatchesRegularExpression('#<div class="folio-menu folio-row-menu-panel" role="menu" aria-label="Actions for Hero">#', $card);
         preg_match_all('#<button type="button" class="folio-menu-item[^"]*" role="menuitem" (data-block-[a-z]+)#', $card, $items);
         $this->assertSame(['data-block-up', 'data-block-down', 'data-block-duplicate', 'data-block-remove'], $items[1]);
-        // The existing duplicate request, unchanged; Remove is the danger item after a divider.
-        $this->assertMatchesRegularExpression('#data-block-duplicate\s+hx-post="/folio/_blocks/duplicate\?name=sections&amp;uid=' . self::A . '[^"]*" hx-include="closest \[data-block-card\], \[name=_csrf_token\]"\s+hx-target="closest \[data-block-card\]" hx-swap="afterend" hx-disabled-elt="this">#', $card);
+        // The duplicate request posts the whole list (0.100: a section's copy needs its siblings' anchors); Remove is the danger item after a divider.
+        $this->assertMatchesRegularExpression('#data-block-duplicate\s+hx-post="/folio/_blocks/duplicate\?name=sections&amp;uid=' . self::A . '[^"]*" hx-include="closest \[data-blocks-list\], \[name=_csrf_token\]"\s+hx-target="closest \[data-block-card\]" hx-swap="afterend" hx-disabled-elt="this">#', $card);
         $this->assertMatchesRegularExpression('#<div class="folio-menu-sep" role="separator"></div>\s*<button type="button" class="folio-menu-item is-danger" role="menuitem" data-block-remove>#', $card);
         // After the menu: the collapse chevron, the card's one toggle, named by the block.
         $this->assertMatchesRegularExpression('#</details>\s*<button type="button" class="btn btn-ghost btn-icon btn-sm folio-block-toggle" data-block-collapse aria-expanded="false"><svg class="folio-icon folio-block-chevron" aria-hidden="true">[^<]*<use[^>]*\#ui-chevron"></use></svg><span class="folio-sr">Hero</span></button>#', $card);

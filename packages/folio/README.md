@@ -1389,7 +1389,8 @@ The editor saves at most `config/blocks.php` `'max_depth'` levels of blocks in a
   and the chevron; an open card has an accent border). The tile is tinted by the block's family,
   `#[Block(family: TypeFamily::Page)]` (preflow/blocks), with its `icon`. The "…" menu holds Move
   up, Move down, Duplicate and Remove. Duplicate is server-rendered: the copy gets fresh ids
-  throughout and keeps other languages and uploaded files. An invalid card shows its first error in
+  throughout and keeps other languages and uploaded files. A copy of a menu section (a block
+  implementing `Preflow\Blocks\Menu\MenuSection`) gets the next free anchor of its list: `kontakt-2`, then `kontakt-3`. An invalid card shows its first error in
   the summary's place; an unknown or too deeply nested one is a dashed card with a warning.
 - **Add block** opens a popover (since 0.75) with a search ("Add a block — type to filter 14") and
   the groups in two columns: typing filters by label and description, Enter adds the first match,
