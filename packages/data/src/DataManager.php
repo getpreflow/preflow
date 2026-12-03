@@ -1739,7 +1739,35 @@ final class DataManager
         $data = $this->resolveDriver($typeDef->storage)->findOne($typeDef->table, $id, $typeDef->idField);
         $this->reportRead($typeDef->storage, $typeDef->table, (string) $id);
 
-        return $data === null ? null : DynamicRecord::fromArray($typeDef, $data);
+        return $data === null ? null : $this->recordOf($typeDef, $data);
+    }
+
+    /**
+     * A row as a driver returned it, as the record a read gives: the value of a field that holds
+     * a list (FieldKinds::holdsList(): tags, a multiple relation, a multiple asset) as a list when
+     * a SQL driver returned it as JSON text, so every storage reads the same shape (the JSON
+     * driver's). Anything else stays as stored (a text field holding "[…]" stays text; blocks and
+     * translatable maps are read by their own values). Every typed read (findIn(), findType(),
+     * queryType()/queryIn(), the records updateWhen()/deleteWhen() return) goes through it.
+     *
+     * @param array<string, mixed> $row
+     * @since 0.101.0
+     */
+    public function recordOf(TypeDefinition $def, array $row): DynamicRecord
+    {
+        $kinds = $this->fieldKinds();
+        foreach ($def->fields as $name => $field) {
+            $value = $row[$name] ?? null;
+            if (!is_string($value) || $value === '' || $value[0] !== '[' || $field->translatable || !$kinds->holdsList($field)) {
+                continue;
+            }
+            $decoded = json_decode($value, true);
+            if (is_array($decoded) && array_is_list($decoded)) {
+                $row[$name] = $decoded;
+            }
+        }
+
+        return DynamicRecord::fromArray($def, $row);
     }
 
     /**
@@ -2462,7 +2490,7 @@ final class DataManager
             }
             Writes::allowed($def->storage, $def->table, (string) $id, $set === null ? 'delete' : 'save'); // throws under Refuse
 
-            return DynamicRecord::fromArray($def, $row);
+            return $this->recordOf($def, $row);
         }
 
         if ($driver instanceof ConditionalWrites) {
@@ -2482,7 +2510,7 @@ final class DataManager
             }
             $this->reportWrite($def->storage, $def->table, (string) $id);
 
-            return DynamicRecord::fromArray($def, $row);
+            return $this->recordOf($def, $row);
         }
 
         if ($driver instanceof RunsSql) {
@@ -2516,7 +2544,7 @@ final class DataManager
             }
             $this->reportWrite($def->storage, $def->table, (string) $id);
 
-            return DynamicRecord::fromArray($def, $row);
+            return $this->recordOf($def, $row);
         }
 
         // Read first: an unknown id (anything a client makes up) takes no lock and writes nothing.
@@ -2542,7 +2570,7 @@ final class DataManager
             }
             $this->reportWrite($def->storage, $def->table, (string) $id);
 
-            return DynamicRecord::fromArray($def, $row);
+            return $this->recordOf($def, $row);
         };
 
         return match (true) {

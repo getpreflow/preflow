@@ -92,8 +92,9 @@ final class AssetListWithoutFolioTest extends TestCase
 
         $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'a', 'photo' => 'i0', 'photos' => 'i1, i2']), false);
 
+        $this->assertSame($storage === 'sqlite' ? '["i1","i2"]' : ['i1', 'i2'], $driver->findOne($def->table, 'a', $def->idField)['photos'] ?? null, 'a comma string is stored as a list (its JSON text in SQL)');
         $stored = $dm->findType('post', 'a')?->get('photos');
-        $this->assertSame($storage === 'sqlite' ? '["i1","i2"]' : ['i1', 'i2'], $stored, 'a comma string is stored as a list');
+        $this->assertSame(['i1', 'i2'], $stored, 'and read as a list on every storage (since 0.101)');
         $this->assertSame('i0', $dm->findType('post', 'a')?->get('photo'));
         $field = $def->fields['photos'];
         $this->assertSame(['i1', 'i2'], $dm->fieldKinds()->valueOf($field)->toOutput($stored, $field));

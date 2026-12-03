@@ -61,7 +61,7 @@ final class SqliteContentTest extends TestCase
                 'featured' => ['type' => 'boolean'],
             ],
         ]);
-        $this->model('site', ['singleton' => true, 'fields' => ['tagline' => ['type' => 'string', 'translatable' => true]]]);
+        $this->model('site', ['singleton' => true, 'fields' => ['tagline' => ['type' => 'string', 'translatable' => true], 'links' => ['type' => 'relation', 'relation' => ['to' => 'post', 'multiple' => true]]]]);
 
         $this->catalog = new TypeCatalog($this->dir . '/models');
         $this->dm = $this->dataManager($this->dir . '/a.sqlite');
@@ -144,6 +144,22 @@ final class SqliteContentTest extends TestCase
             $this->assertSame('Echt', $singletons->get('site')['tagline'] ?? null);
             $this->assertSame(['en', 'de'], $singletons->record('site')?->availableLocales());
         });
+    }
+
+    /**
+     * @since 0.101.0 folio_get(), folio_list() and folio_find() give a multiple relation as a list on
+     * SQL storage too, as on JSON files (the core reads a list field's JSON text as a list).
+     */
+    public function test_a_multiple_relation_reads_as_a_list_in_templates(): void
+    {
+        $this->publishPost('p1', ['en' => 'One'], 1, null, ['p2', 'p3']);
+        $site = DynamicRecord::fromArray($this->dm->getTypeRegistry()->get('site'), ['uuid' => 'site', 'tagline' => ['en' => 'Live'], 'links' => ['p1', 'p2']]);
+        $this->publisher->publish($site, null);
+
+        $this->assertSame(['p1', 'p2'], (new Singletons($this->dm, $this->catalog, $this->locale, $this->live))->get('site')['links'] ?? null, 'folio_get()');
+        $collections = new Collections($this->live, $this->catalog, $this->locale);
+        $this->assertSame(['p2', 'p3'], $collections->find('post', 'p1')['related'] ?? null, 'folio_find()');
+        $this->assertSame([['p2', 'p3']], array_column($collections->list('post'), 'related'), 'folio_list()');
     }
 
     public function test_array_field_roundtrips(): void

@@ -136,17 +136,15 @@ final class DeletePlanTest extends TestCase
         $this->assertSame('[ "b" ]', DeletePlan::valueWithout('[ "b" ]', ['a'])); // untouched text
     }
 
-    /** A multiple relation's ids, asserting the shape its storage holds: a list in a JSON file (0.89), JSON text in SQL. */
+    /**
+     * A multiple relation's ids as a record reads them: a list on every storage (a JSON file holds
+     * the list, since 0.89; SQL its JSON text, which the DataManager reads as a list since 0.101).
+     */
     private function listIn(string $storage, mixed $value): mixed
     {
-        if ($storage === 'json') {
-            $this->assertIsArray($value, 'a JSON file holds the list');
+        $this->assertIsArray($value, $storage . ': a record reads the list');
 
-            return $value;
-        }
-        $this->assertIsString($value, 'SQL holds JSON text');
-
-        return json_decode($value, true);
+        return $value;
     }
 
     private function shadow(string $key): TypeDefinition

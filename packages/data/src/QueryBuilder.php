@@ -612,7 +612,8 @@ final class QueryBuilder
 
         if ($this->typeDef !== null) {
             $items = array_map(
-                fn(array $row) => DynamicRecord::fromArray($this->typeDef, $row),
+                // Through the DataManager (since 0.101): a list field's JSON text read as a list.
+                fn(array $row) => $this->dataManager !== null ? $this->dataManager->recordOf($this->typeDef, $row) : DynamicRecord::fromArray($this->typeDef, $row),
                 $result->items(),
             );
             return new ResultSet($items, $result->total());

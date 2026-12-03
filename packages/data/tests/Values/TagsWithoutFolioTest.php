@@ -76,10 +76,13 @@ final class TagsWithoutFolioTest extends TestCase
         $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'a', 'title' => 'One', 'tags' => 'news, events']), false);
         $dm->saveType(DynamicRecord::fromArray($def, ['uuid' => 'b', 'title' => 'Two', 'tags' => '["Übersetzung"]']), false);
 
-        // Stored as a list: a list in a JSON file, its JSON text in an SQL column.
+        // Stored as a list: a list in a JSON file, its JSON text in an SQL column; a record reads a list on both (since 0.101).
+        $raw = static fn (string $id): mixed => $dm->driver('default')->findOne($def->table, $id, $def->idField)['tags'] ?? null;
+        $this->assertSame($storage === 'sqlite' ? '["news","events"]' : ['news', 'events'], $raw('a'), 'a comma string is stored as a list');
+        $this->assertSame($storage === 'sqlite' ? '["Übersetzung"]' : ['Übersetzung'], $raw('b'), 'JSON text is stored as its list');
         $stored = static fn (string $id): mixed => $dm->findType('post', $id)?->get('tags');
-        $this->assertSame($storage === 'sqlite' ? '["news","events"]' : ['news', 'events'], $stored('a'), 'a comma string is stored as a list');
-        $this->assertSame($storage === 'sqlite' ? '["Übersetzung"]' : ['Übersetzung'], $stored('b'), 'JSON text is stored as its list');
+        $this->assertSame(['news', 'events'], $stored('a'), 'read as a list');
+        $this->assertSame(['Übersetzung'], $stored('b'));
         // Read out as a list on both (the API's read value).
         $field = $def->fields['tags'];
         $value = $dm->fieldKinds()->valueOf($field);
