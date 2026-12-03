@@ -8,9 +8,12 @@ use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Preflow\Core\Application;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\FrozenClock;
 use Preflow\Data\Migration\MigrationRegistry;
 use Preflow\Folio\Tests\Support\PublishingScaffold;
 use Preflow\Testing\ChecksFrameBalance;
+use Preflow\Testing\ContextFactory;
 use Psr\Http\Message\ResponseInterface;
 
 /**
@@ -152,7 +155,13 @@ final class DashboardScreenTest extends TestCase
         $this->install(['enabled' => true], migrate: true);
         $this->signIn(['folio.dashboard', 'analytics.view']);
 
-        $html = $this->screen('/folio/analytics');
+        // Midday: after midnight and before the nightly finalise, yesterday is provisional too.
+        $zurich = new \DateTimeZone('Europe/Zurich');
+        $midday = (new \DateTimeImmutable('now', $zurich))->setTime(12, 0);
+        $html = Contexts::run(
+            ContextFactory::forTest()->withClock(new FrozenClock($midday)),
+            fn (): string => $this->screen('/folio/analytics'),
+        );
 
         $this->assertMatchesRegularExpression('#<svg[^>]*class="folio-analytics-chart"[^>]*role="img"[^>]*aria-label="[^"]+"#', $html);
         $this->assertSame(30, substr_count($html, 'class="folio-analytics-bar'), 'one bar per day, an empty period too');
