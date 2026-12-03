@@ -116,6 +116,17 @@
 .pf-cards__rich > :first-child { margin-block-start: 0; }
 .pf-cards__rich > :last-child { margin-block-end: 0; }
 
+/* A link in the body sits above the card's stretched link, so it stays clickable on a linked card. */
+.pf-cards__rich a {
+    position: relative;
+    z-index: 1;
+}
+
+.pf-cards__rich a:focus-visible {
+    outline: 2px solid var(--pf-block-accent, currentColor);
+    outline-offset: 2px;
+}
+
 /* Image style "logo": the whole image, never cropped, on the card's own surface, with room around it. */
 .pf-cards--logo .pf-cards__media {
     padding: var(--pf-cards-padding, 1rem) var(--pf-cards-padding, 1rem) 0;

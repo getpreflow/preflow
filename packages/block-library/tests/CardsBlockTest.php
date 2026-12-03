@@ -196,6 +196,14 @@ final class CardsBlockTest extends BlockLibraryAppTestCase
         $this->assertStringContainsString('<div class="pf-cards__rich"><p>Reich</p></div>', $this->render('de.twig', '{{ blocks(page) }}', ['page' => $page], 'de'));
     }
 
+    public function test_links_in_a_rich_body_sit_above_the_cards_stretched_link(): void
+    {
+        $css = (string) preg_replace('~/\*.*?\*/~s', '', (string) file_get_contents(dirname(__DIR__) . '/src/Cards/Cards.css'));
+
+        $this->assertMatchesRegularExpression('/\.pf-cards__rich a\s*\{[^}]*position:\s*relative[^}]*z-index:\s*1/', $css, 'a body link stays clickable on a linked card');
+        $this->assertMatchesRegularExpression('/\.pf-cards__rich a:focus-visible\s*\{[^}]*outline:/', $css, 'and shows its own focus ring');
+    }
+
     public function test_a_card_with_neither_text_nor_body_prints_no_empty_paragraph_or_body(): void
     {
         $page = [['_uid' => 'c1', '_block' => 'cards', 'cards' => [
