@@ -42,10 +42,11 @@ final class FolioStaysPublished implements StaysPublished
             return new Message('folio.publishing.stays_settings', [], null, 'Settings stay published. Change them and publish again instead.');
         }
         $route = ($this->resolver)()?->routeFor($type);
-        if ($route === null || $route->home === null || $route->paramNames === [] || !$this->dm->getTypeRegistry()->has($type)) {
+        $registry = $this->dm->getTypeRegistry();
+        if ($route === null || $route->home === null || $route->paramNames === [] || $registry === null || !$registry->has($type)) {
             return null;
         }
-        $definition = $this->dm->getTypeRegistry()->get($type);
+        $definition = $registry->get($type);
         $records = [$this->dm->findType($type, $id)];
         if ($this->types->publishes($type)) {
             $records[] = $this->dm->findIn(ShadowTypes::published($definition), $id);

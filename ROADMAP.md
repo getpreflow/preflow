@@ -1,6 +1,6 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-03 (v0.101.0)
+> Last updated: 2026-12-03 (v0.102.0)
 
 ## Current State
 
@@ -525,6 +525,23 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Editing polish (v0.102.0, released 2026-12-03):** what a recorded walk-through of a client editing a designed one-page site found.
+  - **Why:** the client could not use the icon picker with a mouse, a click in the preview opened the wrong card and moved the whole admin window, every save closed the editor, the home page and the site settings could be taken offline by mistake, a duplicated section showed twice in the menu, and hiding a section took two clicks.
+  - **Fixed (folio):** the icon picker's classes are `folio-iconpick…` now. It wore `.folio-icon`, the 1.15em rule for Folio's own UI icons, and collapsed to 16×16 px. Each choice has a minimum size; a guard test checks that the picker wears no class admin.css sizes as a UI icon.
+  - **Added (blocks):** `BlockRenderer::markOf($block, $index)` and the template function `block_mark(block, index)`: an entry a block prints itself (a data-only nested block: an icon list entry, a card) carries the same preview marks as a component block, only in the live preview.
+  - **Changed (block-library):** the icon list, cards, flip cards and FAQ mark their entries, so a click on one opens that entry's card and focuses its first field, not the block around it (a flip card focused the block's "1 column" radio).
+  - **Fixed (folio):** selecting a card from the preview scrolls only the form column, and the preview frame scrolls only itself. Both used `scrollIntoView()`, which scrolled the whole Folio window too (the sidebar's top went out of view and a grey band stayed at the bottom).
+  - **Changed (folio):** **Save draft** and **Publish** keep the editor open on the same record, with a notice ("Draft saved.", "Published.", "Saved."). The answer is a redirect back to the edit page; a new record opens its own edit page. "Save and leave" still leaves.
+  - **Added (publishing):** `StaysPublished` (`why($type, $id): ?Message`, default `NoStaysPublished`) and `Publisher::unpublishRefusal()`. `Publisher::unpublish()` refuses a record that stays published with a `ValidationException` (`_published`), on every path.
+  - **Added (folio):** `FolioStaysPublished`: singletons (site settings) and the record a type serves as its home (`frontend.home`) stay published. Folio offers no Unpublish for them, in the editor and in the list.
+  - **Fixed (folio):** Duplicate on a menu section also clears the copy's menu label, so the menu does not list the same entry twice until the editor names the copy.
+  - **Changed (folio):** Hide and Show are an eye button on the block card's header (one click), named "Hide"/"Show" for screen readers (English, German, French), with the eye crossed out while the block is hidden. The card's menu no longer holds them.
+  - **Constraints:** `preflow/block-library` requires `preflow/blocks` `^0.102.0`; `preflow/folio` requires `preflow/publishing` `^0.102.0` (each conflicts below it).
+  - **Upgrading:**
+    - Every site: after Save draft or Publish the editor now stays on the record instead of going to the list. Nothing to change; tell editors the list is behind the back button.
+    - Unpublishing a singleton or a type's home record is refused, in Folio and through `Publisher::unpublish()`. Code that unpublished one on purpose has to stop (or bind its own `StaysPublished`).
+    - A site's own template that prints the icon picker's markup or styles `.folio-icon-choice` and friends: the classes are `folio-iconpick-…` now.
+    - A site's own block that prints nested entries itself can mark them with `block_mark(item, loop.index0)` for click-to-edit.
 - **Block hide switch and fixes (v0.101.0, released 2026-12-03):** four gaps found while building a one-page site on Preflow and Folio.
   - **Why:** editors want to take a section off the page without deleting it, and three things behaved differently than they read: long rich text lost its end, a blocks field's "allowed" held only in Folio's picker, and a multiple relation came out as text on SQL.
   - **Added (blocks):** the hide switch. A block value may carry the reserved key `_hidden: true` (`BlockLists::HIDDEN`, `BlockLists::isHidden()`), beside `_uid` and `_block`. A hidden block stays in the stored list, but it is not rendered (nor the blocks nested in it, data-only children included), has no menu entry (`BlockMenu::entries()`), gives no words to site search and no visible references, and is left out of the values templates read (`BlockRegistry::visibleBlocksIn()`, a layout's areas; new `shownList()` and `shownBlock()`), on SQL storage too, where a blocks field arrives as JSON text. Its anchor stays taken (`UniqueAnchors`), so showing it again never breaks a save. The flag is kept on save and through the API; any value but `true` is dropped. The description's `blocks` and `area_map` shapes name it.
