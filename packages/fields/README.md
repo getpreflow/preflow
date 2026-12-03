@@ -703,6 +703,14 @@ stays only directly inside the `<svg>` and only when it holds no `<` or `>` (a l
 does not); text and comments deeper down go. A file that is no valid XML, or that declares entities,
 gives nothing.
 
+**Icons should carry no ids.** The cleaned SVG is put into the page as it is: the ids inside it are
+not renamed. An id in a `<defs>` (a gradient, a `clipPath`, a mask) is then repeated every time the
+icon is on the page, and also when two icons happen to use the same id. A page with the same id
+twice is invalid HTML, and `url(#g)` may draw with the other icon's gradient. Some blocks print an
+icon twice on purpose (the flip cards show it on the front and on the back), so even one use of an
+icon can repeat its ids. Use flat icons, drawn with plain paths and `fill`, or give every id in your
+files a name of its own.
+
 **A set of your own.** Instead of a folder, a set can be a class implementing
 `Preflow\Fields\Icons\IconSet` (`names(): list<string>` and `svg(string $name): string`, '' for an
 unknown name). Name the class in `config/icons.php` (`'brand' => App\Icons\BrandIcons::class`); the

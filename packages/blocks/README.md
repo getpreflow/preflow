@@ -655,6 +655,16 @@ used by another section.* Each list is checked on its own, so a nested section i
 the top level. Rendering never invents an anchor: the editor gives the copy a new one, or Folio's
 Duplicate does (`Anchors::nextFree('kontakt', $taken)` gives `kontakt-2`).
 
+**What the check does not cover.** An anchor is unique within its own blocks list, but the `id` it
+becomes is shared by the whole page. Two things can still collide, and the check cannot see them:
+
+- **The layout's own ids.** If the page template has `<main id="content">` or `<footer id="kontakt">`,
+  a section with that anchor prints the same id a second time, and `#kontakt` jumps to whichever
+  comes first. Pick anchors the layout does not use.
+- **Other lists on the same page.** Two layout areas, or a section nested inside another block, are
+  separate lists, so each may hold a `kontakt`. On the page that is the same id twice. Give such
+  sections different anchors yourself.
+
 ### For APIs
 
 The anchor and the menu label are stored values, so they travel with the record. An API controller
