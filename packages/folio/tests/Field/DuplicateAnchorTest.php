@@ -10,7 +10,10 @@ use Preflow\Folio\Field\FieldTypeRegistry;
 use Preflow\Folio\Field\Types\BlocksFieldType;
 use Preflow\Folio\Tests\Support\PublishingScaffold;
 
-/** Duplicate on a section of a one-page site: the copy gets the next free anchor (0.100). */
+/**
+ * Duplicate on a section of a one-page site: the copy gets the next free anchor (0.100), and its menu
+ * label is cleared (0.102), so the menu does not show the same entry twice until the editor names it.
+ */
 final class DuplicateAnchorTest extends TestCase
 {
     use PublishingScaffold;
@@ -66,6 +69,16 @@ final class DuplicateAnchorTest extends TestCase
         // The other blocks of the posted list count as taken.
         $list = ['_order' => [self::A, self::B], self::A => self::section(self::A, 'kontakt'), self::B => self::section(self::B, 'kontakt-2', 'Other')];
         $this->assertSame('kontakt-3', self::value($this->duplicate($list, self::A), 'hash'));
+    }
+
+    public function test_the_copy_of_a_menu_section_has_no_menu_label(): void
+    {
+        $list = ['_order' => [self::A], self::A => self::section(self::A, 'partner', 'Our partners')];
+        $html = $this->duplicate($list, self::A);
+
+        $this->assertSame('', self::value($html, 'nav'), 'out of the menu until the editor names it');
+        $this->assertSame('partner-2', self::value($html, 'hash'));
+        $this->assertSame('Our partners', self::value($html, 'heading'), 'the title is copied');
     }
 
     public function test_a_section_without_a_stored_anchor_gets_its_titles_slug_numbered(): void

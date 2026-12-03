@@ -1905,6 +1905,9 @@ final class FolioAppTest extends TestCase
         $res = $this->duplicateFromList('sections', $a, ['_order' => [$a], $a => $section('kontakt', 'Contact')], $id);
         $this->assertSame(200, $res->getStatusCode(), (string) $res->getBody());
         $this->assertSame('kontakt-2', $hash((string) $res->getBody()));
+        // 0.102: the copy has no menu label, so the menu does not list "Menu" twice until the editor names it.
+        $this->assertSame(1, preg_match('#name="sections\[[a-f0-9]{16}\]\[nav\]"[^>]*value="([^"]*)"#', (string) $res->getBody(), $nav));
+        $this->assertSame('', $nav[1]);
 
         // The copy of the first, once the list holds kontakt-2 too (saved or not): kontakt-3.
         $res = $this->duplicateFromList('sections', $a, ['_order' => [$a, $b], $a => $section('kontakt', 'Contact'), $b => $section('kontakt-2', 'Contact')], $id);

@@ -408,7 +408,8 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
      * @param mixed                     $stored the stored list at this level (or null)
      * @param array{type: string, id: ?string}|null $record
      * @param mixed                     $postedList the posted data of the whole list the block is in (0.100): its other blocks'
-     *                                              anchors are taken, when the block is a MenuSection (the copy gets the next free one)
+     *                                              anchors are taken, when the block is a MenuSection (the copy gets the next free one,
+     *                                              and since 0.102 no menu label)
      */
     public function renderDuplicate(string $namePrefix, string $uid, mixed $posted, mixed $stored, Locales $locales, string $locale, int $depth, ?array $record = null, mixed $postedList = null): ?string
     {
@@ -423,6 +424,12 @@ final class BlocksFieldType implements FieldType, StructuredFieldType, \Preflow\
         $definition = $this->blocks->get((string) $copy['_block']);
         if ($definition !== null && is_subclass_of($definition->class, \Preflow\Blocks\Menu\MenuSection::class)) {
             $copy = $this->withFreeAnchor($copy, $definition, $this->buildValue(is_array($postedList) ? $postedList : [], $stored, [], new BuildContext($locales, $locale, false, $depth)), $locales, $locale);
+            // 0.102: and no menu label (in no language), so the menu does not list the same entry twice
+            // until the editor names the copy; the title and anchor stay, as before.
+            $label = $definition->class::menuLabelField();
+            if (array_key_exists($label, $copy)) {
+                unset($copy[$label]);
+            }
         }
 
         return $definition === null
