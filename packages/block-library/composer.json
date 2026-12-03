@@ -1,6 +1,6 @@
 {
     "name": "preflow/block-library",
-    "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list), hero, text, image, gallery (with an optional lightbox), quote, divider, call to action, cards, video (a privacy player), table, FAQ, section (a page section with its menu entry), icon list",
+    "description": "Preflow block library — ready-made blocks a site switches on and restyles: columns (a column layout from a site-defined list), hero, text, image, gallery (with an optional lightbox), quote, divider, call to action, cards, video (a privacy player), table, FAQ, section (a page section with its menu entry), icon list, flip cards",
     "type": "library",
     "license": "MIT",
     "require": {
@@ -63,7 +63,9 @@
                 "Preflow\\BlockLibrary\\FaqItem\\FaqItem",
                 "Preflow\\BlockLibrary\\Section\\Section",
                 "Preflow\\BlockLibrary\\IconList\\IconList",
-                "Preflow\\BlockLibrary\\IconListItem\\IconListItem"
+                "Preflow\\BlockLibrary\\IconListItem\\IconListItem",
+                "Preflow\\BlockLibrary\\FlipCards\\FlipCards",
+                "Preflow\\BlockLibrary\\FlipCard\\FlipCard"
             ],
             "translations": {
                 "block-library": { "path": "lang", "scope": "public" }

@@ -194,4 +194,30 @@ return [
             'text' => ['label' => 'Texte', 'help' => 'Une entrée sans texte n\'est pas affichée.'],
         ],
     ],
+    'flip_cards' => [
+        'label' => 'Cartes retournables',
+        'description' => 'Des cartes qui se retournent pour montrer une courte introduction et ouvrent leurs détails d\'un clic, sur une à trois colonnes.',
+        // A card's hint on its back when the editor leaves it empty, and the details' close button.
+        'hint' => 'Cliquer pour les détails',
+        'close' => 'Fermer',
+        'fields' => [
+            'cards' => ['label' => 'Cartes'],
+            'columns' => ['label' => 'Colonnes'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 colonne', '2' => '2 colonnes', '3' => '3 colonnes'],
+        ],
+    ],
+    'flip_card' => [
+        'label' => 'Carte retournable',
+        'description' => 'Une carte : une image et un titre au recto, une introduction au verso, et des détails.',
+        'fields' => [
+            'icon' => ['label' => 'Icône', 'help' => 'Au recto, et en petit au verso.'],
+            'image' => ['label' => 'Image', 'help' => 'Affichée à la place quand la carte n\'a pas d\'icône.'],
+            'title' => ['label' => 'Titre'],
+            'intro' => ['label' => 'Introduction', 'help' => 'Quelques phrases au verso de la carte.'],
+            'details' => ['label' => 'Détails', 'help' => 'S\'ouvrent d\'un clic. Sans détails, la carte n\'ouvre rien et n\'affiche pas d\'indication.'],
+            'hint' => ['label' => 'Indication', 'help' => 'Sous l\'introduction. Vide : « Cliquer pour les détails ».'],
+        ],
+    ],
 ];

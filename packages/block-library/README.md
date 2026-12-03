@@ -3,7 +3,8 @@
 Ready-made blocks that a site switches on and restyles: `columns`, and the starter blocks `hero`,
 `text`, `image`, `gallery`, `quote`, `divider`, `call_to_action`, `cards`, `video`, `table`,
 `faq` (with `card` and `faq_item`, which live inside `cards` and `faq`) and `section` (a page
-section with its menu entry, since 0.100), and `icon_list` (with `icon_list_item`, since 0.100).
+section with its menu entry, since 0.100), `icon_list` (with `icon_list_item`, since 0.100) and
+`flip_cards` (with `flip_card`, since 0.100).
 
 ## The problem: every site writes the same blocks again
 
@@ -79,7 +80,7 @@ block for is refused when the registry is built, with the keys it does have:
 
 ```
 config/blocks.php packages "preflow/block-library" except names "galery"; the package's blocks are:
-hero, text, image, gallery, quote, divider, call_to_action, cards, card, video, table, faq, faq_item, section, icon_list, icon_list_item, columns.
+hero, text, image, gallery, quote, divider, call_to_action, cards, card, video, table, faq, faq_item, section, icon_list, icon_list_item, flip_cards, flip_card, columns.
 ```
 
 Switched on, the blocks use the template functions of preflow/fields (links, the video player,
@@ -106,7 +107,7 @@ config/blocks.php packages to switch them off.
 ```
 
 Then offer them where editors add blocks: a blocks field without `allowed` offers every block
-(except `card`, `faq_item` and `icon_list_item`, below); one with `allowed` offers the keys it lists.
+(except `card`, `faq_item`, `icon_list_item` and `flip_card`, below); one with `allowed` offers the keys it lists.
 
 ## The blocks
 
@@ -465,11 +466,87 @@ entry without text is left out; an entry without an icon, or with a name its set
 shows its text alone. With neither a title nor an entry the block renders nothing; with a title
 alone it renders the title.
 
-### Blocks that live inside another: `card`, `faq_item` and `icon_list_item`
+### `flip_cards` and `flip_card`: cards that turn and open their details
 
-A card on its own at the top of a page means nothing. So `card`, `faq_item` and `icon_list_item` are declared
+`flip_cards` holds a list of `flip_card` blocks in one to three columns. Each card shows a picture
+and its title on the front. Point at it, or move the keyboard focus to it, and it turns to its back:
+the picture small, the title, a short intro and a hint. A click (or Enter) opens the card's details
+over the grid, with a close button; Escape closes them too, and the focus goes back to the card.
+Group *Content*. `flip_card` is offered only inside `flip_cards`. It needs `preflow/fields` 0.100 for
+the icon (see that package's README for `config/icons.php`).
+
+| `flip_cards` field | type | notes |
+|---|---|---|
+| `cards` | blocks: only `flip_card` | at least one |
+| `columns` | select: 1, 2, 3 | default 3; anything else renders as 3 |
+
+| `flip_card` field | type | notes |
+|---|---|---|
+| `icon` | icon | from the site's first icon set |
+| `image` | asset (images) | shown when the card has no icon |
+| `title` | string, required, translatable | |
+| `intro` | text, translatable | on the back; line breaks kept |
+| `details` | rich text, translatable | headings and lists inside; opens on a click |
+| `hint` | string, translatable | under the intro; empty: "Click for details" in the page's language |
+
+```html
+<div class="pf-flip-cards pf-flip-cards--cols-3"><ul class="pf-flip-cards__grid">
+  <li class="pf-flip-cards__item">
+    <button type="button" class="pf-flip-cards__card" aria-expanded="false" aria-controls="…-1">
+      <span class="pf-flip-cards__front">
+        <span class="pf-flip-cards__media" aria-hidden="true"><svg class="pf-icon">…</svg></span>
+        <span class="pf-flip-cards__title" id="…-1-title">Title</span></span>
+      <span class="pf-flip-cards__back">
+        <span class="pf-flip-cards__media pf-flip-cards__media--small" aria-hidden="true">…</span>
+        <span class="pf-flip-cards__title pf-flip-cards__title--small" aria-hidden="true">Title</span>
+        <span class="pf-flip-cards__intro">Intro</span>
+        <span class="pf-flip-cards__hint">Click for details</span></span>
+    </button>
+    <div class="pf-flip-cards__details" id="…-1" role="region" aria-labelledby="…-1-title" tabindex="-1">
+      <div class="pf-flip-cards__text">… the details …</div>
+      <button type="button" class="pf-flip-cards__close" aria-label="Close">×</button>
+    </div>
+  </li>
+</ul></div>
+```
+
+**The script.** `src/FlipCards/FlipCards.js` is added once per page, inline with the page's CSP
+nonce. It marks each block `data-pf-flip-cards-ready` and hides the details; the CSS turns the cards
+only on a block marked so. Without the script (or before it runs) each card shows its front, its
+intro and its details one below the other, so nothing is out of reach. One card of a block is open
+at a time: it takes the whole grid, its back beside its details (below them when the block is
+narrow), and the block gets `pf-flip-cards--open`. Each block is started once, and the script starts
+again on `htmx:load`, so a block the live preview or a site's swap puts in works too. For a visitor
+whose device asks for less motion (`prefers-reduced-motion: reduce`) the cards turn and the details
+open without moving.
+
+**Editing.** In an editor's preview (the render in which the blocks get their click-to-edit marks)
+the block gets `pf-flip-cards--editing` and no script: the front, the back (hint included) and the
+details show one below the other and stand still, so every field can be clicked.
+
+**Empty fields.** A card without a title is left out; with no card left the block renders nothing.
+A card without details is a plain box, not a button: it turns, but opens nothing and shows no hint.
+A card with neither an icon nor an image (or an image the library no longer has) shows its title
+alone, with no empty frame.
+
+| property | default | what it does |
+|---|---|---|
+| `--pf-flip-cards-gap` | `2rem` | the space between cards |
+| `--pf-flip-cards-min` | `16rem` | the narrowest a card gets before a column goes |
+| `--pf-flip-cards-height` | `20rem` | a card's height while it can turn |
+| `--pf-flip-cards-padding` | `1.5rem` | the space inside a card and the details |
+| `--pf-flip-cards-icon` | `6rem` | the front's icon or image |
+| `--pf-flip-cards-icon-small` | `3rem` | the back's icon or image |
+| `--pf-flip-cards-title-size` | `1.25rem` | the title's font size |
+| `--pf-flip-cards-front` | `--pf-block-surface` | the front's background |
+| `--pf-flip-cards-back` | `--pf-block-surface` | the back's and the details' background |
+| `--pf-flip-cards-duration` | `0.6s` | how long a card takes to turn |
+
+### Blocks that live inside another: `card`, `faq_item`, `icon_list_item` and `flip_card`
+
+A card on its own at the top of a page means nothing. So `card`, `faq_item`, `icon_list_item` and `flip_card` are declared
 `#[Block(..., nested: true)]` (preflow/blocks): a blocks field offers them only when its `allowed`
-lists them, as `cards` and `faq` do. They are data only: their parent's template prints them. A
+lists them, as `cards`, `faq`, `icon_list` and `flip_cards` do. They are data only: their parent's template prints them. A
 save that puts one anywhere else is refused, through Folio's form and the API alike:
 
 ```

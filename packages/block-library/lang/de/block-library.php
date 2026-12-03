@@ -194,4 +194,30 @@ return [
             'text' => ['label' => 'Text', 'help' => 'Ein Eintrag ohne Text wird nicht angezeigt.'],
         ],
     ],
+    'flip_cards' => [
+        'label' => 'Wendekarten',
+        'description' => 'Karten, die sich drehen und eine kurze Einleitung zeigen und mit einem Klick ihre Details öffnen, in einer bis drei Spalten.',
+        // A card's hint on its back when the editor leaves it empty, and the details' close button.
+        'hint' => 'Klicken für Details',
+        'close' => 'Schließen',
+        'fields' => [
+            'cards' => ['label' => 'Karten'],
+            'columns' => ['label' => 'Spalten'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 Spalte', '2' => '2 Spalten', '3' => '3 Spalten'],
+        ],
+    ],
+    'flip_card' => [
+        'label' => 'Wendekarte',
+        'description' => 'Eine Karte: vorne ein Bild und ein Titel, hinten eine Einleitung, dazu Details.',
+        'fields' => [
+            'icon' => ['label' => 'Icon', 'help' => 'Vorne groß, hinten klein.'],
+            'image' => ['label' => 'Bild', 'help' => 'Wird gezeigt, wenn die Karte kein Icon hat.'],
+            'title' => ['label' => 'Titel'],
+            'intro' => ['label' => 'Einleitung', 'help' => 'Ein paar Sätze auf der Rückseite der Karte.'],
+            'details' => ['label' => 'Details', 'help' => 'Öffnen sich mit einem Klick. Ohne Details öffnet die Karte nichts und zeigt keinen Hinweis.'],
+            'hint' => ['label' => 'Hinweis', 'help' => 'Unter der Einleitung. Leer: „Klicken für Details“.'],
+        ],
+    ],
 ];

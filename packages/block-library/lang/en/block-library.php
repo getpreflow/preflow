@@ -197,4 +197,30 @@ return [
             'text' => ['label' => 'Text', 'help' => 'An entry without a text is not shown.'],
         ],
     ],
+    'flip_cards' => [
+        'label' => 'Flip cards',
+        'description' => 'Cards that turn to show a short intro, and open their details on a click, in one to three columns.',
+        // A card's hint on its back when the editor leaves it empty, and the details' close button.
+        'hint' => 'Click for details',
+        'close' => 'Close',
+        'fields' => [
+            'cards' => ['label' => 'Cards'],
+            'columns' => ['label' => 'Columns'],
+        ],
+        'options' => [
+            'columns' => ['1' => '1 column', '2' => '2 columns', '3' => '3 columns'],
+        ],
+    ],
+    'flip_card' => [
+        'label' => 'Flip card',
+        'description' => 'One card: a picture and a title on the front, an intro on the back, and details.',
+        'fields' => [
+            'icon' => ['label' => 'Icon', 'help' => 'Shown on the front, and small on the back.'],
+            'image' => ['label' => 'Image', 'help' => 'Shown instead when the card has no icon.'],
+            'title' => ['label' => 'Title'],
+            'intro' => ['label' => 'Intro', 'help' => 'A few sentences on the back of the card.'],
+            'details' => ['label' => 'Details', 'help' => 'Open on a click. Without details the card opens nothing and shows no hint.'],
+            'hint' => ['label' => 'Hint', 'help' => 'Under the intro. Empty: "Click for details".'],
+        ],
+    ],
 ];

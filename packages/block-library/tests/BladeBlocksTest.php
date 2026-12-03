@@ -65,6 +65,12 @@ final class BladeBlocksTest extends BlockLibraryAppTestCase
             ]]]],
             'section with image and parallax' => [[['_uid' => 's2', '_block' => 'section', 'title' => 'Company', 'anchor' => 'company', 'image' => 'asset:forest', 'parallax' => true]]],
             'section empty' => [[['_uid' => 's3', '_block' => 'section']]],
+            'flip cards with icon, image, details and none' => [[['_uid' => 'fc1', '_block' => 'flip_cards', 'columns' => '2', 'cards' => [
+                ['_uid' => 'fc11', '_block' => 'flip_card', 'icon' => 'leaf', 'title' => ['en' => 'Advice & <more>', 'de' => 'Beratung'], 'intro' => ['en' => 'We listen.', 'de' => 'Zuhören.'], 'details' => '<h3>For whom</h3><ul><li>Teams</li></ul>', 'hint' => ''],
+                ['_uid' => 'fc12', '_block' => 'flip_card', 'icon' => '', 'image' => 'asset:forest', 'title' => 'Picture', 'details' => '<p>More.</p>', 'hint' => 'Read on'],
+                ['_uid' => 'fc13', '_block' => 'flip_card', 'icon' => '', 'title' => 'Plain'],
+                ['_uid' => 'fc14', '_block' => 'flip_card', 'title' => ''],
+            ]]]],
             'icon list with a title and items' => [[['_uid' => 'il1', '_block' => 'icon_list', 'title' => ['en' => 'Why <us>', 'de' => 'Warum wir'], 'columns' => '3', 'items' => [
                 ['_uid' => 'il11', '_block' => 'icon_list_item', 'icon' => 'leaf', 'text' => ['en' => 'Fresh & <clean>', 'de' => 'Frisch']],
                 ['_uid' => 'il12', '_block' => 'icon_list_item', 'icon' => '', 'text' => 'No icon'],
