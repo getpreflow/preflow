@@ -159,6 +159,38 @@ final class SaveStaysInEditorTest extends TestCase
         $page = (string) $this->send('GET', '/folio/site?locale=en')->getBody();
         preg_match('~folio-alert-success" role="status">([^<]*)<~', $page, $m);
         $this->assertSame('Draft saved.', $m[1] ?? null, 'the site settings publish too');
+        // 0.102.1 (review): a framed editor with a side panel (site settings, a type without a
+        // preview) lays main out as a flex row from 1280px too; the notice is the region above it.
+        $this->assertStringNotContainsString('<div class="folio-split"', $page, 'a singleton has no split editor');
+        $this->assertStringContainsString('folio-editor-frame has-side', $page, 'the framed editor with its side panel');
+        $this->assertMatchesRegularExpression(
+            '~<main class="folio-content[^"]*" id="folio-main" tabindex="-1"><div class="folio-flashes" data-folio-flashes><div class="folio-alert folio-alert-success" role="status">Draft saved.</div></div>~',
+            $page,
+        );
+        $this->assertLessThan(strpos($page, '<div class="folio-editor-frame'), strpos($page, 'Draft saved.'));
+    }
+
+    /**
+     * Every layout that makes main a flex container (the split editor; from 1280px the framed editor
+     * with a side panel) keeps the notices region above it: one general rule stacks main whenever it
+     * holds the region, and no .folio-content rule turns the direction back to a row.
+     */
+    public function test_main_stacks_the_notices_region_in_every_flex_layout(): void
+    {
+        $css = (string) file_get_contents(__DIR__ . '/../../assets/admin.css');
+
+        $this->assertMatchesRegularExpression('~\.folio-content:has\(> \.folio-flashes\)\s*\{[^}]*flex-direction:\s*column~', $css);
+        $this->assertMatchesRegularExpression('~\.folio-content > \.folio-flashes\s*\{[^}]*flex:\s*none~', $css);
+        preg_match_all('~([^{}]*\.folio-content[^{}]*)\{([^}]*)\}~', $css, $rules, PREG_SET_ORDER);
+        $flexMains = 0;
+        foreach ($rules as [, $selector, $body]) {
+            $this->assertDoesNotMatchRegularExpression('~flex-direction:\s*row|flex-flow:\s*row~', $body, trim($selector) . ' must not turn main back into a row');
+            if (preg_match('~^\s*\.folio-content:has\([^{]*\)\s*$~', $selector) === 1 && preg_match('~display:\s*flex~', $body) === 1) {
+                $flexMains++;
+            }
+        }
+        $this->assertGreaterThanOrEqual(2, $flexMains, 'the split editor and the framed editor with a side panel (1280px+) both make main a flex container');
+        $this->assertMatchesRegularExpression('~\.folio-content:has\(> \.folio-editor-frame\.has-side\) > \.folio-flashes\s*\{[^}]*padding~', $css, 'the framed editor zeroes main\'s padding; the region keeps its own');
     }
 
     #[RunInSeparateProcess]

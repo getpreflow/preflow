@@ -2302,7 +2302,7 @@ a.folio-languages-item:hover { box-shadow: inset 0 0 0 1px currentColor; }
   .folio-block-title > .folio-type-icon { margin-inline-end: 8px; }
   .folio-block-label { grid-column: 2 / -1; }
   .folio-block-hidden-badge { grid-row: 2; grid-column: 2; min-height: 18px; margin: 0 6px 0 0; font-size: 11px; }
-  .folio-block-summary { grid-row: 2; grid-column: 3; flex-basis: 100%; }
+  .folio-block-summary { grid-row: 2; grid-column: 3; }
   .folio-block-hidden-badge[hidden] + .folio-block-summary { grid-column: 2 / -1; }
 }
 .folio-block-menu { flex: none; }
@@ -3425,7 +3425,11 @@ a.folio-asset-use-row:hover { background: var(--c-row-hover); color: var(--c-tex
 
 /* ---- split-view editor (routed types) ---- */
 .folio-main:has(.folio-split) { height: 100vh; }
-/* main stacks the notices region (a save's "Draft saved.") above the split, which takes the rest. */
+/* The notices region (a save's "Draft saved.", _layout.twig) stays above whatever main holds: a layout
+   that makes main a flex container (the split editor; from 1280px the framed editor with a side panel)
+   stacks it as a row of its own, never a column beside the form (0.102.1). */
+.folio-content:has(> .folio-flashes) { flex-direction: column; }
+.folio-content > .folio-flashes { flex: none; }
 .folio-content:has(.folio-split) {
   display: flex;
   flex-direction: column;
@@ -4233,6 +4237,9 @@ th.folio-cache-num { font-family: inherit; font-size: inherit; }
 @media (min-width: 1280px) {
   .folio-main:has(.folio-editor-frame.has-side) { height: 100vh; }
   .folio-content:has(> .folio-editor-frame.has-side) { display: flex; flex: 1; min-height: 0; max-width: none; padding: 0; }
+  /* main has no padding here: the notices region keeps its own, as above the split. */
+  .folio-content:has(> .folio-editor-frame.has-side) > .folio-flashes { padding: 12px 24px 0; }
+  .folio-content:has(> .folio-editor-frame.has-side) > .folio-flashes > .folio-alert { margin-bottom: 12px; }
   .folio-editor-frame.has-side { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) var(--w-side-panel); min-height: 0; }
   .folio-editor-frame.has-side > .folio-editor-main { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px 32px 48px; }
   .folio-editor-frame.has-side > .folio-editor-main:has(> .folio-split) { display: flex; overflow: hidden; padding: 0; }

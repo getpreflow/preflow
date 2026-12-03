@@ -921,8 +921,9 @@
     }
 
     // A card's own field that a click in the preview focuses when the mark names none: its first text
-    // field (a text input, a text area, rich text), else its first other control. Never a search or
-    // filter box (data-folio-no-edit: the icon picker's search) and never a nested card's field.
+    // field (a text input, a text area, rich text), else its first other control (a radio only when the
+    // entry has no text field). Never a search or filter box (data-folio-no-edit: the icon picker's
+    // search) and never a nested card's field.
     var TEXT_INPUT_TYPES = /^(text|email|url|tel|number)?$/;
     function isTextField(el) {
         var tag = (el.tagName || '').toLowerCase();

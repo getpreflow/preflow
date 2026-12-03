@@ -131,7 +131,7 @@ final class BlocksTemplateTest extends TestCase
         preg_match('~@container \(max-width: 380px\) \{(.*?)\n\}~s', $css, $narrow);
         $this->assertNotEmpty($narrow, 'the narrow column rule is there');
         $this->assertStringNotContainsString('display: none', $narrow[1], 'a narrow column keeps the summaries');
-        $this->assertMatchesRegularExpression('~\.folio-block-summary[^{]*\{[^}]*flex-basis:\s*100%~', $narrow[1], 'on a line of its own');
+        $this->assertMatchesRegularExpression('~\.folio-block-summary[^{]*\{[^}]*grid-row:\s*2~', $narrow[1], 'on a line of its own');
     }
 
     public function test_a_label_with_an_ampersand_is_escaped_once_in_the_menu(): void
