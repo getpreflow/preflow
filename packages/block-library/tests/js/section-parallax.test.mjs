@@ -1,6 +1,7 @@
 // The section block's parallax (src/Section/Section.js): a section with an image background and
 // parallax on (pf-section--parallax) moves its image (.pf-section__bg) by 0.3 × the section's
-// offset from the viewport's centre while the page scrolls, once per animation frame. Under
+// offset from the viewport's centre while the page scrolls, once per animation frame, at most
+// 0.3 × the section's height either way (the room Section.css gives the image). Under
 // prefers-reduced-motion: reduce nothing moves; calling the init again (after the live preview or
 // an htmx swap put a section in) adds no second listener and starts only the new sections.
 // Run: node --test packages/block-library/tests/js/section-parallax.test.mjs
@@ -59,6 +60,22 @@ test('scrolling moves the image by 0.3 × the section\'s offset from the viewpor
     w.scroll();
     w.flush();
     assert.equal(bg.style.transform, 'translate3d(0, 60px, 0)');
+});
+
+test('the shift never exceeds the image\'s slack of 0.3 × the section\'s height, so no gap shows', () => {
+    const w = page();
+    w.innerHeight = 900;
+    // A short section (300px) at the viewport's bottom edge: its centre at 1050, the viewport's at 450.
+    // Unbounded, 0.3 × 600 = -180px; the image has only 0.3 × 300 = 90px of room above and below.
+    const { el, bg } = section(w, { top: 900, height: 300 });
+    load(w, SECTION_JS);
+    w.flush();
+    assert.equal(bg.style.transform, 'translate3d(0, -90px, 0)', 'clamped to -0.3 × the height');
+
+    el.box.top = -300; // centre at -150: offset -600 → unbounded 180px
+    w.scroll();
+    w.flush();
+    assert.equal(bg.style.transform, 'translate3d(0, 90px, 0)', 'clamped to +0.3 × the height');
 });
 
 test('a section without parallax, or a page without one, is left alone', () => {

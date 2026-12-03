@@ -66,7 +66,8 @@
     object-fit: cover;
 }
 
-/* With parallax the image is taller than the section, so it has room to move (Section.js: 0.3 × the offset). */
+/* With parallax the image is taller than the section, so it has room to move (Section.js: 0.3 × the
+   offset, never more than the 30% it reaches past each edge). */
 .pf-section--parallax .pf-section__bg {
     inset: -30% 0;
     height: 160%;

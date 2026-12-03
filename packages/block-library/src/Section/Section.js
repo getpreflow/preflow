@@ -1,7 +1,9 @@
 /* preflow/block-library: the section block's parallax, added to a page only when one of its sections
    has an image background with parallax on (pf-section--parallax). While the page scrolls, each such
    section's image (.pf-section__bg) moves by 0.3 × the section's offset from the viewport's centre,
-   at most once per animation frame, so it seems to scroll slower than the content. Without this
+   at most once per animation frame, so it seems to scroll slower than the content. It moves at most
+   0.3 × the section's height either way: that is the room Section.css gives the image, so a short
+   section never shows a gap at its edge. Without this
    script the image simply stands still behind the content. Under prefers-reduced-motion: reduce
    nothing moves (and Section.css lays the image flat).
 
@@ -40,7 +42,10 @@ function initSectionParallax(root) {
                     return;
                 }
                 var box = section.getBoundingClientRect();
-                var shift = Math.round(-0.3 * (box.top + box.height / 2 - middle) * 10) / 10;
+                // The image reaches 0.3 × the height past each edge (Section.css), so it moves no further.
+                var room = 0.3 * box.height;
+                var shift = Math.max(-room, Math.min(room, -0.3 * (box.top + box.height / 2 - middle)));
+                shift = Math.round(shift * 10) / 10;
                 bg.style.transform = 'translate3d(0, ' + (shift === 0 ? 0 : shift) + 'px, 0)';
             });
         };
