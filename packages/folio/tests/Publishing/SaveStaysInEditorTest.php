@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Folio\Tests\Publishing;
+
+use Nyholm\Psr7\Factory\Psr17Factory;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\TestCase;
+use Preflow\Core\Application;
+use Preflow\Data\DataManager;
+use Preflow\Data\DynamicRecord;
+use Preflow\Folio\Tests\Support\PublishingScaffold;
+use Preflow\Publishing\Publisher;
+use Psr\Http\Message\ResponseInterface;
+use Preflow\Testing\ChecksFrameBalance;
+
+/**
+ * "Save draft" and "Publish" keep the editor open on the same record (0.102): the answer is a
+ * redirect back to the edit page (a fresh form, CSRF token and unsaved state), with a notice that
+ * says what happened. A new record goes to its own edit page. "Save and leave" (_folio_next) still
+ * leaves, and the drawer still hands back to the editor below.
+ */
+final class SaveStaysInEditorTest extends TestCase
+{
+    use ChecksFrameBalance;
+
+    use PublishingScaffold;
+
+    private ?Application $session = null;
+    private string $token = '';
+
+    protected function setUp(): void
+    {
+        $this->scaffoldPublishing();
+        $this->writeModel('story', [
+            'label' => 'Stories',
+            'publishing' => true,
+            'fields' => ['title' => ['type' => 'string', 'translatable' => true, 'validate' => ['required']]],
+        ]);
+        $this->writeModel('memo', [
+            'label' => 'Memos',
+            'fields' => ['text' => ['type' => 'string']],
+        ]);
+        $hash = password_hash('secret', PASSWORD_DEFAULT);
+        $this->write('config/auth.php', "<?php\nreturn " . var_export([
+            'default_guard' => 'session',
+            'guards' => ['session' => ['class' => \Preflow\Auth\SessionGuard::class, 'provider' => 'config']],
+            'providers' => ['config' => ['class' => \Preflow\Auth\ConfigUserProvider::class, 'users' => [
+                ['email' => 'admin@site.test', 'password_hash' => $hash, 'roles' => ['admin']],
+            ]]],
+            'session' => ['cookie' => 'folio_stays_test', 'path' => '/', 'secure' => false],
+        ], true) . ";\n");
+        $this->write('config/roles.php', "<?php\nreturn " . var_export(['staff' => ['admin' => ['*']]], true) . ";\n");
+        $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeScaffold();
+    }
+
+    #[RunInSeparateProcess]
+    public function test_save_draft_stays_on_the_record_and_says_so(): void
+    {
+        $this->signIn();
+        $this->seed('story', 's1', ['title' => ['en' => 'One'], '_version' => 1]);
+
+        $res = $this->send('POST', '/folio/story/s1', ['_locale' => 'en', 'title' => 'Changed', '_version' => '1']);
+
+        $this->assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        $this->assertSame('/folio/story/s1/edit?locale=en', $res->getHeaderLine('Location'));
+        $page = (string) $this->send('GET', '/folio/story/s1/edit?locale=en')->getBody();
+        $this->assertStringContainsString('<div class="folio-alert folio-alert-success" role="status">Draft saved.</div>', $page);
+        $this->assertStringContainsString('value="Changed"', $page, 'the editor shows what was saved');
+        $this->assertNull($this->publisher()->snapshot('story', 's1'), 'a draft is not published');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_publish_stays_on_the_record_and_says_so(): void
+    {
+        $this->signIn();
+        $this->seed('story', 's1', ['title' => ['en' => 'One'], '_version' => 1]);
+
+        $res = $this->send('POST', '/folio/story/s1', ['_locale' => 'en', 'title' => 'Live', '_version' => '1', '_action' => 'publish']);
+
+        $this->assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        $this->assertSame('/folio/story/s1/edit?locale=en', $res->getHeaderLine('Location'));
+        $this->assertStringContainsString('<div class="folio-alert folio-alert-success" role="status">Published.</div>', (string) $this->send('GET', '/folio/story/s1/edit?locale=en')->getBody());
+        $this->assertSame('Live', $this->publisher()->snapshot('story', 's1')?->get('title')['en'] ?? null);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_new_record_goes_to_its_own_edit_page_and_a_type_without_publishing_says_saved(): void
+    {
+        $this->signIn();
+
+        $res = $this->send('POST', '/folio/memo', ['_locale' => 'en', 'text' => 'Hello']);
+
+        $this->assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        $items = $this->session->container()->get(DataManager::class)->queryType('memo')->get()->items();
+        $this->assertCount(1, $items);
+        $id = (string) $items[0]->getId();
+        $this->assertSame('/folio/memo/' . $id . '/edit', $res->getHeaderLine('Location'));
+        $this->assertStringContainsString('<div class="folio-alert folio-alert-success" role="status">Saved.</div>', (string) $this->send('GET', '/folio/memo/' . $id . '/edit')->getBody());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_save_and_leave_still_goes_where_the_editor_was_going(): void
+    {
+        $this->signIn();
+        $this->seed('story', 's1', ['title' => ['en' => 'One'], '_version' => 1]);
+
+        $res = $this->send('POST', '/folio/story/s1', ['_locale' => 'en', 'title' => 'Changed', '_version' => '1', '_folio_next' => '/folio/memo']);
+
+        $this->assertSame('/folio/memo', $res->getHeaderLine('Location'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_singleton_stays_on_its_page(): void
+    {
+        $this->signIn();
+
+        $res = $this->send('POST', '/folio/site/site', ['_locale' => 'en', 'tagline' => 'Hello']);
+
+        $this->assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        $this->assertSame('/folio/site?locale=en', $res->getHeaderLine('Location'));
+        $page = (string) $this->send('GET', '/folio/site?locale=en')->getBody();
+        preg_match('~folio-alert-success" role="status">([^<]*)<~', $page, $m);
+        $this->assertSame('Draft saved.', $m[1] ?? null, 'the site settings publish too');
+    }
+
+    /** @param array<string, mixed> $data */
+    private function seed(string $type, string $id, array $data): void
+    {
+        $dm = $this->session->container()->get(DataManager::class);
+        $dm->saveType(DynamicRecord::fromArray($dm->getTypeRegistry()->get($type), ['uuid' => $id] + $data), false);
+    }
+
+    private function signIn(): void
+    {
+        $this->session = $this->app();
+        $f = new Psr17Factory();
+        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
+        $this->token = $m[1] ?? '';
+        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+            '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
+        ]));
+        $this->assertSame(302, $login->getStatusCode());
+    }
+
+    /** @param array<string, mixed> $body */
+    private function send(string $method, string $uri, array $body = []): ResponseInterface
+    {
+        $req = (new Psr17Factory())->createServerRequest($method, $uri);
+        if ($method !== 'GET') {
+            $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
+            if (session_id() !== '') {
+                $req = $req->withCookieParams([session_name() => session_id()]);
+            }
+        }
+        if ($method === 'POST') {
+            $req = $req->withParsedBody(['_csrf_token' => $this->token] + $body);
+        }
+
+        return $this->session->handle($req);
+    }
+
+    private function publisher(): Publisher
+    {
+        return $this->session->container()->get(Publisher::class);
+    }
+}

@@ -139,7 +139,7 @@ final class AdminControllerTest extends TestCase
         $this->assertStringContainsString('@folio/admin/dashboard.twig', (string) $res->getBody());
     }
 
-    public function test_store_creates_record_then_redirects(): void
+    public function test_store_creates_record_then_opens_its_editor(): void
     {
         $req = (new Psr17Factory())->createServerRequest('POST', '/folio/page')
             ->withAttribute('type', 'page')
@@ -148,10 +148,11 @@ final class AdminControllerTest extends TestCase
         $res = $this->controller()->store($req);
 
         $this->assertSame(302, $res->getStatusCode());
-        $this->assertSame('/folio/page', $res->getHeaderLine('Location'));
 
         $rows = $this->dm->queryType('page')->where('slug', 'hello')->first();
         $this->assertNotNull($rows);
+        // 0.102: the editor stays open, on the new record's edit page.
+        $this->assertSame('/folio/page/' . $rows->getId() . '/edit', $res->getHeaderLine('Location'));
         $this->assertSame('Hello', $rows->get('title'));
     }
 

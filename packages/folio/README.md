@@ -1738,6 +1738,11 @@ starts with a newline keeps it.
 - **Save draft** stores half-finished work and runs no validation rules.
 - **Publish** validates fully, then copies the working copy to the snapshot. When
   validation fails, the edits stay saved as a draft and the live page is untouched.
+- **After a save the editor stays open** on the same record (since 0.102), with a notice
+  ("Draft saved.", "Published.", or "Saved." for a type without publishing). The answer is a
+  redirect back to the edit page, so the form, its CSRF token and the unsaved state start fresh.
+  A new record opens its own edit page. The list is one click away (the back button); "Save and
+  leave" in the unsaved-changes dialog still goes where the editor was going.
 - **Discard changes** resets the working copy to what is published.
 - **Unpublish** removes the snapshot, so the public URL returns 404.
 - **Autosave:** existing records save themselves 3 seconds after the last change.

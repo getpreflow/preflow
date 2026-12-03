@@ -244,6 +244,10 @@ return [
         'focus_help' => 'Fokusmodus: Öffnest du einen Block, schließen sich die anderen',
         'conflict' => 'Jemand anderes hat diesen Eintrag geändert. Speichere erneut, um zu überschreiben, oder lade neu, um deine Änderungen zu verwerfen.',
         'not_published' => 'Als Entwurf gespeichert – nicht veröffentlicht.',
+        // After a save in the editor, which stays open on the record (0.102).
+        'saved_notice' => 'Gespeichert.',
+        'draft_saved_notice' => 'Entwurf gespeichert.',
+        'published_notice' => 'Veröffentlicht.',
         'restored' => 'In die Arbeitsversion übernommen – veröffentliche sie, damit sie live geht.',
         'outdated' => 'Der Originaltext hat sich seit der Übersetzung geändert.',
         'outdated_texts' => ':count Texte veraltet',

@@ -815,7 +815,7 @@ final class AdminController
             ]));
         }
 
-        return new Response(302, ['Location' => self::leaveTo($request) ?? $this->prefix . '/' . $type . $this->localeQuery($typeDef, $locale)]);
+        return $this->stayInEditor($request, $type, $this->prefix . '/' . $type . '/' . rawurlencode((string) $record->getId()) . '/edit' . $this->localeQuery($typeDef, $locale));
     }
 
     public function editForm(ServerRequestInterface $request): ResponseInterface
@@ -976,7 +976,36 @@ final class AdminController
             ]));
         }
 
-        return new Response(302, ['Location' => self::leaveTo($request) ?? $this->prefix . '/' . $type . $this->localeQuery($typeDef, $locale)]);
+        $stay = $this->isSingleton($type) ? $this->prefix . '/' . $type : $base . '/edit';
+
+        return $this->stayInEditor($request, $type, $stay . $this->localeQuery($typeDef, $locale));
+    }
+
+    /**
+     * After a saved form (0.102): back to the record's editor, so the editor keeps working; the list is
+     * one click away. A redirect (not the form rendered in place) gives a fresh form, CSRF token and
+     * unsaved state. The notice says what happened: "Published.", "Draft saved." for a publishing
+     * type, else "Saved.". "Save and leave" (_folio_next) still goes where the editor was going.
+     */
+    private function stayInEditor(ServerRequestInterface $request, string $type, string $editUrl): ResponseInterface
+    {
+        $next = self::leaveTo($request);
+        if ($next !== null) {
+            return new Response(302, ['Location' => $next]);
+        }
+        // A save hook may have said more already (staff: "Invitation sent to …"); that notice stays.
+        $session = $request->getAttribute(\Preflow\Core\Http\Session\SessionInterface::class);
+        if ($session instanceof \Preflow\Core\Http\Session\SessionInterface && $session->getFlash('success') !== null) {
+            return new Response(302, ['Location' => $editUrl]);
+        }
+        $published = (((array) $request->getParsedBody())['_action'] ?? null) === 'publish';
+        self::flash($request, 'success', FolioText::get(match (true) {
+            !$this->publishes($type) => 'folio.form.saved_notice',
+            $published => 'folio.form.published_notice',
+            default => 'folio.form.draft_saved_notice',
+        }));
+
+        return new Response(302, ['Location' => $editUrl]);
     }
 
     /**

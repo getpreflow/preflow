@@ -244,6 +244,10 @@ return [
         'focus_help' => 'Mode focus : ouvrir un bloc ferme les autres',
         'conflict' => 'Quelqu’un d’autre a modifié cette entrée. Enregistrez à nouveau pour écraser, ou rechargez pour abandonner vos modifications.',
         'not_published' => 'Enregistré comme brouillon — non publié.',
+        // After a save in the editor, which stays open on the record (0.102).
+        'saved_notice' => 'Enregistré.',
+        'draft_saved_notice' => 'Brouillon enregistré.',
+        'published_notice' => 'Publié.',
         'restored' => 'Restauré dans la copie de travail — publiez pour la mettre en ligne.',
         'outdated' => 'Le texte d’origine a changé depuis la traduction.',
         'outdated_texts' => ':count textes obsolètes',

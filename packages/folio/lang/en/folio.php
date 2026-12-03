@@ -256,6 +256,10 @@ return [
         'focus_help' => 'Focus mode: opening a block closes the others',
         'conflict' => 'Someone else changed this record. Save again to overwrite, or reload to discard your edits.',
         'not_published' => 'Saved as draft — not published.',
+        // After a save in the editor, which stays open on the record (0.102).
+        'saved_notice' => 'Saved.',
+        'draft_saved_notice' => 'Draft saved.',
+        'published_notice' => 'Published.',
         'restored' => 'Restored into the working copy — publish to make it live.',
         'outdated' => 'The original text has changed since this was translated.',
         'outdated_texts' => ':count texts outdated',

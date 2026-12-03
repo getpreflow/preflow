@@ -122,9 +122,9 @@ final class DialogTest extends TestCase
         $updated = $this->post('/folio/page/' . $id, ['title' => 'About us', '_folio_next' => '/folio']);
         $this->assertSame('/folio', $updated->getHeaderLine('Location'));
 
-        // Only a path on this site: anything else is ignored (the usual list).
+        // Only a path on this site: anything else is ignored (the editor stays open, since 0.102).
         foreach (['//evil.test/x', 'https://evil.test/', '/\\evil.test', '/folio/../x', 'javascript:alert(1)'] as $next) {
-            $this->assertSame('/folio/page', $this->post('/folio/page/' . $id, ['title' => 'About us', '_folio_next' => $next])->getHeaderLine('Location'), $next);
+            $this->assertSame('/folio/page/' . $id . '/edit', $this->post('/folio/page/' . $id, ['title' => 'About us', '_folio_next' => $next])->getHeaderLine('Location'), $next);
         }
     }
 }
