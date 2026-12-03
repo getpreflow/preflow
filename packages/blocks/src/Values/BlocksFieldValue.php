@@ -17,6 +17,7 @@ use Preflow\Data\Values\DescribesShapes;
 use Preflow\Data\Values\FieldValue;
 use Preflow\Data\Values\HoldsSearchText;
 use Preflow\Data\Values\ListsReferences;
+use Preflow\Data\Values\ListsRichText;
 use Preflow\Data\Values\ListsVisibleReferences;
 use Preflow\Data\Values\MergesInput;
 use Preflow\Data\Values\StoredCleaning;
@@ -66,12 +67,17 @@ use Preflow\Validation\ValidatorFactory;
  *   block its editor hid ("_hidden": true) gives no words, nor the blocks nested in it, and
  *   visibleReferences() leaves it out too (references() keeps it: media's usage check counts it).
  *
+ * - richTexts() (ListsRichText, 0.102.1: `preflow richtext:blank-starts`): every rich text of every
+ *   stored block, hidden ones included (they can be shown again), nested lists and every stored
+ *   area at any depth, with its path in the field ("<uid>.<field>", "<uid>.<field>.<uid>.<field>",
+ *   "areas.<area>.<uid>.<field>") and the locale of a translatable one.
+ *
  * The same walk serves an areas field (AreasFieldValue) and a page's "_areas" through the methods
  * marked @internal.
  *
  * @since 0.93.0
  */
-final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes, HoldsSearchText
+final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, ListsReferences, ListsVisibleReferences, DescribesShapes, HoldsSearchText, ListsRichText
 {
     /** The block field types whose own text is words (rich text without its tags); code is none. */
     private const array TEXT_KINDS = ['string' => false, 'text' => false, 'richtext' => true];
@@ -253,6 +259,58 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
         }
 
         return $this->listsText(BlockLists::of($field, $stored));
+    }
+
+    /** @return list<array{path: string, locale: ?string, html: string}> */
+    public function richTexts(mixed $stored, TypeFieldDefinition $field): array
+    {
+        $found = [];
+        foreach (BlockLists::of($field, $stored) as $path => $list) {
+            foreach ($list as $index => $block) {
+                $this->blockRichTexts($block, ($path === '' ? '' : $path . '.') . BlockLists::uidOf($block, $index), $found);
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param array<string, mixed> $block
+     * @param list<array{path: string, locale: ?string, html: string}> $found
+     */
+    private function blockRichTexts(array $block, string $at, array &$found): void
+    {
+        $definition = ($this->blocks)()->get(is_string($block['_block'] ?? null) ? $block['_block'] : '');
+        if ($definition === null) {
+            return;
+        }
+        foreach ($definition->fields as $name => $field) {
+            if (!array_key_exists($name, $block) || $block[$name] === null) {
+                continue;
+            }
+            $here = $at . '.' . $name;
+            if (BlockLists::holds($field)) {
+                foreach ($this->richTexts($block[$name], $field) as $piece) {
+                    $found[] = ['path' => $here . '.' . $piece['path'], 'locale' => $piece['locale'], 'html' => $piece['html']];
+                }
+                continue;
+            }
+            $value = $this->kinds->valueOf($field);
+            if (!$value instanceof ListsRichText) {
+                continue;
+            }
+            $locales = $field->translatable && is_array($block[$name]) && $block[$name] !== [] && !array_is_list($block[$name])
+                ? $block[$name] : ['' => $block[$name]];
+            foreach ($locales as $locale => $one) {
+                foreach ($value->richTexts($one, $field) as $piece) {
+                    $found[] = [
+                        'path' => $here . ($piece['path'] !== '' ? '.' . $piece['path'] : ''),
+                        'locale' => $piece['locale'] ?? (is_string($locale) && $locale !== '' ? $locale : null),
+                        'html' => $piece['html'],
+                    ];
+                }
+            }
+        }
     }
 
     /**

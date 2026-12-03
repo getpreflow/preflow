@@ -127,6 +127,24 @@ to date from then on. It writes only the search text, 200 records at a time, and
 per table (`page: 132 records`). `migrate` and `db:check` print a `[data.search]` warning for a
 type whose records have none yet.
 
+### `richtext:blank-starts [type]` — find rich text that starts with an empty line (since 0.102.1)
+
+Through 0.102.0, Folio's rich text editor read a stored `<p>` as `<div><br>…<br><br></div>` and
+saved it that way, so the text showed an empty first line. This command lists every rich text value
+that starts with an empty paragraph (`<div><br>…`, `<p><br>…`, `<p>&nbsp;</p>`, `<p></p>`), one
+line each, with the type, the record, the field, the place inside a blocks field and the language:
+
+```
+post p1: body [de]
+page home: sections › 3f2a9c1d0e7b4a56.children.8b1e2d3c4f5a6b7c.body
+post (posts__published) p1: intro
+```
+
+It reads every type and the published copies (with a type key, that type only), writes nothing and
+exits 0 with or without findings. Fix each one in Folio: open the record and delete the empty first
+line. Since 0.102.1 the editor no longer adds it. A field type of your own is checked when its
+value implements `Values\ListsRichText` (see the data README).
+
 ### `db:seed [--class=<Name>] [--force]` — run the seeders
 
 Boots the application (like `migrate`), then runs the classes in `app/Seeds/` in filename order. Each seeder is built by the container, so its constructor can take any service, and gets the container's `DataManager`:

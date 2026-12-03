@@ -10,6 +10,7 @@ use Preflow\Data\Values\CleansOnWrite;
 use Preflow\Data\Values\CoreValues;
 use Preflow\Data\Values\DescribesShapes;
 use Preflow\Data\Values\FieldValue;
+use Preflow\Data\Values\ListsRichText;
 
 /**
  * A "richtext" field's value: HTML, shape "rich_text". Cleaned on every step (HtmlCleaner): the
@@ -19,7 +20,7 @@ use Preflow\Data\Values\FieldValue;
  *
  * @since 0.93.0
  */
-final class RichTextValue implements FieldValue, CleansOnWrite, DescribesShapes
+final class RichTextValue implements FieldValue, CleansOnWrite, DescribesShapes, ListsRichText
 {
     /** @param \Closure(): HtmlCleaner $cleaner asked on each clean, so a binding made after boot counts */
     public function __construct(private readonly \Closure $cleaner)
@@ -40,6 +41,16 @@ final class RichTextValue implements FieldValue, CleansOnWrite, DescribesShapes
     public function clean(mixed $value, TypeFieldDefinition $field): mixed
     {
         return $this->cleaned($value);
+    }
+
+    /**
+     * The value itself, at path "" (ListsRichText, since 0.102.1); [] for anything but a string.
+     *
+     * @return list<array{path: string, locale: ?string, html: string}>
+     */
+    public function richTexts(mixed $stored, TypeFieldDefinition $field): array
+    {
+        return is_string($stored) ? [['path' => '', 'locale' => null, 'html' => $stored]] : [];
     }
 
     public function shape(TypeFieldDefinition $field): string

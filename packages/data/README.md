@@ -2054,6 +2054,13 @@ such type, alone.
 value in (JSON text on SQL included), its words out, never markup. The caller walks a translatable
 field's languages and collapses whitespace.
 
+**Rich text inside a value** (since 0.102.1): a value that is or holds rich text implements
+`Values\ListsRichText` (`richTexts(mixed $stored, TypeFieldDefinition $field)`: a list of
+`['path' => …, 'locale' => …, 'html' => …]`). The rich text field gives its value at path `""`;
+preflow/blocks gives the rich text of every block with its path (`<uid>.<field>`, nested lists and
+areas included). `Html\BlankStarts` reads it for `preflow richtext:blank-starts`, which lists the
+values that start with an empty paragraph (devtools README).
+
 ## Records saved by code (seeding)
 
 A record you save from a seeder or a script is a working copy. A type with `"publishing": true`

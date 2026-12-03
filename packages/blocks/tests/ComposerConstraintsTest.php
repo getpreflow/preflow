@@ -7,6 +7,8 @@ namespace Preflow\Blocks\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.102.1: data 0.102.1 (Values\ListsRichText, which BlocksFieldValue and AreasFieldValue implement:
+ * `preflow richtext:blank-starts` finds rich text inside blocks).
  * Since 0.100.0: validation 0.100.0 ("validation.blocks.anchor_taken", the refusal of Rules\UniqueAnchors: an older
  * one would show its key).
  * Since 0.96.0: data 0.96.0 (DeclaredLabels::isKey(), which blockLabels() uses).
@@ -56,14 +58,14 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame('^0.96.0 || @dev', $composer['require']['preflow/data'] ?? null);
+        $this->assertSame('^0.102.1 || @dev', $composer['require']['preflow/data'] ?? null);
         $this->assertSame('^0.81.0 || @dev', $composer['require']['preflow/core'] ?? null);
         $this->assertSame('^0.100.0 || @dev', $composer['require']['preflow/validation'] ?? null);
         $this->assertSame('^0.86.0 || @dev', $composer['require']['preflow/view'] ?? null);
         $this->assertSame([
             'preflow/components' => '<0.70',
             'preflow/core' => '<0.81.0',
-            'preflow/data' => '<0.96.0',
+            'preflow/data' => '<0.102.1',
             'preflow/folio' => '<0.94.0',
             'preflow/validation' => '<0.100.0',
             'preflow/view' => '<0.86.0',

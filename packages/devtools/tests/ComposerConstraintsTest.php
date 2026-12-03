@@ -17,6 +17,7 @@ use PHPUnit\Framework\TestCase;
  * Since 0.80: data 0.80 (Seed, the attribute db:seed reads for debug-only seeders).
  * Since 0.78: data 0.78 (PdoConnection, which migrate asks for; the text-rule conversion and the recorded column intent migrate runs);
  * core 0.78 (Throttle::prune() deleting ended rows, which throttle:prune runs).
+ * Since 0.102.1: data 0.102.1 (Html\BlankStarts, which richtext:blank-starts runs).
  * Since 0.77.1: data 0.77.1 (MigrationRegistry::steps(sql:), which migrate calls on a JSON-only site).
  * Since 0.77: core 0.77 (Activity\ActivityLog::prune(), which the activity:prune command calls).
  *
@@ -31,7 +32,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame('^0.98.0 || @dev', $composer['require']['preflow/core'] ?? null);
-        $this->assertSame('^0.99.3 || @dev', $composer['require']['preflow/data'] ?? null, 'auth:token reads Driver\\MissingTable since 0.99.3');
-        $this->assertSame(['preflow/auth' => '<0.62', 'preflow/core' => '<0.98.0', 'preflow/data' => '<0.99.3'], $composer['conflict'] ?? null);
+        $this->assertSame('^0.102.1 || @dev', $composer['require']['preflow/data'] ?? null, 'richtext:blank-starts runs Html\\BlankStarts since 0.102.1');
+        $this->assertSame(['preflow/auth' => '<0.62', 'preflow/core' => '<0.98.0', 'preflow/data' => '<0.102.1'], $composer['conflict'] ?? null);
     }
 }
