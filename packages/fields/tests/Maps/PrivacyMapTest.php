@@ -90,6 +90,18 @@ final class PrivacyMapTest extends TestCase
         $this->assertStringContainsString('data-preflow-map-load', $assets->renderJsBody());
     }
 
+    public function test_without_the_script_the_button_and_note_stay_hidden_and_the_open_link_shows(): void
+    {
+        [, $assets, $map] = $this->map(self::PLACE);
+        $map->html(self::PLACE, '', 'google', 'en');
+        $css = (string) preg_replace('~/\*.*?\*/~s', '', $assets->renderCss());
+
+        // map.js marks the page (data-preflow-maps on <html>); until then the button would do nothing.
+        $this->assertMatchesRegularExpression('/:root:not\(\[data-preflow-maps\]\) \[data-preflow-map-load\],\s*:root:not\(\[data-preflow-maps\]\) \[data-preflow-map-note\]\s*\{\s*display:\s*none;?\s*\}/', $css);
+        $this->assertStringNotContainsString('preflow-map-open', $css, 'the open link is never hidden');
+        $this->assertStringContainsString("setAttribute('data-preflow-maps', '')", $assets->renderJsBody());
+    }
+
     public function test_without_an_asset_collector_the_page_gets_only_the_open_link(): void
     {
         $map = new PrivacyMap(MapProviders::lazyBuiltIn(), static fn (): null => null);

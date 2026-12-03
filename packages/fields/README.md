@@ -567,14 +567,18 @@ German, "Charger la carte (Google Maps)" in French), a note that loading the map
 provider, and an "Open in maps" link (the provider's own page for the place, in a new tab with `rel="noopener noreferrer"`; it loads nothing until clicked). `geo_href()` stays for sites that want a `geo:` link. Until a visitor presses the button the
 page loads **nothing** from the provider: there is no iframe, and the map's address waits in a
 `data-map-src` attribute. The click makes the iframe (it has the title and gets the focus) in place
-of the button. The title is optional (without one the frame is named by the address). A value with
+of the button. The map loads with `referrerpolicy="no-referrer"`, so the provider is not told which
+page shows it. The title is optional (without one the frame is named by the address). A value with
 no place prints nothing and adds no script. The third argument names the provider, `"google"` by
 default.
 
 The script (`assets/map.js`, one click listener for every map, also those a swap adds) and a few
 layout rules (`assets/map.css`, no colours, zero specificity) join the page's assets once, so they
-print with the page's nonce. Without an asset collector the box holds the address and the open link
-only, as a button without its script would do nothing.
+print with the page's nonce. The script marks the page (`data-preflow-maps` on `<html>`), and only
+then does the CSS show the button and the note: a visitor without JS sees the address and the open
+link, not a button that does nothing. That one rule keeps its specificity, so a site's own `display`
+for the button does not bring it back. Without an asset collector the box holds the address and the
+open link only, for the same reason.
 
 **The site's Content-Security-Policy** must allow the provider's origin in `frame-src`, in
 `config/security.php`, the same way as for the video player. The function adds nothing to the

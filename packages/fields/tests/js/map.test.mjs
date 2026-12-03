@@ -51,6 +51,7 @@ class El {
 function page() {
     const listeners = [];
     const document = {
+        documentElement: new El('html'),
         addEventListener: (type, fn) => listeners.push([type, fn]),
         createElement: (tag) => new El(tag),
     };
@@ -69,7 +70,7 @@ function page() {
         }
         return prevented;
     };
-    return { context, listeners, box, button, note, click };
+    return { context, listeners, box, button, note, click, document };
 }
 
 test('a click on the load button puts one iframe with the stored address and title in the box', () => {
@@ -86,6 +87,14 @@ test('a click on the load button puts one iframe with the stored address and tit
     assert.equal(p.box.querySelector('p'), null, 'the note is gone with it');
     assert.ok(p.box.classes.has('is-loaded'));
     assert.ok(frames[0].focused);
+    assert.equal(frames[0].attrs.referrerpolicy, 'no-referrer', 'the provider learns nothing of the page');
+});
+
+test('the script marks the page, so the CSS shows the button and note only where they work', () => {
+    const p = page();
+    assert.equal(p.document.documentElement.getAttribute('data-preflow-maps'), null);
+    vm.runInContext(SCRIPT, p.context);
+    assert.equal(p.document.documentElement.getAttribute('data-preflow-maps'), '');
 });
 
 test('a second click, a click elsewhere and a second run of the script change nothing more', () => {

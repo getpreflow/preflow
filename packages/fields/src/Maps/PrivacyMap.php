@@ -22,8 +22,10 @@ use Preflow\View\JsPosition;
  *     </div>
  *
  * No inline handler and no style attribute: the script and the few layout rules (assets/map.css)
- * come through the page's asset collector with its nonce. Without a collector the script could
- * not reach the page, so the box holds the address and the open link only.
+ * come through the page's asset collector with its nonce. The button and the note show only once the
+ * script has marked the page (data-preflow-maps on <html>), so a browser without JS sees the address
+ * and the open link, no button that does nothing. Without a collector the script could not reach
+ * the page, so the box holds the address and the open link only.
  *
  * @since 0.100.0
  */
