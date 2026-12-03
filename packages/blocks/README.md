@@ -703,7 +703,8 @@ A block value may carry `"_hidden": true`, beside the reserved keys `_uid` and `
 | In `folio_get()`, `folio_list()`, a page's record, a layout's areas? | No. `BlockRegistry::visibleBlocksIn()` and the layout's areas leave hidden blocks out, at any depth (`shownList()`, `shownBlock()`). |
 | Is its anchor still taken? | Yes. `UniqueAnchors` still counts a hidden section, so showing it again can never break a save. |
 | Is it saved? | Yes. `true` is kept on every write; any other value (`false`, `"yes"`) is dropped, so a block shown again stores nothing. Only `true` hides (`BlockLists::isHidden()`). |
-| In the API? | It travels with the record: RecordOutput gives `"_hidden": true`, a write takes it, `"_hidden": false` shows the block again. The description's `blocks` and `area_map` shapes name it. |
+| In the API? | It travels with the record: RecordOutput gives `"_hidden": true`, a write takes it. A block sent without `"_hidden"` is shown, the same as `"_hidden": false`: an API client that writes a list back without the key shows its hidden blocks again. The description's `blocks` and `area_map` shapes name it. |
+| In site search? | No. A hidden block gives no words to the search text, nor the blocks nested in it, and its references are not among the visible ones (`visibleReferences()`); `references()` still counts them, so media's usage check keeps their images. |
 | In the live preview? | Left out, as on the page: the preview renders through `blocks()`. |
 
 In Folio, a block card's "…" menu has **Hide** and **Show**. A hidden card is muted, with a "Hidden"

@@ -1568,7 +1568,6 @@
         card.classList.toggle('is-hidden', hidden);
         var badge = ownOf(card, '[data-block-hidden-badge]');
         if (badge) { badge.hidden = !hidden; }
-        btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
         var text = btn.querySelector('span');
         var label = btn.getAttribute(hidden ? 'data-text-show' : 'data-text-hide');
         if (text && label) { text.textContent = label; }

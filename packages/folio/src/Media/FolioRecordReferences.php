@@ -247,6 +247,7 @@ final class FolioRecordReferences implements AssetReferenceSource, CountsAssetUs
         }
         $this->dm->reportRead($def->storage, $def->table);
 
-        return array_values(array_map(static fn (array $row): DynamicRecord => DynamicRecord::fromArray($def, $row), $rows));
+        // Through the DataManager (0.101): a list field's JSON text read as a list, as every typed read.
+        return array_values(array_map(fn (array $row): DynamicRecord => $this->dm->recordOf($def, $row), $rows));
     }
 }

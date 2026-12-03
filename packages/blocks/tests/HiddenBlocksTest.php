@@ -176,6 +176,26 @@ final class HiddenBlocksTest extends BlocksAppTestCase
         $this->assertSame([], $values['sections'][0]['cards']);
     }
 
+    public function test_a_hidden_block_gives_no_search_words_nor_visible_references(): void
+    {
+        $field = $this->types()->get('page')->fields['sections'];
+        $value = $this->data()->fieldKinds()->valueOf($field);
+        $this->assertInstanceOf(BlocksFieldValue::class, $value);
+        $list = [
+            self::panel(self::A, '<p>shownword</p>', ['cards' => [self::card(self::C, ['note' => '<p>nestedhidden</p>', 'author' => 'x2', '_hidden' => true])]]),
+            self::panel(self::B, '<p>hiddenword</p>', ['_hidden' => true, 'cards' => [self::card(self::D, ['note' => '<p>insidehidden</p>', 'author' => 'x1'])]]),
+        ];
+
+        $words = implode(' ', $value->searchText($list, $field));
+        $this->assertStringContainsString('shownword', $words);
+        $this->assertStringNotContainsString('hiddenword', $words);
+        $this->assertStringNotContainsString('insidehidden', $words, 'nor the blocks in a hidden one');
+        $this->assertStringNotContainsString('nestedhidden', $words, 'a hidden nested block');
+
+        $this->assertSame([], $value->visibleReferences($list, $field), 'what the page shows references nothing');
+        $this->assertSame(['person' => ['x2', 'x1']], $value->references($list, $field), 'references() keeps them: media\'s usage check counts them');
+    }
+
     public function test_described(): void
     {
         $this->assertStringContainsString('"_hidden": true', BlocksFieldValue::SHAPES['blocks']);

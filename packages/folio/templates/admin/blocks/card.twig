@@ -35,7 +35,7 @@
                 <button type="button" class="folio-menu-item" role="menuitem" data-block-duplicate
                         hx-post="{{ duplicate_url }}" hx-include="closest [data-blocks-list], [name=_csrf_token]"
                         hx-target="closest [data-block-card]" hx-swap="afterend" hx-disabled-elt="this"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-copy"></use></svg><span>{{ t('folio.common.duplicate') }}</span></button>
-                <button type="button" class="folio-menu-item" role="menuitem" data-block-hide aria-pressed="{{ hidden|default(false) ? 'true' : 'false' }}"
+                <button type="button" class="folio-menu-item" role="menuitem" data-block-hide
                         data-text-hide="{{ t('folio.blocks.hide') }}" data-text-show="{{ t('folio.blocks.show') }}"><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-eye"></use></svg><span>{{ hidden|default(false) ? t('folio.blocks.show') : t('folio.blocks.hide') }}</span></button>
                 <div class="folio-menu-sep" role="separator"></div>
                 <button type="button" class="folio-menu-item is-danger" role="menuitem" data-block-remove><svg class="folio-icon" aria-hidden="true"><use href="{{ icons }}#ui-trash"></use></svg><span>{{ t('folio.common.remove') }}</span></button>

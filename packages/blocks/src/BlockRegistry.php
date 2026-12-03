@@ -396,7 +396,8 @@ final class BlockRegistry
      * visibleBlock() for every block of a record's blocks fields and (since 0.92) areas fields (for
      * templates that read a record's values: folio_get, folio_list, a page's record). Other values
      * stay as given; so does a value that is not an array. Since 0.101 the blocks their editor hid
-     * ("_hidden": true) are left out, at any depth (shownList()): a template never shows them.
+     * ("_hidden": true) are left out, at any depth (shownList()): a template never shows them; a
+     * value SQL storage gives as JSON text is decoded first, so this holds on every storage.
      *
      * @param array<string, mixed> $values a record's values
      * @param array<string, TypeFieldDefinition> $fields its type's fields
@@ -406,7 +407,18 @@ final class BlockRegistry
     public function visibleBlocksIn(array $values, array $fields): array
     {
         foreach ($fields as $name => $field) {
-            if (BlockLists::holds($field) && is_array($values[$name] ?? null)) {
+            if (!BlockLists::holds($field)) {
+                continue;
+            }
+            // SQL storage hands a block list (or an areas value) over as JSON text (since 0.101 decoded
+            // here, so hidden blocks are left out on every storage).
+            if (is_string($values[$name] ?? null) && ($text = trim($values[$name])) !== '' && ($text[0] === '[' || $text[0] === '{')) {
+                $decoded = json_decode($text, true);
+                if (is_array($decoded)) {
+                    $values[$name] = $decoded;
+                }
+            }
+            if (is_array($values[$name] ?? null)) {
                 $values[$name] = $this->shownLists($field, $values[$name]);
                 if ($this->hasShowWhen()) {
                     $values[$name] = $this->visibleLists($field, $values[$name]);

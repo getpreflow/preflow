@@ -50,7 +50,9 @@ final class QueryBuilder
     }
 
     /**
-     * Create a QueryBuilder for a dynamic type (no typed model class).
+     * Create a QueryBuilder for a dynamic type (no typed model class). With $dm the records come
+     * through DataManager::recordOf() (since 0.101: a list field's JSON text read as a list);
+     * without one they hold the rows as the driver returned them (JSON text on SQL).
      */
     public static function forType(StorageDriver $driver, TypeDefinition $typeDef, ?DataManager $dm = null): self
     {

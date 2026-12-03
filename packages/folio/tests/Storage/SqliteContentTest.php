@@ -59,9 +59,10 @@ final class SqliteContentTest extends TestCase
                 'slug' => ['type' => 'string', 'translatable' => true],
                 'related' => ['type' => 'relation', 'relation' => ['to' => 'post', 'multiple' => true]],
                 'featured' => ['type' => 'boolean'],
+                'sections' => ['type' => 'blocks'],
             ],
         ]);
-        $this->model('site', ['singleton' => true, 'fields' => ['tagline' => ['type' => 'string', 'translatable' => true], 'links' => ['type' => 'relation', 'relation' => ['to' => 'post', 'multiple' => true]]]]);
+        $this->model('site', ['singleton' => true, 'fields' => ['tagline' => ['type' => 'string', 'translatable' => true], 'links' => ['type' => 'relation', 'relation' => ['to' => 'post', 'multiple' => true]], 'sections' => ['type' => 'blocks']]]);
 
         $this->catalog = new TypeCatalog($this->dir . '/models');
         $this->dm = $this->dataManager($this->dir . '/a.sqlite');
@@ -160,6 +161,30 @@ final class SqliteContentTest extends TestCase
         $collections = new Collections($this->live, $this->catalog, $this->locale);
         $this->assertSame(['p2', 'p3'], $collections->find('post', 'p1')['related'] ?? null, 'folio_find()');
         $this->assertSame([['p2', 'p3']], array_column($collections->list('post'), 'related'), 'folio_list()');
+    }
+
+    /**
+     * @since 0.101.0 a hidden block ("_hidden": true) is left out of folio_get(), folio_list() and a
+     * page's record on SQL storage too, where a blocks field arrives as JSON text.
+     */
+    public function test_hidden_blocks_are_left_out_of_template_values_on_sqlite(): void
+    {
+        $sections = [
+            ['_uid' => 'aaaaaaaaaaaaaaaa', '_block' => 'hero', 'headline' => 'Shown'],
+            ['_uid' => 'bbbbbbbbbbbbbbbb', '_block' => 'hero', 'headline' => 'Away', '_hidden' => true],
+        ];
+        $post = DynamicRecord::fromArray($this->dm->getTypeRegistry()->get('post'), ['uuid' => 'p1', '_order' => 1, 'title' => ['en' => 'One'], 'slug' => ['en' => 'one'], '_locales' => ['en'], 'sections' => $sections]);
+        $this->publisher->publish($post, 'tester');
+        $this->publisher->publish(DynamicRecord::fromArray($this->dm->getTypeRegistry()->get('site'), ['uuid' => 'site', 'tagline' => ['en' => 'Live'], 'sections' => $sections]), null);
+        $blocks = new \Preflow\Blocks\BlockRegistry([\Preflow\Folio\Tests\Fixtures\Blocks\HeroBlock\HeroBlock::class]);
+        $headlines = static fn (mixed $list): array => array_column(is_array($list) ? $list : [], 'headline');
+
+        $this->assertSame(['Shown'], $headlines((new Singletons($this->dm, $this->catalog, $this->locale, $this->live, blocks: $blocks))->get('site')['sections'] ?? null), 'folio_get()');
+        $collections = new Collections($this->live, $this->catalog, $this->locale, blocks: $blocks);
+        $this->assertSame(['Shown'], $headlines($collections->find('post', 'p1')['sections'] ?? null), 'folio_find()');
+        $this->assertSame([['Shown']], array_map($headlines, array_column($collections->list('post'), 'sections')), 'folio_list()');
+        $renderer = new \Preflow\Folio\Content\RecordRenderer($this->fieldTypes(), $this->createStub(\Preflow\View\TemplateEngineInterface::class), blocks: $blocks);
+        $this->assertSame(['Shown'], $headlines($renderer->values($this->live->find('post', 'p1') ?? throw new \RuntimeException('p1'), 'en')['sections'] ?? null), 'a page\'s record');
     }
 
     public function test_array_field_roundtrips(): void

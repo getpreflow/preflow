@@ -62,7 +62,9 @@ use Preflow\Validation\ValidatorFactory;
  *   rich text without its tags, entities decoded; each locale of a translatable one) and the words
  *   of a field whose own value gives words (a link's label). Never code or another kind, a field
  *   whose config says "searchable": false, one declared hidden (unless it says "searchable": true,
- *   as a type's own), or one its show_when hides (BlockRegistry::hiddenFieldsOf()).
+ *   as a type's own), or one its show_when hides (BlockRegistry::hiddenFieldsOf()). Since 0.101 a
+ *   block its editor hid ("_hidden": true) gives no words, nor the blocks nested in it, and
+ *   visibleReferences() leaves it out too (references() keeps it: media's usage check counts it).
  *
  * The same walk serves an areas field (AreasFieldValue) and a page's "_areas" through the methods
  * marked @internal.
@@ -226,6 +228,9 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
         $found = [];
         foreach (BlockLists::of($field, $stored) as $list) {
             foreach ($list as $block) {
+                if ($visible && BlockLists::isHidden($block)) {
+                    continue; // hidden by its editor (0.101): not on the page; references() still counts it
+                }
                 $this->blockReferences($block, $found, $visible);
             }
         }
@@ -263,6 +268,9 @@ final class BlocksFieldValue implements FieldValue, CleansOnWrite, MergesInput, 
         $pieces = [];
         foreach ($lists as $list) {
             foreach ($list as $block) {
+                if (BlockLists::isHidden($block)) {
+                    continue; // hidden by its editor (0.101): its words, and those of the blocks in it, are not on the page
+                }
                 $this->blockWords($block, $pieces);
             }
         }

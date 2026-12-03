@@ -244,7 +244,6 @@ test('Hide takes a block off the page and Show puts it back', () => {
     hide.setAttribute('data-block-hide', '');
     hide.setAttribute('data-text-hide', 'Hide');
     hide.setAttribute('data-text-show', 'Show');
-    hide.setAttribute('aria-pressed', 'false');
     const text = hide.appendChild(doc.createElement('span'));
     text.textContent = 'Hide';
 
@@ -255,7 +254,7 @@ test('Hide takes a block off the page and Show puts it back', () => {
     assert.equal(c.classList.contains('is-hidden'), true, 'the card is muted');
     assert.equal(badge.hidden, false, 'its badge shows');
     assert.equal(text.textContent, 'Show');
-    assert.equal(hide.getAttribute('aria-pressed'), 'true');
+    assert.equal(hide.hasAttribute('aria-pressed'), false, 'a menu item: its label carries the state');
     assert.equal(menu.open, false, 'the action closes the menu');
     assert.ok(e.log.edits > before, 'an edit: the autosave and the preview hear it');
 
@@ -264,5 +263,4 @@ test('Hide takes a block off the page and Show puts it back', () => {
     assert.equal(c.classList.contains('is-hidden'), false);
     assert.equal(badge.hidden, true);
     assert.equal(text.textContent, 'Hide');
-    assert.equal(hide.getAttribute('aria-pressed'), 'false');
 });

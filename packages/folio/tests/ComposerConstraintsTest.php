@@ -7,7 +7,8 @@ namespace Preflow\Folio\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Since 0.101.0: blocks 0.101.0 (BlockLists::HIDDEN and isHidden(), the hide switch a block card posts and shows).
+ * Since 0.101.0: blocks 0.101.0 (BlockLists::HIDDEN and isHidden(), the hide switch a block card posts and shows);
+ * data 0.101.0 (DataManager::recordOf(), through which FolioRecordReferences builds the records it finds).
  * Since 0.96.0: fields 0.96.0 (RecordsAsWritten, which FolioLinkAddresses implements: the card rule judges every
  * write by the working copy); publishing 0.96.0 (LiveContent::findWorkingCopy(), through which it reads it);
  * data 0.96.0 (DeclaredLabels::isKey(), for key-shaped labels); blocks 0.96.0 (renderBlock() with a null preview, the stored
@@ -122,7 +123,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame(
-            ['preflow/ai' => '<0.78', 'preflow/analytics' => '<0.99.0', 'preflow/auth' => '<0.83.0', 'preflow/blocks' => '<0.101.0', 'preflow/codes' => '<0.68', 'preflow/core' => '<0.82.0', 'preflow/data' => '<0.96.0', 'preflow/devtools' => '<0.85.0', 'preflow/fields' => '<0.100.0', 'preflow/form' => '<0.75', 'preflow/htmx' => '<0.65', 'preflow/i18n' => '<0.83.0', 'preflow/media' => '<0.89.0', 'preflow/members' => '<0.77', 'preflow/notify' => '<0.69', 'preflow/publishing' => '<0.96.0', 'preflow/rbac' => '<0.93.0', 'preflow/routing' => '<0.78.2', 'preflow/twig' => '<0.65', 'preflow/validation' => '<0.94.0', 'preflow/view' => '<0.74'],
+            ['preflow/ai' => '<0.78', 'preflow/analytics' => '<0.99.0', 'preflow/auth' => '<0.83.0', 'preflow/blocks' => '<0.101.0', 'preflow/codes' => '<0.68', 'preflow/core' => '<0.82.0', 'preflow/data' => '<0.101.0', 'preflow/devtools' => '<0.85.0', 'preflow/fields' => '<0.100.0', 'preflow/form' => '<0.75', 'preflow/htmx' => '<0.65', 'preflow/i18n' => '<0.83.0', 'preflow/media' => '<0.89.0', 'preflow/members' => '<0.77', 'preflow/notify' => '<0.69', 'preflow/publishing' => '<0.96.0', 'preflow/rbac' => '<0.93.0', 'preflow/routing' => '<0.78.2', 'preflow/twig' => '<0.65', 'preflow/validation' => '<0.94.0', 'preflow/view' => '<0.74'],
             $composer['conflict'] ?? null,
         );
         // Each conflict matches its require's lower bound; ai, analytics, members, codes and rbac are suggested, not required.
