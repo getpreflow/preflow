@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Data;
 
 use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\StandIns;
 use Preflow\Core\Context\WritePolicy;
 use Preflow\Core\Context\Writes;
 use Preflow\Data\Attributes\Timestamps;
@@ -1723,11 +1724,49 @@ final class DataManager
     }
 
     /**
-     * Find a single dynamic record by type and ID.
+     * Find a single dynamic record by type and ID. In a preview with a stand-in for this type and
+     * id (RenderContext::standingIn(), since 0.103.0) it is that record instead (standIn()).
      */
     public function findType(string $type, string $id): ?DynamicRecord
     {
-        return $this->findIn($this->requireTypeRegistry()->get($type), $id);
+        return $this->standIn($type, $id) ?? $this->findIn($this->requireTypeRegistry()->get($type), $id);
+    }
+
+    /**
+     * The record the current preview reads instead of the stored $type $id
+     * (RenderContext::standingIn()): a copy of it, with $id as its id when it has none, so a
+     * render that changes what it read never changes the stand-in. Null where the current context
+     * has no stand-in for them, and outside every render (a script reads what is stored).
+     *
+     * findType() and LiveContent::find() read it before they ask the storage, so every driver
+     * gives the same answer without knowing about previews. findIn() (a definition built in code:
+     * a check before a write, the publish state) and queries read what is stored. A stand-in is not
+     * reported as a read (DataObserver, captureReads()): nothing was read from a storage.
+     *
+     * @since 0.103.0
+     *
+     * @throws \LogicException when the stand-in is not a DynamicRecord of $type with $id (or no id)
+     */
+    public function standIn(string $type, string $id): ?DynamicRecord
+    {
+        $record = Contexts::peek()?->get(StandIns::class)?->for($type, $id);
+        if ($record === null) {
+            return null;
+        }
+        if (!$record instanceof DynamicRecord || $record->getType()->key !== $type) {
+            $given = $record instanceof DynamicRecord ? "a record of type '{$record->getType()->key}'" : get_debug_type($record);
+            throw new \LogicException("The stand-in for {$type} {$id} must be a DynamicRecord of type '{$type}', got {$given} (RenderContext::standingIn()).");
+        }
+        $given = $record->getId();
+        if ($given !== null && $given !== $id) {
+            throw new \LogicException("The stand-in for {$type} {$id} holds the id '{$given}' (RenderContext::standingIn()).");
+        }
+        $copy = clone $record;
+        if ($given === null) {
+            $copy->set($record->getType()->idField, $id);
+        }
+
+        return $copy;
     }
 
     /**

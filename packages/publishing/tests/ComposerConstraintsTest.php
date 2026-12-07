@@ -11,6 +11,8 @@ use PHPUnit\Framework\TestCase;
  * reads the current render's read mode, the publish:scheduled command its console context's now,
  * the clock seams the render's clock); devtools 0.81 (its console runs every command in a console frame:
  * publish:scheduled reads Contexts::current(), which throws without one, so no scheduled record would publish).
+ * Since 0.103.0: data 0.103.0 (DataManager::standIn(), which LiveContent::find() reads first in published reads, so a
+ * preview's stand-in answers there too).
  * Since 0.95.0: data 0.95.0 (TypeDefinition's searchValues, which ShadowTypes carries to the published copy, so
  * the published records keep their search text).
  * Since 0.93.0: data 0.93.0 (the date's stored rule, which only data 0.93 registers on FieldKinds::rules(): CoreRecordChecks,
@@ -37,7 +39,7 @@ final class ComposerConstraintsTest extends TestCase
 
         $this->assertSame([
             'preflow/core' => '<0.81.0',
-            'preflow/data' => '<0.95.0',
+            'preflow/data' => '<0.103.0',
             'preflow/devtools' => '<0.81.0',
             'preflow/folio' => '<0.72',
             'preflow/testing' => '<0.83.0',

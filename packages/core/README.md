@@ -273,7 +273,7 @@ gets its own context and frame and cannot see the visitor who asked for it.
 | `writes` (`WritePolicy`) | data writes: Allow, Skip (skipped and reported) or Refuse (`WritesRefused`, answered 403) | `skippingWrites()`, `refusingWrites()` |
 | `site` (`Site`), `clock` (PSR-20), `now` | the origin and locales; the clock and the time the context was made | `at($dateTime)` (frozen), `withClock($clock)` |
 | `request` (`?RequestContext`) | the request part (path, method, the locale prefix its URL carried) | `for($request)`, `prefixed('/de')` |
-| `extensions` (`Facet`s) | a package's own values (a preview grant, say), part of `memoKey()` | `with($facet)`, `without($class)`, `get($class)` |
+| `extensions` (`Facet`s) | a package's own values (a preview grant, say), part of `memoKey()` | `with($facet)`, `without($class)`, `get($class)`; a preview's stand-ins: `standingIn($type, $id, $record)` (below) |
 
 `memoKey()` is the context as a cache key (locale, read mode, viewer, surface and facets): key a
 memo by it and two renders that would see different data never share an entry.
@@ -382,6 +382,39 @@ $result = $app->preview(Contexts::current(), '/pricing', 'en', new RoleView('mem
     staffRequest: $request, requires: ['page.edit', 'site.view_as']);
 return $result->response;
 ```
+
+**Previewing a record that is not saved yet: stand-ins (0.103).** A form wants to show the page
+with what the editor typed, before anything is saved. `standingIn($type, $id, $record)` gives a
+preview context a stand-in: while that context runs, every read of `$type` `$id` by type and id
+(`DataManager::findType()`, `LiveContent::find()`, so also Folio's singletons) returns
+`$record` instead of the stored record. `$record` is a `DynamicRecord` of `$type`; anything else is
+refused with a `LogicException` when it is read.
+
+```php
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\Purpose;
+
+// $draft: a DynamicRecord of "site" built from the form's values (nothing saved)
+$preview = Contexts::current()->asVisitor()->public()->in('en')->workingCopies()
+    ->capturing()->skippingWrites()->because(Purpose::Preview)
+    ->standingIn('site', 'site', $draft);
+
+$html = Contexts::within($preview, fn (): string => $engine->render('home', []));
+// here, and in every other render, "site" reads what is stored again
+```
+
+Three rules keep a stand-in from reaching anything but its preview:
+
+- Only a preview carries one. `standingIn()` on a context whose purpose is not `Purpose::Preview`
+  throws a `LogicException`, and so does `because()` with another purpose afterwards.
+- It ends with its context. The stand-ins are a facet (`StandIns`): they give the context a memo
+  key of its own (a memo filled by a normal render never answers the preview, and the other way
+  round), they are never the public default (the page cache neither stores nor serves the
+  render), and `serialize()` leaves them out, so no record reaches a log.
+- It answers a find, nothing else. Lists and queries (`queryType()`, `LiveContent::query()`) read
+  the stored rows, and so do `findIn()` (a definition built in code: the checks before a write,
+  the publish state) and `LiveContent::findWorkingCopy()` (the record as it was written). Every
+  storage driver gives the same answer: the stand-in is read before the driver is asked.
 
 **Upgrading from 0.80**: the setters 0.81 deprecated (`Translator::setLocale()`, `AuthManager::setUser()`,
 `LiveContent::showWorkingCopies()`, …) are removed in 0.83; use `narrow()` for "from here on" and

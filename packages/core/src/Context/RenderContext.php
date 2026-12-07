@@ -276,6 +276,34 @@ final readonly class RenderContext implements \JsonSerializable
         return $this->purpose->isInternal() ? $mail : $mail->because(Purpose::Mail);
     }
 
+    /**
+     * A preview that reads $record wherever it finds $type $id by that type and id
+     * (DataManager::findType(), LiveContent::find()), instead of the stored record: Folio's site
+     * settings preview renders the home page with the settings form's unsaved values this way.
+     * A second call adds another stand-in (one for the same type and id replaces it). Lists and
+     * queries still read the stored rows. The stand-ins are a facet (StandIns): they end with this
+     * context, give it a memo key of its own and keep it from the page cache. $record is what the
+     * data layer reads back: a DynamicRecord of $type (it refuses anything else at the read).
+     *
+     *     $preview = Contexts::current()->asVisitor()->public()->workingCopies()
+     *         ->capturing()->skippingWrites()->because(Purpose::Preview)
+     *         ->standingIn('site', 'site', $draft);
+     *
+     * @since 0.103.0
+     *
+     * @throws \LogicException unless this context's purpose is Purpose::Preview (also later:
+     *                         because() refuses another purpose while the context has stand-ins)
+     */
+    public function standingIn(string $type, string $id, object $record): self
+    {
+        if ($this->purpose !== Purpose::Preview) {
+            throw self::standInsOutsidePreview($this->purpose);
+        }
+        $standIns = $this->get(StandIns::class);
+
+        return $this->with($standIns === null ? StandIns::of($type, $id, $record) : $standIns->and($type, $id, $record));
+    }
+
     /** $facet added, replacing one of the same class. */
     public function with(Facet $facet): self
     {
@@ -500,9 +528,15 @@ final readonly class RenderContext implements \JsonSerializable
             }
         }
 
+        $purpose = $changes['purpose'] ?? $this->purpose;
+        $extensions = $changes['extensions'] ?? $this->extensions;
+        if ($purpose !== Purpose::Preview && isset($extensions[StandIns::class])) {
+            throw self::standInsOutsidePreview($purpose);
+        }
+
         return new self(
             array_key_exists('request', $changes) ? $changes['request'] : $this->request,
-            $changes['purpose'] ?? $this->purpose,
+            $purpose,
             $viewer,
             $changes['locale'] ?? $this->locale,
             $changes['surface'] ?? $this->surface,
@@ -512,8 +546,13 @@ final readonly class RenderContext implements \JsonSerializable
             $changes['now'] ?? $this->now,
             $outbox,
             $writes,
-            $changes['extensions'] ?? $this->extensions,
+            $extensions,
             $changes['frozen'] ?? $this->frozen,
         );
+    }
+
+    private static function standInsOutsidePreview(Purpose $purpose): \LogicException
+    {
+        return new \LogicException("Only a preview reads stand-ins (RenderContext::standingIn()): a context with purpose Purpose::{$purpose->name} cannot carry them. Give it Purpose::Preview first (because()).");
     }
 }

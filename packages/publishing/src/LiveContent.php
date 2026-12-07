@@ -48,13 +48,18 @@ final class LiveContent
         return $this->dm;
     }
 
+    /**
+     * The record of $type $id the current render reads (its snapshot or its working copy). In a
+     * preview with a stand-in for them (RenderContext::standingIn(), since 0.103.0) it is the
+     * stand-in, in published reads as in working-copy reads (DataManager::standIn()).
+     */
     public function find(string $type, string $id): ?DynamicRecord
     {
         if ($this->readsWorkingCopies($type)) {
             return $this->dm->findType($type, $id);
         }
 
-        return $this->dm->findIn(ShadowTypes::published($this->definition($type)), $id);
+        return $this->dm->standIn($type, $id) ?? $this->dm->findIn(ShadowTypes::published($this->definition($type)), $id);
     }
 
     /**
@@ -63,11 +68,14 @@ final class LiveContent
      * that judges a write (Folio's RecordAddresses::asWritten(), the card rule), so Folio's form,
      * REST, a script, a seed and an import agree; never for what a page shows.
      *
+     * A preview's stand-in (RenderContext::standingIn()) is not what was written, so it is never
+     * read here (since 0.103.0).
+     *
      * @since 0.96.0
      */
     public function findWorkingCopy(string $type, string $id): ?DynamicRecord
     {
-        return $this->dm->findType($type, $id);
+        return $this->dm->findIn($this->definition($type), $id);
     }
 
     /** A query over the same records find() reads (snapshots or working copies). */
