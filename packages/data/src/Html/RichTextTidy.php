@@ -92,7 +92,7 @@ final class RichTextTidy
 
     /**
      * Whether tidy() could change $html, decided without parsing it: false when it holds no
-     * <div, no <br, no no-break space (as a character or an entity), no paragraph without text
+     * <div, no <br, no no-break space or whitespace character reference (as a character or an entity), no paragraph without text
      * ("<p></p>", "<p> <strong></strong> </p>") and as many </p> as <p> (a stray </p> is parsed
      * as an empty paragraph). True says only "parse it to know".
      */
@@ -105,7 +105,7 @@ final class RichTextTidy
         return stripos($html, '<div') !== false
             || stripos($html, '<br') !== false
             || str_contains($html, "\u{a0}")
-            || preg_match('~&(?:nbsp|#0*160|#x0*a0);~i', $html) === 1
+            || preg_match('~&(?:nbsp|#0*(?:9|10|13|32|160)|#x0*(?:9|a|d|20|a0));~i', $html) === 1
             || preg_match('~<p(?:[\s/][^>]*)?>(?:\s|<[^>]*>)*</p\s*>~i', $html) === 1
             || preg_match_all('~<p[\s>/]~i', $html) !== preg_match_all('~</p\s*>~i', $html);
     }

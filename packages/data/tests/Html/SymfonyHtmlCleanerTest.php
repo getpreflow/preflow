@@ -115,4 +115,16 @@ final class SymfonyHtmlCleanerTest extends TestCase
         $cleaner->clean('<b>x</b>');
         $this->assertSame(1, SymfonyHtmlCleaner::$built, 'clean() uses the same sanitizer');
     }
+
+    public function test_cleaner_keeps_a_code_blocks_leading_empty_line(): void
+    {
+        $cleaner = SymfonyHtmlCleaner::standard();
+
+        $this->assertSame("<pre>\n\ncode</pre>", $cleaner->clean("<pre>\n\ncode</pre>"));
+        $this->assertSame("<pre>\n\ncode</pre>", $cleaner->clean($cleaner->clean("<pre>\n\ncode</pre>")), 'stable across saves');
+        // The parser's drop of the first line break is HTML, not a loss.
+        $this->assertSame('<pre>code</pre>', $cleaner->clean("<pre>\ncode</pre>"));
+        $this->assertSame("<pre>\n\ncode</pre>", $cleaner->clean("<pre class=\"x\">\n\ncode</pre>"));
+        $this->assertSame('<pre>code</pre>', $cleaner->clean("<pre class=\"x\">\ncode</pre>"));
+    }
 }

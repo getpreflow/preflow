@@ -49,7 +49,9 @@ final class SymfonyHtmlCleaner implements HtmlCleaner
 
     public function clean(string $html): string
     {
-        return $this->sanitizer()->sanitize($html);
+        // HTML drops one line break right after <pre> (and <textarea>, <listing>) when it parses, so a
+        // block that starts with a line break needs one more in the written HTML to keep it.
+        return preg_replace('~(<(?:pre|textarea|listing)(?:\s[^>]*)?>)(?=\n)~i', "\$1\n", $this->sanitizer()->sanitize($html)) ?? '';
     }
 
     /**

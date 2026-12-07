@@ -184,4 +184,22 @@ final class RichTextTidyTest extends TestCase
             'a pre loses no more than the cleaner alone takes',
         );
     }
+
+    /** @return iterable<string, array{string}> */
+    public static function whitespaceReferences(): iterable
+    {
+        foreach (['&#32;', '&#x20;', '&#9;', '&#10;', '&#13;', '&#X20;'] as $ref) {
+            yield $ref => [$ref];
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('whitespaceReferences')]
+    public function test_may_change_sees_whitespace_character_references_at_the_edges(string $ref): void
+    {
+        $html = "<p>{$ref}</p><p>Text</p>";
+
+        $this->assertTrue(RichTextTidy::mayChange($html));
+        $this->assertSame('<p>Text</p>', RichTextTidy::tidy($html));
+        $this->assertSame('<p>Te&#32;xt</p>', RichTextTidy::tidy('<p>Te&#32;xt</p>'));
+    }
 }
