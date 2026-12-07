@@ -188,12 +188,12 @@ final class RichTextTidyTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function whitespaceReferences(): iterable
     {
-        foreach (['&#32;', '&#x20;', '&#9;', '&#10;', '&#13;', '&#X20;'] as $ref) {
+        foreach (['&#32;', '&#x20;', '&#9;', '&#10;', '&#13;', '&#X20;', '&Tab;', '&NewLine;'] as $ref) {
             yield $ref => [$ref];
         }
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('whitespaceReferences')]
+    #[DataProvider('whitespaceReferences')]
     public function test_may_change_sees_whitespace_character_references_at_the_edges(string $ref): void
     {
         $html = "<p>{$ref}</p><p>Text</p>";

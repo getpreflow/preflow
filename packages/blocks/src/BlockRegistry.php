@@ -7,6 +7,7 @@ namespace Preflow\Blocks;
 use Preflow\Components\Component;
 use Preflow\Components\ComponentMap;
 use Preflow\Data\FieldVisibility;
+use Preflow\Data\Html\RichTextHeadings;
 use Preflow\Data\LocaleValue;
 use Preflow\Data\Locales;
 use Preflow\Blocks\Menu\Anchors;
@@ -706,7 +707,7 @@ final class BlockRegistry
     private static function checkHeadings(string $key, array $fields): void
     {
         foreach ($fields as $name => $field) {
-            if ($field->type === 'richtext' && ($problem = \Preflow\Data\Html\RichTextHeadings::problem($field->config)) !== null) {
+            if ($field->type === 'richtext' && ($problem = RichTextHeadings::problem($field->config)) !== null) {
                 throw new BlockConfigException(sprintf('Block "%s": field "%s": %s', $key, $name, $problem));
             }
         }

@@ -72,8 +72,8 @@ final class IconFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio\
         $html .= '  <div class="folio-iconpick-choices">';
         $html .= $choice('', FolioText::get('folio.fields.icon.none'), '<span class="folio-iconpick-none" aria-hidden="true"></span>', $current === '');
         foreach ($names as $name) {
-            $label = $sets->label($name, $setName, $locale);
-            $html .= $choice($name, $label ?? $name, $sets->html($name, $setName, 'folio-iconpick-glyph'), $current === $name, $label !== null ? $label . ' ' . $name : '');
+            $iconLabel = $sets->label($name, $setName, $locale);
+            $html .= $choice($name, $iconLabel ?? $name, $sets->html($name, $setName, 'folio-iconpick-glyph'), $current === $name, $iconLabel !== null ? $iconLabel . ' ' . $name : '');
         }
         if ($current !== '' && !in_array($current, $names, true)) {
             $html .= $choice($current, FolioText::get('folio.fields.icon.missing', ['icon' => $current]), '<span class="folio-iconpick-none" aria-hidden="true"></span>', true);

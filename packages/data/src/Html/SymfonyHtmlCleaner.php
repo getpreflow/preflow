@@ -21,6 +21,9 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
  */
 final class SymfonyHtmlCleaner implements HtmlCleaner
 {
+    /** The start tag of a block that keeps the line break it begins with (see clean()); group 1 is the tag. */
+    private const string PRE_START = '~(<(?:pre|textarea|listing)(?:\s[^>]*)?>)(?=\n)~i';
+
     /** Test hook: how many real sanitizers were built. */
     public static int $built = 0;
 
@@ -51,7 +54,7 @@ final class SymfonyHtmlCleaner implements HtmlCleaner
     {
         // HTML drops one line break right after <pre> (and <textarea>, <listing>) when it parses, so a
         // block that starts with a line break needs one more in the written HTML to keep it.
-        return preg_replace('~(<(?:pre|textarea|listing)(?:\s[^>]*)?>)(?=\n)~i', "\$1\n", $this->sanitizer()->sanitize($html)) ?? '';
+        return preg_replace(self::PRE_START, "\$1\n", $this->sanitizer()->sanitize($html)) ?? '';
     }
 
     /**

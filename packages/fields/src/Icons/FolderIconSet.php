@@ -53,7 +53,7 @@ final class FolderIconSet implements IconSet, LabelsIcons
         if ($labels === null || !in_array($name, $this->names(), true)) {
             return null;
         }
-        $locale = str_replace('_', '-', strtolower(trim($locale)));
+        $locale = self::localeTag($locale);
         foreach ([$locale, explode('-', $locale)[0]] as $candidate) {
             if ($candidate !== '' && isset($labels[$candidate])) {
                 return $labels[$candidate];
@@ -75,26 +75,34 @@ final class FolderIconSet implements IconSet, LabelsIcons
             return $this->labels = [];
         }
         $data = json_decode($json, true);
-        if (!is_array($data) || array_is_list($data) && $data !== []) {
+        // Every icon maps languages to labels: {"heart": {"de": "Herz"}}; anything else is a file of the wrong shape.
+        $wrong = !is_array($data) || (array_is_list($data) && $data !== []);
+        foreach (is_array($data) ? $data : [] as $perLocale) {
+            $wrong = $wrong || !is_array($perLocale) || ($perLocale !== [] && array_is_list($perLocale));
+        }
+        if ($wrong) {
             if ($this->warn !== null) {
-                ($this->warn)("The icon labels file {$file} is not a JSON object of icons; the icons show their names.");
+                ($this->warn)("The icon labels file {$file} is not a JSON object of icons, each with its labels per language; the icons show their names.");
             }
 
             return $this->labels = [];
         }
         $labels = [];
         foreach ($data as $icon => $perLocale) {
-            if (!is_array($perLocale)) {
-                continue;
-            }
             foreach ($perLocale as $locale => $text) {
                 if (is_string($locale) && is_string($text) && trim($text) !== '') {
-                    $labels[(string) $icon][str_replace('_', '-', strtolower($locale))] = trim($text);
+                    $labels[(string) $icon][self::localeTag($locale)] = trim($text);
                 }
             }
         }
 
         return $this->labels = $labels;
+    }
+
+    /** A locale as the labels are keyed: lowercase, "de-ch" for "de_CH". */
+    private static function localeTag(string $locale): string
+    {
+        return str_replace('_', '-', strtolower(trim($locale)));
     }
 
     public function names(): array

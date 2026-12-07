@@ -272,6 +272,43 @@ final class FolderIconSetTest extends TestCase
         $this->assertNull((new FolderIconSet($this->dir . '/icons'))->label('building', 'en'), 'no logger: silent');
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('wrongShapes')]
+    public function test_labels_of_the_wrong_shape_give_no_labels_and_one_warning(string $json): void
+    {
+        $this->write('labels.json', $json);
+        $warned = [];
+        $set = new FolderIconSet($this->dir . '/icons', static function (string $m) use (&$warned): void { $warned[] = $m; });
+
+        $this->assertNull($set->label('building', 'en'));
+        $this->assertNull($set->label('building', 'de'));
+        $this->assertNull($set->label('arrow-up', 'en'));
+        $this->assertCount(1, $warned);
+        $this->assertStringContainsString('labels.json', $warned[0]);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function wrongShapes(): array
+    {
+        return [
+            'a label instead of a language map' => ['{"building": "Gebäude"}'],
+            'a list of labels' => ['["Gebäude"]'],
+            'a list per icon' => ['{"building": ["Gebäude"]}'],
+            'a number' => ['5'],
+        ];
+    }
+
+    public function test_a_warn_closure_given_to_icon_sets_reaches_the_folder_set(): void
+    {
+        $this->write('labels.json', '{"building": ');
+        $warned = [];
+        $sets = IconSets::fromConfig(['sets' => ['site' => 'icons']], $this->dir, null, static function (string $m) use (&$warned): void { $warned[] = $m; });
+
+        $this->assertNull($sets->label('building', null, 'en'));
+        $this->assertNull($sets->label('arrow-up', null, 'en'));
+        $this->assertCount(1, $warned, 'one warning however often the labels are asked for');
+        $this->assertStringContainsString('labels.json', $warned[0]);
+    }
+
     public function test_labels_for_missing_icons_are_ignored(): void
     {
         $this->write('labels.json', '{"ghost": {"en": "Ghost"}, "building": {"en": "Building"}}');

@@ -1735,8 +1735,11 @@ final class DataManager
     /**
      * The record the current preview reads instead of the stored $type $id
      * (RenderContext::standingIn()): a copy of it, with $id as its id when it has none, so a
-     * render that changes what it read never changes the stand-in. Null where the current context
-     * has no stand-in for them, and outside every render (a script reads what is stored).
+     * render that changes what it read never changes the stand-in. The copy is shallow: a
+     * record's values are arrays and scalars, which copy on write, so give standingIn() a fresh
+     * record (as Folio's settings preview does), not one the caller keeps changing. Null where
+     * the current context has no stand-in for them, and outside every render (a script reads
+     * what is stored).
      *
      * findType() and LiveContent::find() read it before they ask the storage, so every driver
      * gives the same answer without knowing about previews. findIn() (a definition built in code:
