@@ -23,7 +23,11 @@ final class Backups
         }
         $path = $dir . '/' . $prefix . '-' . date('Ymd-His') . '.tar.gz'; // clock: stamp
         // The file exists, closed to everyone but the owner, before the first byte is written.
-        if (@file_put_contents($path, '') !== 0 || !@chmod($path, 0600)) {
+        if (@file_put_contents($path, '') !== 0) {
+            throw new TransferException("Cannot write {$path}");
+        }
+        if (!@chmod($path, 0600)) {
+            @unlink($path); // an empty file must not look like a backup
             throw new TransferException("Cannot write {$path}");
         }
         $out = fopen('compress.zlib://' . $path, 'wb');
