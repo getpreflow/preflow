@@ -295,6 +295,9 @@ return [
         'mode' => 'Aperçu',
         'view' => 'Vue',
         'page_view' => 'Page',
+        // The site settings preview (0.103): the page a singleton's settings are previewed on.
+        'page_choice' => 'Page affichée',
+        'home_page' => ':title (page d’accueil)',
         'live' => 'En direct',
         'whole_page' => 'Page entière',
         'whole_page_frame' => 'Aperçu de la page entière',

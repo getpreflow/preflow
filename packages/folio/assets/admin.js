@@ -659,12 +659,23 @@
             stage.querySelectorAll('[data-preview-view]').forEach(function (o) {
                 o.setAttribute('aria-pressed', o === b ? 'true' : 'false');
             });
+            renderView();
+        });
+        // The site settings preview (0.103) offers its pages as a choice: the same, from the chosen option.
+        stage.addEventListener('change', function (e) {
+            var select = e.target.closest('[data-preview-view-select]');
+            var input = form.querySelector('input[name="_preview_view"]');
+            if (!select || !input || select.value === input.value) { return; }
+            input.value = select.value;
+            renderView();
+        });
+        function renderView() {
             if (timer) { clearTimeout(timer); timer = null; }
             started = true;
             stale = false;
             reqSeq++; // an answer still on its way was for the view before
             fullRender();
-        });
+        }
 
         // Resizable form pane: pointer drag or arrow keys; the width is remembered.
         function bounds() {

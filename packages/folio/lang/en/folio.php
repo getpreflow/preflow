@@ -308,6 +308,9 @@ return [
         // The live preview's view switch (0.94): a type's preview views, and its route's page.
         'view' => 'View',
         'page_view' => 'Page',
+        // The site settings preview (0.103): the page a singleton's settings are previewed on.
+        'page_choice' => 'Page shown',
+        'home_page' => ':title (home page)',
         'live' => 'Live',
         'whole_page' => 'Whole page',
         'whole_page_frame' => 'Whole page preview of this page',

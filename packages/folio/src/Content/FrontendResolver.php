@@ -313,6 +313,22 @@ final class FrontendResolver
         return null;
     }
 
+    /**
+     * The route that serves "/" (its "home" declaration), or null when no route declares one.
+     *
+     * @since 0.103.0
+     */
+    public function homeRoute(): ?FrontendRoute
+    {
+        foreach ($this->routes as $route) {
+            if ($route->home !== null && $route->paramNames !== []) {
+                return $route;
+            }
+        }
+
+        return null;
+    }
+
     private static function legacy(string $type): FrontendRoute
     {
         return FrontendRoute::fromConfig($type, ['route' => '/{slug}', 'home' => 'home']);

@@ -1595,6 +1595,41 @@ Fragments loaded later through a preview token keep the label they had.
   language, or `null` before the first save, loaded once per request. In PHP, inject
   `Preflow\Folio\Content\Singletons`.
 
+### Site settings preview (0.103)
+
+Site settings change every page, but they have no page of their own, so their editor used to type
+blind. Now a singleton gets the live preview pane when the site has a home page (a route with
+`"home"` and a record at it). The pane shows the home page, rendered with the settings as you type
+them:
+
+```json
+// config/models/site.json: nothing to add; the page type declares the home page
+{"key": "site", "singleton": true, "fields": {"tagline": {"type": "string", "translatable": true}}}
+// config/models/page.json
+{"key": "page", "frontend": {"route": "/{slug}", "home": "home"}, "fields": {"title": {"type": "string"}, "slug": {"type": "string"}}}
+```
+
+When the page template prints `{{ folio_get('site').tagline }}`, the pane shows the tagline from the
+form, updated while you type, in the language you edit. Nothing is saved.
+
+- **Which page:** the home page first. Next to the width switch a choice ("Page shown") lists the other
+  records of the home page's type by title, at most 30 pages in all. It appears for editors who may
+  view that type (`{type}.view`). Otherwise the pane shows only the home page. A singleton that also
+  has its own `"preview"` views lists them after the pages.
+- **No home page, no pane:** without a route that declares `"home"`, or without a record at it, the
+  singleton's editor shows no pane, and its preview route answers 404. Nothing fails.
+- **Permissions:** the settings' `{type}.edit`, as for any live preview.
+- **How it works:** the preview renders the page in the live preview's context (a visitor, working
+  copies, writes skipped) and puts the form's values in for the stored settings with core's
+  `RenderContext::standingIn()` (see [preflow/core](../core/README.md)). Only reads of that one record
+  get the form's values: `folio_get()`, `DataManager::findType()` and `LiveContent::find()`. Queries
+  (`folio_list()` of the settings type) still read what is stored.
+- **Only for this render:** the next render, the page cache and REST reads all get the stored
+  values. Parts the previewed page loads later (lazy blocks, htmx requests) are requests of their
+  own, so they show the stored settings.
+- **What it does not show:** the whole-page tab, the share link and the address. Those stay with
+  types that have a route.
+
 ## Read-only and no-create types (0.78)
 
 A type's model file says what Folio may do with its records (data's `"readonly"` and

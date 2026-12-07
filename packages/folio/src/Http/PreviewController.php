@@ -17,6 +17,7 @@ use Preflow\Data\TypeRegistry;
 use Preflow\Folio\Content\RecordRenderer;
 use Preflow\Folio\Content\DraftRecordFactory;
 use Preflow\Folio\Content\FrontendResolver;
+use Preflow\Folio\Content\SettingsPreviewPages;
 use Preflow\Folio\Content\TypeCatalog;
 use Preflow\Folio\Field\FieldTypeRegistry;
 use Preflow\View\TemplateEngineInterface;
@@ -37,6 +38,12 @@ use Psr\Http\Message\ServerRequestInterface;
  * that view's component on the canvas @folio/frontend/preview-canvas.twig (PreviewCanvas, which a
  * site overrides at resources/folio/frontend/preview-canvas.twig), in the same context. "page", or
  * a key the type lacks, is the route's template; without a route, the first view.
+ *
+ * A singleton without a route (the site settings, since 0.103.0) previews on the home page
+ * (SettingsPreviewPages), or another page of its type chosen as _preview_view "page:{id}"; its own
+ * views, if it has "preview", follow. Every render of a singleton runs with the form's values standing
+ * in for the stored record (RenderContext::standingIn()), so folio_get() in the page reads them; the
+ * stand-in ends with the render. Without a home page such a singleton has no preview (404).
  */
 final class PreviewController
 {
@@ -58,6 +65,10 @@ final class PreviewController
         private readonly ?TypePreviews $previews = null,
         private readonly ?PreviewCanvas $canvas = null,
         ?\Preflow\Folio\Content\DisplayLabels $labels = null,
+        // The site settings preview (since 0.103.0): a singleton previews on the home page; null: it has no pane.
+        private readonly ?SettingsPreviewPages $settingsPages = null,
+        // Whether the editor may choose another page than the home page there (the page type's view permission); null: yes.
+        private readonly ?\Preflow\Auth\Access\Access $access = null,
     ) {
         $this->drafts = $drafts ?? new DraftRecordFactory($fieldTypes);
         $this->labels = $labels ?? new \Preflow\Folio\Content\DisplayLabels($catalog, $registry);
@@ -68,7 +79,9 @@ final class PreviewController
         $type = (string) $request->getAttribute('type', '');
         $route = $this->frontend->routeFor($type);
         $typePreview = $this->catalog->has($type) ? $this->typePreview($type) : null;
-        if (!$this->catalog->has($type) || ($route === null && $typePreview === null)) {
+        // A singleton (the site settings) without a route of its own previews on the home page (since 0.103.0).
+        $home = $route === null && $this->catalog->get($type)?->singleton === true ? $this->settingsPages?->home() : null;
+        if (!$this->catalog->has($type) || ($route === null && $typePreview === null && $home === null)) {
             return NotFound::response($request, \Preflow\Folio\FolioText::get('folio.errors.not_found'));
         }
 
@@ -89,9 +102,16 @@ final class PreviewController
         $preview = Contexts::current()->asVisitor()->public()->in($locale)->workingCopies()
             ->capturing()->skippingWrites()->because(Purpose::Preview)
             ->with(new \Preflow\Folio\Content\PreviewLabelLanguage(\Preflow\Folio\FolioText::locale()));
+        if ($this->catalog->get($type)?->singleton === true) {
+            // The site settings as typed stand in for the stored ones (since 0.103.0): every read of the
+            // singleton in this render (folio_get(), the layout, a component) finds the form's values; every
+            // other read, and every render after this one, reads what is stored. A fresh record of the type
+            // with the singleton's id (its type key), so nothing the render does reaches the draft.
+            $preview = $preview->standingIn($typeDef->key, $typeDef->key, DynamicRecord::fromArray($typeDef, [...$draft->toArray(), $typeDef->idField => $typeDef->key]));
+        }
 
         // A view of the type's preview: its component on the canvas, in the same context.
-        $view = self::chosenView($request, $typePreview, $route !== null);
+        $view = self::chosenView($request, $typePreview, $route !== null || $home !== null);
         if ($typePreview !== null && $this->canvas !== null && $view !== null) {
             // The type's label in the admin's language, before the visitor's context.
             $label = $this->labels->type($type);
@@ -106,6 +126,9 @@ final class PreviewController
             ));
 
             return new Response(200, ['Content-Type' => 'text/html; charset=UTF-8'], self::withEditorBridge($html, $this->assetUrls));
+        }
+        if ($route === null && $home !== null) {
+            return $this->settingsPage($request, $preview, $locale, $home);
         }
         if ($route === null) {
             // Not reached: a type without a route has a preview (checked above), whose first view rendered.
@@ -124,6 +147,42 @@ final class PreviewController
             ...($layout?->context() ?? []),
         ]));
 
+        $html = $this->assets?->injectInto($html) ?? $html;
+
+        return new Response(200, ['Content-Type' => 'text/html; charset=UTF-8'], self::withEditorBridge($html, $this->assetUrls));
+    }
+
+    /**
+     * The site settings preview (since 0.103.0): the page the form chose (_preview_view "page:{id}"; the
+     * home page for anything else, and for another page without the view permission of its type) through
+     * its route's template, as the live preview renders a routed record, wholly inside $preview, the
+     * context that carries the settings as typed.
+     */
+    private function settingsPage(ServerRequestInterface $request, \Preflow\Core\Context\RenderContext $preview, string $locale, DynamicRecord $home): ResponseInterface
+    {
+        $chosen = ((array) $request->getParsedBody())['_preview_view'] ?? null;
+        $pageType = $home->getType()->key;
+        $page = $this->settingsPages?->page($home, is_string($chosen) ? $chosen : null, $this->access?->can($pageType . '.view') ?? true) ?? $home;
+        $route = $this->frontend->routeFor($pageType);
+        if ($route === null) {
+            // Not reached: the home page is found through its type's route.
+            return NotFound::response($request, \Preflow\Folio\FolioText::get('folio.errors.not_found'));
+        }
+        $pageLocale = $page->getType()->locales->has($locale) ? $locale : $page->getType()->locales->default;
+
+        $html = Contexts::within($preview, function () use ($page, $route, $pageLocale): string {
+            $layout = $this->records->layoutFor($page);
+
+            return $this->engine->render(FrontendController::template($this->engine, $route, $layout?->template()), [
+                'record' => $this->records->values($page, $pageLocale),
+                'rendered' => $this->records->renderedMap($page, $pageLocale),
+                'type' => $page->getType()->key,
+                'preview' => true,
+                'locale' => $pageLocale,
+                'alternates' => [],
+                ...($layout?->context() ?? []),
+            ]);
+        });
         $html = $this->assets?->injectInto($html) ?? $html;
 
         return new Response(200, ['Content-Type' => 'text/html; charset=UTF-8'], self::withEditorBridge($html, $this->assetUrls));

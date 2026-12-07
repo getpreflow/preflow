@@ -2,7 +2,8 @@
 // with "preview" views shows them as segmented buttons beside the width switch; a click puts the view
 // key in the form's hidden _preview_view, marks the button pressed, and renders the preview again as a
 // full render (the form posted into the frame), never as a fetch patch: another view is another
-// component, whose markup a patch cannot carry over.
+// component, whose markup a patch cannot carry over. The site settings preview (0.103) offers its pages
+// as a <select data-preview-view-select> instead: choosing one does the same.
 // Run: node --test packages/folio/tests/js/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,6 +60,8 @@ function editor() {
     const views = el(stage, 'div', { role: 'group' }, 'folio-segmented folio-preview-views');
     const card = el(views, 'button', { type: 'button', 'data-preview-view': 'card', 'aria-pressed': 'true' });
     const wide = el(views, 'button', { type: 'button', 'data-preview-view': 'wide', 'aria-pressed': 'false' });
+    const pages = el(stage, 'select', { 'data-preview-view-select': '' });
+    pages.value = 'card';
     const phone = el(stage, 'button', { type: 'button', 'data-preview-viewport': '375px', 'aria-pressed': 'false' });
     const frame = el(stage, 'iframe', { name: 'folio-preview-frame' }, 'folio-preview-frame');
     frame.name = 'folio-preview-frame';
@@ -71,7 +74,7 @@ function editor() {
     frame.dispatchEvent(new w.Event('load')); // the first render's document is in the frame
     posted.length = 0;
     fetched.length = 0;
-    return { w, doc, form, view, card, wide, phone, frame, posted, fetched };
+    return { w, doc, form, view, card, wide, pages, phone, frame, posted, fetched };
 }
 
 test('a view button sets _preview_view, is pressed, and renders the preview in full', () => {
@@ -121,4 +124,26 @@ test('an edit after the switch keeps posting the chosen view', async () => {
 
     assert.equal(e.fetched.length, 1, 'an edit still updates through a fetch');
     assert.equal(e.fetched[0].body.get('_preview_view'), 'wide');
+});
+
+test('a page chosen in the settings preview sets _preview_view and renders the preview in full', () => {
+    const e = editor();
+
+    e.pages.value = 'page:p-about';
+    e.pages.dispatchEvent(new e.w.Event('change', { bubbles: true }));
+
+    assert.equal(e.view.value, 'page:p-about', 'the hidden input the form posts');
+    assert.equal(e.posted.length, 1, 'one full render');
+    assert.equal(e.posted[0].fields._preview_view, 'page:p-about', 'the render posts the chosen page');
+    assert.equal(e.posted[0].fields.title, 'Cook', 'with the form as typed');
+    assert.equal(e.fetched.length, 0, 'no fetch patch');
+});
+
+test('the page already shown again renders nothing', () => {
+    const e = editor();
+
+    e.pages.dispatchEvent(new e.w.Event('change', { bubbles: true }));
+
+    assert.equal(e.posted.length, 0);
+    assert.equal(e.view.value, 'card');
 });

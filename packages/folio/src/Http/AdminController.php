@@ -112,6 +112,8 @@ final class AdminController
         ?\Preflow\Publishing\RecordChecks $formChecks = null,
         // The types' preview views (0.94): a type with "preview" gets the live preview pane, with or without a route.
         private readonly ?\Preflow\Blocks\Preview\TypePreviews $typePreviews = null,
+        // The site settings preview (0.103): a singleton previews on the home page; null: it has no pane (without "preview").
+        private readonly ?\Preflow\Folio\Content\SettingsPreviewPages $settingsPages = null,
     ) {
         $this->formChecks = $formChecks ?? new \Preflow\Folio\Publishing\FolioFormChecks(new \Preflow\Folio\Content\RecordValidator($dm, $frontend, $fieldTypes));
         $this->labels = $labels ?? new DisplayLabels($catalog, $registry);
@@ -1721,7 +1723,9 @@ final class AdminController
         $recordId = isset($values[$typeDef->idField]) ? (string) $values[$typeDef->idField] : '';
         $singleton = $this->isSingleton($type);
         $publishing = $this->publishingContext($type, $typeDef, $values);
-        $previewViews = $this->previewViews($type);
+        // A singleton's pages to preview on (0.103: the site settings preview), before its own views.
+        $settingsPages = $this->settingsPreviewPages($type, $locale);
+        $previewViews = [...$settingsPages, ...$this->previewViews($type)];
         $html = $this->engine->render('@folio/admin/form.twig', [
             'prefix' => $this->prefix,
             'type' => $type,
@@ -1762,6 +1766,8 @@ final class AdminController
             // from two on) and the one it starts with, posted as _preview_view.
             'preview_views' => $previewable ? $previewViews : [],
             'preview_view' => $previewable && $previewViews !== [] ? $previewViews[0]['key'] : null,
+            // The site settings preview (0.103): its pages (and the singleton's views after them) as a choice, not buttons.
+            'preview_select' => $previewable && $settingsPages !== [],
             'preview_url' => strtok($action, '?') . '/preview',
             'page_preview' => $this->pagePreview($type, $typeDef, $values, $locale, $isNew),
             'preview_bar' => $this->previewBar($type, $typeDef, $values, $locale, $isNew, $publishing),
@@ -1827,6 +1833,34 @@ final class AdminController
             : [];
         foreach ($preview->views as $view) {
             $choices[] = ['key' => $view->key, 'label' => $view->label !== null ? FolioText::label($view->label) : $this->labels->one($type)];
+        }
+
+        return $choices;
+    }
+
+    /**
+     * The site settings preview's pages (0.103): for a singleton without a route of its own, the home page
+     * (labelled as such), then, for an editor who may view their type, the other records of its type by
+     * title (SettingsPreviewPages, at most 30 in all). Empty for every other type, and without a home page.
+     *
+     * @return list<array{key: string, label: string}>
+     */
+    private function settingsPreviewPages(string $type, string $locale): array
+    {
+        if ($this->settingsPages === null || !$this->isSingleton($type) || $this->frontend->routeFor($type) !== null) {
+            return [];
+        }
+        $home = $this->settingsPages->home();
+        if ($home === null) {
+            return [];
+        }
+        $choices = [];
+        foreach ($this->settingsPages->pages($home, $locale, $this->can($home->getType()->key . '.view')) as $i => $page) {
+            $title = \Preflow\Data\RecordTitle::of($page, $page->getType()->locales->has($locale) ? $locale : null);
+            $choices[] = [
+                'key' => \Preflow\Folio\Content\SettingsPreviewPages::key($page),
+                'label' => $i === 0 ? FolioText::get('folio.preview.home_page', ['title' => $title]) : $title,
+            ];
         }
 
         return $choices;

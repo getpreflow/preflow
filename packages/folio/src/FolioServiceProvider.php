@@ -825,6 +825,7 @@ final class FolioServiceProvider extends ServiceProvider
             formChecks: new \Preflow\Folio\Publishing\FolioFormChecks($c->get(\Preflow\Folio\Content\RecordValidator::class)),
             // The types' preview views (0.94): the live preview pane and its view switch.
             typePreviews: self::typePreviews($c),
+            settingsPages: $c->get(\Preflow\Folio\Content\SettingsPreviewPages::class),
             reviewIndex: $c->get(\Preflow\I18n\Machine\ReviewIndex::class),
             worker: $c->get(\Preflow\I18n\Machine\TranslationWorker::class),
             seo: $c->bound(\Preflow\View\Seo\SeoConfig::class) ? $c->get(\Preflow\View\Seo\SeoConfig::class) : null,
@@ -939,6 +940,13 @@ final class FolioServiceProvider extends ServiceProvider
             self::typePreviews($c),
             self::previewCanvas($c),
             $c->get(\Preflow\Folio\Content\DisplayLabels::class),
+            // The site settings preview (0.103): a singleton previews on the home page.
+            $c->get(\Preflow\Folio\Content\SettingsPreviewPages::class),
+            $c->get(\Preflow\Auth\Access\Access::class),
+        ));
+        $container->bind(\Preflow\Folio\Content\SettingsPreviewPages::class, fn (Container $c) => new \Preflow\Folio\Content\SettingsPreviewPages(
+            $c->get(FrontendResolver::class),
+            $c->get(DataManager::class),
         ));
         // The whole-page preview (core's Application::preview()) and its "View as" control.
         $container->bind(\Preflow\Folio\Http\ViewAs::class, fn (Container $c) => new \Preflow\Folio\Http\ViewAs(
