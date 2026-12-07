@@ -67,7 +67,7 @@ use Preflow\Validation\ValidatorFactory;
  *   block its editor hid ("_hidden": true) gives no words, nor the blocks nested in it, and
  *   visibleReferences() leaves it out too (references() keeps it: media's usage check counts it).
  *
- * - richTexts() (ListsRichText, 0.102.1: `preflow richtext:blank-starts`): every rich text of every
+ * - richTexts() (ListsRichText, 0.102.1: `preflow richtext:check`): every rich text of every
  *   stored block, hidden ones included (they can be shown again), nested lists and every stored
  *   area at any depth, with its path in the field ("<uid>.<field>", "<uid>.<field>.<uid>.<field>",
  *   "areas.<area>.<uid>.<field>") and the locale of a translatable one.

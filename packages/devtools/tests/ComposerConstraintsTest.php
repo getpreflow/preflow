@@ -18,7 +18,6 @@ use PHPUnit\Framework\TestCase;
  * Since 0.78: data 0.78 (PdoConnection, which migrate asks for; the text-rule conversion and the recorded column intent migrate runs);
  * core 0.78 (Throttle::prune() deleting ended rows, which throttle:prune runs).
  * Since 0.102.2: data 0.102.2 (Html\RichTextCheck, which richtext:check runs).
- * Since 0.102.1: data 0.102.1 (Html\BlankStarts, which richtext:blank-starts runs).
  * Since 0.77.1: data 0.77.1 (MigrationRegistry::steps(sql:), which migrate calls on a JSON-only site).
  * Since 0.77: core 0.77 (Activity\ActivityLog::prune(), which the activity:prune command calls).
  *

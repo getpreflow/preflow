@@ -194,8 +194,7 @@ which preflow/blocks registers. A field type of your own is checked when its val
 core's rich text value. A package that keeps rich text in a system key of its own registers it with
 `$dm->cleaning()->systemKeyRichText()` (data README).
 
-`richtext:blank-starts`, the name in 0.102.1, still works in 0.102.x and runs `richtext:check`
-(it says so on stderr). It goes in 0.103.
+`richtext:blank-starts`, the name in 0.102.1, was removed in 0.103; use `richtext:check`.
 
 ### `db:seed [--class=<Name>] [--force]` — run the seeders
 

@@ -8,12 +8,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Preflow\Core\Application;
 use Preflow\Data\DataManager;
-use Preflow\DevTools\Command\RichTextBlankStartsCommand;
 use Preflow\DevTools\Command\RichTextCheckCommand;
 use Preflow\DevTools\Console;
 
 /**
- * richtext:check [type] [--fix] (0.102.2; richtext:blank-starts in 0.102.1, kept as the old name):
+ * richtext:check [type] [--fix] (0.102.2):
  * names every stored rich text value an editor left untidy (Preflow\Data\Html\RichTextCheck), one
  * line each with why. Read only without --fix; with --fix it writes a backup, then tidies them.
  */
@@ -90,13 +89,11 @@ final class RichTextCheckCommandTest extends TestCase
      * @param list<string> $args
      * @return array{int, string, string}
      */
-    private function command(array $args, string $name = RichTextCheckCommand::NAME): array
+    private function command(array $args): array
     {
         $err = fopen('php://memory', 'w+');
         ob_start();
-        $code = $name === RichTextCheckCommand::NAME
-            ? (new RichTextCheckCommand(fn (): Application => $this->app(), $err))->execute($args)
-            : (new RichTextBlankStartsCommand(fn (): Application => $this->app(), $err))->execute($args);
+        $code = (new RichTextCheckCommand(fn (): Application => $this->app(), $err))->execute($args);
         $out = (string) ob_get_clean();
         rewind($err);
 
@@ -181,23 +178,12 @@ final class RichTextCheckCommandTest extends TestCase
         $this->assertStringContainsString('No type "nope"', $err);
     }
 
-    public function test_the_old_name_runs_the_check_and_says_it_changed(): void
-    {
-        $this->seed('post');
-
-        [$code, $out, $err] = $this->command(['post'], RichTextCheckCommand::OLD_NAME);
-
-        $this->assertSame(0, $code);
-        $this->assertStringStartsWith("post p1: body [de] — leading empty line, div paragraphs\n", $out);
-        $this->assertSame("richtext:blank-starts is now richtext:check (the old name goes in 0.103).\n", $err);
-    }
-
-    public function test_both_names_are_built_in_commands(): void
+    public function test_the_command_is_built_in_and_the_old_name_is_gone(): void
     {
         ob_start();
         (new Console($this->dir))->run(['preflow', 'help']);
         $help = (string) ob_get_clean();
         $this->assertStringContainsString('richtext:check', $help);
-        $this->assertStringContainsString('richtext:blank-starts', $help);
+        $this->assertStringNotContainsString('richtext:blank-starts', $help);
     }
 }

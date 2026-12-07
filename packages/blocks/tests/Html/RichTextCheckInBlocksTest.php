@@ -8,15 +8,15 @@ use Preflow\Blocks\Tests\BlocksAppTestCase;
 use Preflow\Blocks\Values\AreasFieldValue;
 use Preflow\Blocks\Values\BlocksFieldValue;
 use Preflow\Data\DataManager;
-use Preflow\Data\Html\BlankStarts;
+use Preflow\Data\Html\RichTextCheck;
 use Preflow\Data\Values\ListsRichText;
 
 /**
  * Blocks list the rich text they hold (Values\ListsRichText, 0.102.1), so `preflow
- * richtext:blank-starts` (Html\BlankStarts) finds a rich text that starts with an empty paragraph
+ * richtext:check` (Html\RichTextCheck) finds a rich text that starts with an empty paragraph
  * inside a block, a nested block, an area, and per locale, by its path in the field.
  */
-final class BlankStartsInBlocksTest extends BlocksAppTestCase
+final class RichTextCheckInBlocksTest extends BlocksAppTestCase
 {
     private const string A = 'aaaaaaaaaaaaaaaa';
     private const string B = 'bbbbbbbbbbbbbbbb';
@@ -49,7 +49,7 @@ final class BlankStartsInBlocksTest extends BlocksAppTestCase
         $this->assertInstanceOf(ListsRichText::class, $this->data()->fieldKinds()->valueOf($fields['columns']));
     }
 
-    public function test_a_blank_start_inside_blocks_is_found_by_its_path_and_locale(): void
+    public function test_a_leftover_inside_blocks_is_found_by_its_path_and_locale(): void
     {
         $driver = $this->data()->driver('json');
         $driver->save('page', 'p1', ['uuid' => 'p1', 'title' => 'Home',
@@ -65,14 +65,14 @@ final class BlankStartsInBlocksTest extends BlocksAppTestCase
         $driver->save('page', 'p2', ['uuid' => 'p2', 'sections' => (string) json_encode([['_uid' => self::A, '_block' => 'rich_card', 'body' => '<p><br>Text</p>']])]);
         $driver->save('page', 'p3', ['uuid' => 'p3', 'sections' => [['_uid' => self::A, '_block' => 'rich_card', 'body' => '<p>Fine</p>', 'title' => '<p><br>a string is no rich text</p>']]]);
 
-        $report = new BlankStarts($this->data(), fn (): array => [$this->data()->getTypeRegistry()->get('page')]);
+        $report = new RichTextCheck($this->data(), fn (): array => [$this->data()->getTypeRegistry()->get('page')]);
 
         $this->assertSame([
-            'page p1: sections › ' . self::A . '.lead [de]',
-            'page p1: sections › ' . self::A . '.children.' . self::B . '.body',
-            'page p1: sections › ' . self::C . '.body',
-            'page p1: columns › areas.c1.' . self::D . '.body',
-            'page p2: sections › ' . self::A . '.body',
+            'page p1: sections › ' . self::A . '.lead [de] — leading empty line, div paragraphs',
+            'page p1: sections › ' . self::A . '.children.' . self::B . '.body — leading empty line',
+            'page p1: sections › ' . self::C . '.body — leading empty line',
+            'page p1: columns › areas.c1.' . self::D . '.body — leading empty line, div paragraphs',
+            'page p2: sections › ' . self::A . '.body — leading empty line',
         ], $report->lines());
     }
 }

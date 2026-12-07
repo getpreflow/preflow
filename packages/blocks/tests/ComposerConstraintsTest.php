@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
  * Since 0.102.2: data 0.102.2 (StoredCleaning::systemKeyRichText(), through which a page's areas give their rich
  * text to `preflow richtext:check`).
  * Since 0.102.1: data 0.102.1 (Values\ListsRichText, which BlocksFieldValue and AreasFieldValue implement:
- * `preflow richtext:blank-starts` finds rich text inside blocks).
+ * `preflow richtext:check` finds rich text inside blocks).
  * Since 0.100.0: validation 0.100.0 ("validation.blocks.anchor_taken", the refusal of Rules\UniqueAnchors: an older
  * one would show its key).
  * Since 0.96.0: data 0.96.0 (DeclaredLabels::isKey(), which blockLabels() uses).

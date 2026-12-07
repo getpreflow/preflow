@@ -2059,8 +2059,8 @@ field's languages and collapses whitespace.
 `['path' => …, 'locale' => …, 'html' => …]`). The rich text field gives its value at path `""`;
 preflow/blocks gives the rich text of every block with its path (`<uid>.<field>`, nested lists and
 areas included). `Html\RichTextCheck` reads it for `preflow richtext:check` (devtools README).
-(`Html\BlankStarts`, the 0.102.1 report of values that start with an empty paragraph, is
-deprecated and goes in 0.103.)
+(`Html\BlankStarts`, the 0.102.1 report of values that start with an empty paragraph, was
+removed in 0.103; `Html\RichTextCheck` replaces it.)
 
 **Heading levels of a rich text field** (since 0.103): the field config `"headings"` lists the
 levels an editor offers buttons for, such as `"headings": [2, 3, 4]`. Without the key it is `[2, 3]`;

@@ -25,36 +25,26 @@ use Preflow\Data\Schema\RecordTables;
  * renewed. It exits 1 when a value is left (see RichTextCheck::fix()), when a write fails (it
  * stops there, names what was written, and points at the backup), or when nothing could be read.
  *
- * Also registered as richtext:blank-starts, its name in 0.102.1, which says so on stderr and goes
- * in 0.103.
- *
  * @since 0.102.2
  */
 final class RichTextCheckCommand implements CommandInterface
 {
     public const string NAME = 'richtext:check';
 
-    /** The name in 0.102.1, kept for 0.102.x. */
-    public const string OLD_NAME = 'richtext:blank-starts';
-
     /**
      * @param (\Closure(): Application)|null $appFactory returns a booted application (tests)
      * @param resource|null $stderr where a failure is written (default STDERR)
-     * @param string $name self::NAME, or self::OLD_NAME for the old name
      */
     public function __construct(
         private readonly ?\Closure $appFactory = null,
         private readonly mixed $stderr = null,
-        private readonly string $name = self::NAME,
     ) {}
 
-    public function getName(): string { return $this->name; }
+    public function getName(): string { return self::NAME; }
 
     public function getDescription(): string
     {
-        return $this->name === self::NAME
-            ? 'List rich text an editor left untidy (empty first/last lines, <div> paragraphs) [type] [--fix: tidy them, after a backup]'
-            : 'Old name of richtext:check (goes in 0.103)';
+        return 'List rich text an editor left untidy (empty first/last lines, <div> paragraphs) [type] [--fix: tidy them, after a backup]';
     }
 
     public function execute(array $args): int
@@ -67,9 +57,6 @@ final class RichTextCheckCommand implements CommandInterface
             } elseif (!str_starts_with($arg, '--')) {
                 $type ??= $arg;
             }
-        }
-        if ($this->name !== self::NAME) {
-            $this->error(self::OLD_NAME . ' is now ' . self::NAME . ' (the old name goes in 0.103).');
         }
         try {
             $app = $this->app();

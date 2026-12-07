@@ -9,7 +9,7 @@ use Preflow\Data\TypeFieldDefinition;
 /**
  * Optional for a FieldValue whose stored value is or holds rich text (HTML an editor writes): each
  * piece of rich text with where it sits in the value, so a reader can check the HTML itself
- * (Html\BlankStarts: `preflow richtext:blank-starts`). A rich text field gives its value at path
+ * (Html\RichTextCheck: `preflow richtext:check`). A rich text field gives its value at path
  * ""; a value that holds rich text of its own (preflow/blocks: the rich text fields of every block,
  * nested lists and areas included) gives each with its path inside the value
  * ("<uid>.<field>", "<uid>.<field>.<uid>.<field>", "areas.<area>.<uid>.<field>") and, for a
