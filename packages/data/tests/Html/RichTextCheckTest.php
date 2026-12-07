@@ -183,6 +183,42 @@ final class RichTextCheckTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->dir . '/backups');
     }
 
+    public function test_backup_is_readable_by_the_owner_only(): void
+    {
+        $this->skipOnWindows();
+        $old = umask(022);
+        try {
+            $dm = $this->dm('json');
+            self::seed($dm);
+            $result = $this->check($dm)->fix($this->dir . '/backups');
+        } finally {
+            umask($old);
+        }
+
+        $this->assertSame(0600, fileperms((string) $result['backup']) & 0777);
+        $this->assertSame(0700, fileperms($this->dir . '/backups') & 0777);
+    }
+
+    public function test_an_existing_backup_folder_keeps_its_mode(): void
+    {
+        $this->skipOnWindows();
+        mkdir($this->dir . '/backups', 0755);
+        chmod($this->dir . '/backups', 0755);
+        $dm = $this->dm('json');
+        self::seed($dm);
+
+        $this->check($dm)->fix($this->dir . '/backups');
+
+        $this->assertSame(0755, fileperms($this->dir . '/backups') & 0777);
+    }
+
+    private function skipOnWindows(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('File modes do not apply on Windows.');
+        }
+    }
+
     public function test_fix_reports_each_write_so_cached_pages_are_renewed(): void
     {
         $dm = $this->dm('json');

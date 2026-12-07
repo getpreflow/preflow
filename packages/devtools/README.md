@@ -154,7 +154,9 @@ With `--fix` it changes those values:
 
 1. It writes a backup first: `storage/backups/richtext-check-<date>-<time>.json`, with each row it
    is about to change, whole and as stored, and prints the path (`Backup: …`) before it writes
-   anything. If the backup cannot be written, nothing is changed.
+   anything. If the backup cannot be written, nothing is changed. The file is readable by you
+   only (mode 0600), and a `storage/backups` folder the command creates is 0700, because the rows
+   are whole records. A folder that already exists keeps its mode.
 2. It saves those fields again through the data layer, which tidies them. This works the same on
    JSON files, SQLite and MySQL. Only the rich text fields are written: the record's version, its
    change date and its publish state stay. A published record whose working copy and published copy

@@ -235,7 +235,12 @@ final class RichTextCheck
      */
     private function backup(string $dir, array $found): string
     {
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+        $parent = dirname($dir);
+        if (!is_dir($dir) && !is_dir($parent) && !@mkdir($parent, 0775, true) && !is_dir($parent)) {
+            throw new \RuntimeException("Cannot create the backup folder {$dir}; nothing was changed.");
+        }
+        // A new backup folder is the owner's alone (the rows are whole records); an existing one is left as it is.
+        if (!is_dir($dir) && !@mkdir($dir, 0700) && !is_dir($dir)) {
             throw new \RuntimeException("Cannot create the backup folder {$dir}; nothing was changed.");
         }
         $rows = [];
@@ -254,7 +259,8 @@ final class RichTextCheck
             $path = $base . '-' . $n . '.json';
         }
         $tmp = $path . '.tmp';
-        if (@file_put_contents($tmp, $json) !== strlen($json) || !@rename($tmp, $path)) {
+        // Empty file first, closed to everyone but the owner, then the content: it is never readable by others.
+        if (@file_put_contents($tmp, '') !== 0 || !@chmod($tmp, 0600) || @file_put_contents($tmp, $json) !== strlen($json) || !@rename($tmp, $path)) {
             @unlink($tmp);
             throw new \RuntimeException("Cannot write the backup {$path}; nothing was changed.");
         }

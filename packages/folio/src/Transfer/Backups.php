@@ -13,10 +13,19 @@ final class Backups
     public static function write(Application $app, string $prefix): string
     {
         $dir = $app->basePath('storage/backups');
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        $parent = dirname($dir);
+        if (!is_dir($dir) && !is_dir($parent) && !mkdir($parent, 0775, true) && !is_dir($parent)) {
+            throw new TransferException("Cannot create {$dir}");
+        }
+        // A new backups folder is the owner's alone (a backup is the whole content); an existing one is left as it is.
+        if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) {
             throw new TransferException("Cannot create {$dir}");
         }
         $path = $dir . '/' . $prefix . '-' . date('Ymd-His') . '.tar.gz'; // clock: stamp
+        // The file exists, closed to everyone but the owner, before the first byte is written.
+        if (@file_put_contents($path, '') !== 0 || !@chmod($path, 0600)) {
+            throw new TransferException("Cannot write {$path}");
+        }
         $out = fopen('compress.zlib://' . $path, 'wb');
         if ($out === false) {
             throw new TransferException("Cannot write {$path}");

@@ -28,6 +28,7 @@ use Preflow\Data\DataManager;
  * - `admin`: creates the first admin from {"email", "name", "password"|null} on stdin (StaffAccounts:
  *   the rules of every save; the password checked before the account is made).
  *
+ * @internal
  * @since 0.85.0
  */
 final class ProbeCommand implements CommandInterface

@@ -600,6 +600,38 @@ final class ExportImportTest extends TestCase
         $this->assertArrayNotHasKey('member', $this->manifestOf(\Preflow\Folio\Transfer\Backups::open($file))['tables']);
     }
 
+    public function test_backup_is_readable_by_the_owner_only(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('File modes do not apply on Windows.');
+        }
+        $app = $this->app();
+        $old = umask(022);
+        try {
+            $file = \Preflow\Folio\Transfer\Backups::write($app, 'test');
+        } finally {
+            umask($old);
+        }
+
+        $this->assertSame(0600, fileperms($file) & 0777);
+        $this->assertSame(0700, fileperms(dirname($file)) & 0777);
+    }
+
+    public function test_an_existing_backups_folder_keeps_its_mode(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('File modes do not apply on Windows.');
+        }
+        $app = $this->app();
+        $dir = $app->basePath('storage/backups');
+        mkdir($dir, 0755, true);
+        chmod($dir, 0755);
+
+        \Preflow\Folio\Transfer\Backups::write($app, 'test');
+
+        $this->assertSame(0755, fileperms($dir) & 0777);
+    }
+
     public function test_user_type_with_transfer_true_is_exported(): void
     {
         $this->addMemberType(['transfer' => true]);

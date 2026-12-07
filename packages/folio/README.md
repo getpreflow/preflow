@@ -3038,7 +3038,8 @@ php preflow folio:pull production --only=data # records only (or --only=media)
   this Folio version and PHP CLI.
 - **Locally:** before anything changes, a backup of the local content goes to
   `storage/backups/pull-YYYYmmdd-HHMMSS.tar.gz`. A failed or broken remote export changes
-  nothing.
+  nothing. A backup holds all your content, so the file is readable by you only (mode 0600) and
+  a `storage/backups` folder Folio creates is 0700; a folder that already exists keeps its mode.
 - **Local-only content:** records and files that exist only locally are removed, so the
   copy matches live.
 - **Records all or nothing:** the records are replaced in one go (removed and replaced rows
