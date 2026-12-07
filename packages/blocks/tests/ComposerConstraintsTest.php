@@ -7,6 +7,7 @@ namespace Preflow\Blocks\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.103.0: data 0.103.0 (Html\RichTextHeadings, which BlockRegistry reads for the headings a rich text field offers).
  * Since 0.102.2: data 0.102.2 (StoredCleaning::systemKeyRichText(), through which a page's areas give their rich
  * text to `preflow richtext:check`).
  * Since 0.102.1: data 0.102.1 (Values\ListsRichText, which BlocksFieldValue and AreasFieldValue implement:
@@ -60,14 +61,14 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame('^0.102.2 || @dev', $composer['require']['preflow/data'] ?? null);
+        $this->assertSame('^0.103.0 || @dev', $composer['require']['preflow/data'] ?? null);
         $this->assertSame('^0.81.0 || @dev', $composer['require']['preflow/core'] ?? null);
         $this->assertSame('^0.100.0 || @dev', $composer['require']['preflow/validation'] ?? null);
         $this->assertSame('^0.86.0 || @dev', $composer['require']['preflow/view'] ?? null);
         $this->assertSame([
             'preflow/components' => '<0.70',
             'preflow/core' => '<0.81.0',
-            'preflow/data' => '<0.102.2',
+            'preflow/data' => '<0.103.0',
             'preflow/folio' => '<0.94.0',
             'preflow/validation' => '<0.100.0',
             'preflow/view' => '<0.86.0',

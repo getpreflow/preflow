@@ -7,6 +7,7 @@ namespace Preflow\Data\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.103.0: devtools 0.102.2 (before it, `richtext:check` calls Html\BlankStarts, which data 0.103.0 removed).
  * Since 0.103.0: core 0.103.0 (Context\StandIns, which DataManager::standIn() reads: findType() answers with a preview's stand-in).
  * Since 0.93.0 (final review): blocks 0.93.0 (before it, rich text inside blocks is not cleaned on write: BlocksFieldValue
  * is the value StoredCleaning cleans it through); fields 0.93.0 (before it, its twelve types register no value and read
@@ -38,7 +39,7 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame(['preflow/core' => '<0.103.0', 'preflow/validation' => '<0.96.0', 'preflow/folio' => '<0.93.0', 'preflow/publishing' => '<0.93.0', 'preflow/devtools' => '<0.80', 'preflow/blocks' => '<0.93.0', 'preflow/fields' => '<0.93.0'], $composer['conflict'] ?? null);
+        $this->assertSame(['preflow/core' => '<0.103.0', 'preflow/validation' => '<0.96.0', 'preflow/folio' => '<0.93.0', 'preflow/publishing' => '<0.93.0', 'preflow/devtools' => '<0.102.2', 'preflow/blocks' => '<0.93.0', 'preflow/fields' => '<0.93.0'], $composer['conflict'] ?? null);
         $this->assertSame('^0.103.0 || @dev', $composer['require']['preflow/core'] ?? null);
         $this->assertSame('^0.96.0 || @dev', $composer['require']['preflow/validation'] ?? null);
     }

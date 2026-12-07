@@ -17,7 +17,7 @@
         "preflow/validation": "<0.96.0",
         "preflow/folio": "<0.93.0",
         "preflow/publishing": "<0.93.0",
-        "preflow/devtools": "<0.80",
+        "preflow/devtools": "<0.102.2",
         "preflow/blocks": "<0.93.0",
         "preflow/fields": "<0.93.0"
     },
