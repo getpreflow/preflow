@@ -1005,7 +1005,10 @@ A value that is not a list of section names is ignored (every section starts ope
 the field lists in `"headings"`, by default `[2, 3]` ("Heading" and "Subheading": a page's one `h1`
 is usually its title). `"headings": [2, 3, 4]` adds an h4 button; `"headings": []` has no heading
 button. A field config without the key keeps the default. Only the buttons are limited: an `h1` or
-`h5` that is already in the text stays a heading when the text loads and saves.
+`h5` that is already in the text stays a heading when the text loads and saves. While the cursor is
+in such a heading, the editor greys out its block buttons (a heading holds no other block). To change
+it, put the cursor at the start of the heading and press Backspace: it becomes a paragraph, and the
+buttons apply again.
 
 ```json
 { "body": { "type": "richtext", "headings": [2, 3, 4] } }

@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-03 (v0.102.2)
+> Last updated: 2026-12-08 (v0.103.0)
 
 ## Current State
 
-**v0.102.2** — 13040 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.103.0** — 13089 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,7 +525,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
-- **Editing follow-ups (v0.103.0, released 2026-12-07):** what the one-page test drive and the rich text repair left open: headings that survive an edit, icon names an editor understands, settings you can see before you publish them.
+- **Editing follow-ups (v0.103.0, released 2026-12-08):** what the one-page test drive and the rich text repair left open: headings that survive an edit, icon names an editor understands, settings you can see before you publish them.
   - **Why:** Folio's editor had one h1 button, so a text with an h3 turned into bold text when edited, and every site that used the button got a second h1 on the page. Icon pickers showed English file names only. A singleton such as "Website" had no preview at all. And a few leftovers of the 0.102.2 tidy were still parked.
   - **Added (folio, data, blocks):** heading levels in rich text. The single h1 button is replaced by "Heading" (h2) and "Subheading" (h3). A field sets its own levels with the config key `headings`, for example `"headings": [2, 3, 4]`, or `[]` for none (a level outside 1–6, a repeated level or a non-list is refused when the type or block loads, naming the field). Saved headings of every level keep rendering, and an h3 loaded into the editor stays an h3. Stored h1s stay as they are. `Html\RichTextHeadings` holds the check.
   - **Fixed (data):** `RichTextTidy::mayChange()` also finds edge empty paragraphs written as whitespace character references (`&#160;`, `&#xA0;`, `&nbsp;`, `&#32;`, with any zeros or case), so `richtext:check` lists them.
