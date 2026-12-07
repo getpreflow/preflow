@@ -309,6 +309,9 @@ return [
         ],
     ],
     'data/src/DataManager.php' => [
+        'peek' => [
+            '$record = Contexts::peek()?->get(StandIns::class)?->for($type, $id);' => 'outside every render there is no preview, so no stand-in: a find reads the stored record (0.103 preview stand-ins; the documented default)',
+        ],
         'static-state' => [
             'private static array $noticedNotVersioned = [];' => 'driver classes already told about, once per process',
         ],
