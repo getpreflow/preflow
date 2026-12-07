@@ -181,14 +181,14 @@ test('a picked colour, a swatch and clear write into the text and announce the e
 
 // ---- Icon: the search filters the radios -------------------------------------------------------
 
-function icons(names) {
+function icons(names, words = {}) {
     return page(({ el, form }) => {
         const box = el(form, 'fieldset', { 'data-folio-icon': '' }, 'form-group folio-iconpick');
         const search = el(box, 'input', { type: 'search', 'data-folio-icon-search': '', 'data-folio-no-edit': '' });
         const grid = el(box, 'div', {}, 'folio-iconpick-choices');
         const choices = {};
         ['', ...names].forEach((name) => {
-            const label = el(grid, 'label', { 'data-folio-icon-name': name }, 'folio-iconpick-choice');
+            const label = el(grid, 'label', { 'data-folio-icon-name': name, ...(words[name] ? { 'data-folio-icon-words': words[name] } : {}) }, 'folio-iconpick-choice');
             el(label, 'input', { type: 'radio', name: 'symbol', value: name });
             choices[name] = label;
         });
@@ -213,6 +213,20 @@ test('typing in the icon search shows only the icons whose name matches; "No ico
 
     type(p.w, p.search, '');
     assert.ok(Object.values(p.choices).every((c) => !c.hidden), 'an empty search shows all');
+});
+
+test('filterIcons matches the label as well as the name', () => {
+    const p = icons(['heart', 'star'], { heart: 'Herz heart' });
+    const shown = () => Object.entries(p.choices).filter(([, c]) => !c.hidden).map(([n]) => n);
+
+    type(p.w, p.search, 'herz');
+    assert.deepEqual(shown(), ['', 'heart']);
+    type(p.w, p.search, 'HERZ');
+    assert.deepEqual(shown(), ['', 'heart'], 'folded');
+    type(p.w, p.search, 'heart');
+    assert.deepEqual(shown(), ['', 'heart'], 'the name still finds it');
+    type(p.w, p.search, 'star');
+    assert.deepEqual(shown(), ['', 'star'], 'an icon without label words matches by name');
 });
 
 test('Enter in the icon search does not send the form', () => {

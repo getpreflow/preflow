@@ -32,18 +32,20 @@ final class IconSets
         private readonly array $sets = [],
         private readonly string $basePath = '',
         private readonly ?\Closure $make = null,
+        private readonly ?\Closure $warn = null,
     ) {}
 
     /**
      * The sets of config/icons.php (its "sets"); null (no file) is no set.
      *
      * @param (\Closure(class-string): object)|null $make builds a set's class (default: new $class())
+     * @param (\Closure(string): void)|null $warn told of a folder's unreadable labels file (default: silent; since 0.103.0)
      * @throws \LogicException for a config whose "sets" is no object of names
      */
-    public static function fromConfig(mixed $config, string $basePath, ?\Closure $make = null): self
+    public static function fromConfig(mixed $config, string $basePath, ?\Closure $make = null, ?\Closure $warn = null): self
     {
         if ($config === null) {
-            return new self([], $basePath, $make);
+            return new self([], $basePath, $make, $warn);
         }
         $sets = is_array($config) ? ($config['sets'] ?? null) : null;
         if (!is_array($sets)) {
@@ -57,7 +59,7 @@ final class IconSets
             $named[$name] = $set;
         }
 
-        return new self($named, $basePath, $make);
+        return new self($named, $basePath, $make, $warn);
     }
 
     /**
@@ -101,6 +103,19 @@ final class IconSets
         return $svg === '' ? '' : Svg::withClass($svg, trim('pf-icon ' . $class));
     }
 
+    /**
+     * The icon's label in the language, from the set named or the default; null when the set has no
+     * labels (it does not implement LabelsIcons), none for that icon or language, or there is no such set.
+     *
+     * @since 0.103.0
+     */
+    public function label(string $name, ?string $set, string $locale): ?string
+    {
+        $built = $this->get($set);
+
+        return $built instanceof LabelsIcons ? $built->label($name, $locale) : null;
+    }
+
     private function build(string $name, string|IconSet $set): IconSet
     {
         if ($set instanceof IconSet) {
@@ -119,6 +134,6 @@ final class IconSets
         }
         $path = str_starts_with($set, '/') ? $set : rtrim($this->basePath, '/') . '/' . $set;
 
-        return new FolderIconSet(rtrim($path, '/'));
+        return new FolderIconSet(rtrim($path, '/'), $this->warn);
     }
 }

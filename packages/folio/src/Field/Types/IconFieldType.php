@@ -54,8 +54,10 @@ final class IconFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio\
         $set = $sets->get($setName);
         $names = $set?->names() ?? [];
 
-        $choice = static function (string $value, string $text, string $glyph, bool $checked) use ($e, $ctx): string {
-            return '<label class="folio-iconpick-choice" data-folio-icon-name="' . $e($value) . '">'
+        $locale = FolioText::locale();
+        $choice = static function (string $value, string $text, string $glyph, bool $checked, string $words = '') use ($e, $ctx): string {
+            return '<label class="folio-iconpick-choice" data-folio-icon-name="' . $e($value) . '"'
+                . ($words !== '' ? ' data-folio-icon-words="' . $e($words) . '"' : '') . '>'
                 . '<input type="radio" name="' . $e($ctx->name) . '" value="' . $e($value) . '"' . ($checked ? ' checked' : '') . '>'
                 . '<span class="folio-iconpick-tile">' . $glyph . '</span>'
                 . '<span class="folio-iconpick-name">' . $e($text) . '</span></label>';
@@ -70,7 +72,8 @@ final class IconFieldType implements FieldType, DisplaysInAdmin, \Preflow\Folio\
         $html .= '  <div class="folio-iconpick-choices">';
         $html .= $choice('', FolioText::get('folio.fields.icon.none'), '<span class="folio-iconpick-none" aria-hidden="true"></span>', $current === '');
         foreach ($names as $name) {
-            $html .= $choice($name, $name, $sets->html($name, $setName, 'folio-iconpick-glyph'), $current === $name);
+            $label = $sets->label($name, $setName, $locale);
+            $html .= $choice($name, $label ?? $name, $sets->html($name, $setName, 'folio-iconpick-glyph'), $current === $name, $label !== null ? $label . ' ' . $name : '');
         }
         if ($current !== '' && !in_array($current, $names, true)) {
             $html .= $choice($current, FolioText::get('folio.fields.icon.missing', ['icon' => $current]), '<span class="folio-iconpick-none" aria-hidden="true"></span>', true);

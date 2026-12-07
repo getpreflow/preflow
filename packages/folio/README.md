@@ -1176,6 +1176,8 @@ How the editor shows them (since 0.75, the LibFields board; `assets/fields.js` r
   they are. A stored name the set no longer has stays in the grid, checked, marked "(not in the icon
   set)", until someone chooses another. Without `config/icons.php` the picker says "No icon set is
   configured." and offers only "No icon". The check is the core's (blocks too). A list cell shows the name.
+  Since 0.103 an icon set with labels (`labels.json` in the folder, see the fields README) shows each
+  label in the admin language instead of the name, and the search matches label and name.
 - `asset`: each chosen file is a card (a 16:10 thumbnail with the focal point, the name, kind and
   size, "No alt text yet" for an image without one); an empty field is a dashed drop zone. A file
   dropped anywhere on the field, or chosen with its Upload button, is uploaded to the media library

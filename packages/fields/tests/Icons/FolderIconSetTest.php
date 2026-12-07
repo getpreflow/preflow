@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Preflow\Fields\Icons\FolderIconSet;
 use Preflow\Fields\Icons\IconSet;
 use Preflow\Fields\Icons\IconSets;
+use Preflow\Fields\Icons\LabelsIcons;
 use Preflow\Fields\Icons\Svg;
 
 /**
@@ -218,6 +219,68 @@ final class FolderIconSetTest extends TestCase
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage('"sets.bad"');
         IconSets::fromConfig(['sets' => ['bad' => \stdClass::class]], $this->dir)->get('bad');
+    }
+
+    public function test_reads_labels_per_locale(): void
+    {
+        $this->write('labels.json', '{"building": {"en": "Building", "de": "Gebäude"}, "arrow-up": {"en": "Up"}}');
+        $set = new FolderIconSet($this->dir . '/icons');
+
+        $this->assertInstanceOf(LabelsIcons::class, $set);
+        $this->assertSame('Gebäude', $set->label('building', 'de'));
+        $this->assertSame('Gebäude', $set->label('building', 'de-CH'));
+        $this->assertSame('Gebäude', $set->label('building', 'de_CH'));
+        $this->assertNull($set->label('building', 'fr'), 'no entry for the language');
+        $this->assertNull($set->label('arrow-up', 'de'));
+        $this->assertSame('Up', $set->label('arrow-up', 'en-GB'));
+        $this->assertSame('Gebäude', (new IconSets(['s' => $set]))->label('building', 's', 'de'));
+        $this->assertNull((new IconSets(['s' => $set]))->label('building', 's', 'fr'));
+    }
+
+    public function test_a_set_without_labels_gives_null_through_icon_sets(): void
+    {
+        $plain = new class implements IconSet {
+            public function names(): array { return ['a']; }
+            public function svg(string $name): string { return ''; }
+        };
+
+        $this->assertNull((new IconSets(['p' => $plain]))->label('a', 'p', 'en'));
+        $this->assertNull((new IconSets())->label('a', null, 'en'));
+    }
+
+    public function test_no_labels_file_means_no_labels(): void
+    {
+        $warned = [];
+        $set = new FolderIconSet($this->dir . '/icons', static function (string $m) use (&$warned): void { $warned[] = $m; });
+
+        $this->assertNull($set->label('building', 'en'));
+        $this->assertSame([], $warned);
+        $this->assertSame(['arrow-up', 'building'], $set->names());
+    }
+
+    public function test_a_broken_labels_file_gives_no_labels_and_one_warning(): void
+    {
+        $this->write('labels.json', '{"building": ');
+        $warned = [];
+        $set = new FolderIconSet($this->dir . '/icons', static function (string $m) use (&$warned): void { $warned[] = $m; });
+
+        $this->assertNull($set->label('building', 'en'));
+        $this->assertNull($set->label('arrow-up', 'en'));
+        $this->assertCount(1, $warned);
+        $this->assertStringContainsString('labels.json', $warned[0]);
+        $this->assertSame(['arrow-up', 'building'], $set->names());
+        $this->assertNull((new FolderIconSet($this->dir . '/icons'))->label('building', 'en'), 'no logger: silent');
+    }
+
+    public function test_labels_for_missing_icons_are_ignored(): void
+    {
+        $this->write('labels.json', '{"ghost": {"en": "Ghost"}, "building": {"en": "Building"}}');
+        $set = new FolderIconSet($this->dir . '/icons');
+
+        $this->assertNull($set->label('ghost', 'en'));
+        $this->assertSame('Building', $set->label('building', 'en'));
+        $this->assertNotContains('ghost', $set->names());
+        $this->assertNotContains('labels', $set->names(), 'labels.json is no icon');
     }
 
     private function write(string $name, string $content): void

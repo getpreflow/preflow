@@ -76,7 +76,11 @@ final class FieldsServiceProvider extends ServiceProvider
             $container->singleton(IconSets::class, static function () use ($container): IconSets {
                 $app = $container->get(Application::class);
 
-                return IconSets::fromConfig($app->configFile('icons'), $app->basePath(), static fn (string $class): object => $container->get($class));
+                return IconSets::fromConfig($app->configFile('icons'), $app->basePath(), static fn (string $class): object => $container->get($class), static function (string $message) use ($container): void {
+                    if (interface_exists(\Psr\Log\LoggerInterface::class) && $container->has(\Psr\Log\LoggerInterface::class)) {
+                        $container->get(\Psr\Log\LoggerInterface::class)->warning($message);
+                    }
+                });
             });
         }
         if (!$container->bound(MapProviders::class)) {

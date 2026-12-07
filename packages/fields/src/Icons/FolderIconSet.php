@@ -16,11 +16,16 @@ namespace Preflow\Fields\Icons;
  * means). A file that is no SVG (does not parse) is ''. A plain comment directly inside the `<svg>`
  * (a licence's attribution) stays.
  *
+ * Labels (0.103): an optional `labels.json` in the folder, `{"heart": {"en": "Heart", "de": "Herz"}}`
+ * (icon, then language, then label). label() takes the exact locale, then its language (`de-CH` finds
+ * `de`), else null. No file, a file that is not valid JSON (one warning, no labels) and labels for
+ * icons the folder lacks (ignored) all leave the names working. `labels.json` is never an icon.
+ *
  * Names and icons are read once per instance (IconSets keeps one per set).
  *
  * @since 0.100.0
  */
-final class FolderIconSet implements IconSet
+final class FolderIconSet implements IconSet, LabelsIcons
 {
     private const string NAME = '/^[a-z0-9][a-z0-9-]*$/';
 
@@ -30,9 +35,67 @@ final class FolderIconSet implements IconSet
     /** @var array<string, string> */
     private array $svgs = [];
 
+    /** @var array<string, array<string, string>>|null */
+    private ?array $labels = null;
+
+    /**
+     * @param (\Closure(string): void)|null $warn told of a labels file that cannot be read (default: silent; since 0.103.0)
+     */
     public function __construct(
         private readonly string $directory,
+        private readonly ?\Closure $warn = null,
     ) {}
+
+    /** @since 0.103.0 */
+    public function label(string $name, string $locale): ?string
+    {
+        $labels = $this->labels()[$name] ?? null;
+        if ($labels === null || !in_array($name, $this->names(), true)) {
+            return null;
+        }
+        $locale = str_replace('_', '-', strtolower(trim($locale)));
+        foreach ([$locale, explode('-', $locale)[0]] as $candidate) {
+            if ($candidate !== '' && isset($labels[$candidate])) {
+                return $labels[$candidate];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, array<string, string>> icon, then lowercase locale, then label */
+    private function labels(): array
+    {
+        if ($this->labels !== null) {
+            return $this->labels;
+        }
+        $file = $this->directory . '/labels.json';
+        $json = is_file($file) ? @file_get_contents($file) : false;
+        if (!is_string($json)) {
+            return $this->labels = [];
+        }
+        $data = json_decode($json, true);
+        if (!is_array($data) || array_is_list($data) && $data !== []) {
+            if ($this->warn !== null) {
+                ($this->warn)("The icon labels file {$file} is not a JSON object of icons; the icons show their names.");
+            }
+
+            return $this->labels = [];
+        }
+        $labels = [];
+        foreach ($data as $icon => $perLocale) {
+            if (!is_array($perLocale)) {
+                continue;
+            }
+            foreach ($perLocale as $locale => $text) {
+                if (is_string($locale) && is_string($text) && trim($text) !== '') {
+                    $labels[(string) $icon][str_replace('_', '-', strtolower($locale))] = trim($text);
+                }
+            }
+        }
+
+        return $this->labels = $labels;
+    }
 
     public function names(): array
     {

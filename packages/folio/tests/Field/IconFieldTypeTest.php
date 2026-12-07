@@ -83,6 +83,27 @@ final class IconFieldTypeTest extends TestCase
         $this->assertContains('fields.js', $type->assets());
     }
 
+    public function test_picker_shows_the_label_in_the_admin_language(): void
+    {
+        file_put_contents($this->dir . '/icons/labels.json', '{"building": {"en": "Office <block>", "de": "Gebäude"}}');
+        $html = $this->type()->renderEditor(new FieldContext(name: 'symbol', value: null, config: ['set' => 'site']));
+
+        $this->assertStringContainsString('<span class="folio-iconpick-name">Office &lt;block&gt;</span>', $html, 'English is the test language; text is escaped');
+        $this->assertStringContainsString('data-folio-icon-name="building"', $html, 'the name stays the value key');
+        $this->assertStringContainsString('data-folio-icon-words="Office &lt;block&gt; building"', $html);
+        $this->assertStringContainsString('value="building"', $html);
+        $this->assertStringNotContainsString('data-folio-icon-words="arrow-up', $html, 'no words without a label');
+    }
+
+    public function test_picker_falls_back_to_the_name(): void
+    {
+        file_put_contents($this->dir . '/icons/labels.json', 'not json');
+        $html = $this->type()->renderEditor(new FieldContext(name: 'symbol', value: null, config: ['set' => 'site']));
+
+        $this->assertStringContainsString('<span class="folio-iconpick-name">building</span>', $html);
+        $this->assertStringNotContainsString('data-folio-icon-words', $html);
+    }
+
     /**
      * 0.102: the picker's classes live in their own namespace (folio-iconpick…). admin.css sizes
      * Folio's UI icons with `.folio-icon` (1.15em square); a picker that wore that class collapsed

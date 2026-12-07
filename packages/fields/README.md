@@ -711,9 +711,23 @@ icon twice on purpose (the flip cards show it on the front and on the back), so 
 icon can repeat its ids. Use flat icons, drawn with plain paths and `fill`, or give every id in your
 files a name of its own.
 
+**Labels (since 0.103).** The picker shows names such as `arrow-up`. To show a word in the editor's
+language instead, put a `labels.json` next to the SVG files: the icon, then the language, then the label.
+
+```json
+{ "heart": { "en": "Heart", "de": "Herz" }, "arrow-up": { "en": "Up arrow" } }
+```
+
+The picker shows the label in the Folio admin language (`de-CH` finds `de`), and its search matches the
+label and the name. An icon or language without a label shows its name. No file is fine. A file that is
+not valid JSON gives no labels and one warning in the log. Labels for icons the folder lacks are ignored.
+`labels.json` is never an icon. The stored value stays the name.
+
 **A set of your own.** Instead of a folder, a set can be a class implementing
 `Preflow\Fields\Icons\IconSet` (`names(): list<string>` and `svg(string $name): string`, '' for an
-unknown name). Name the class in `config/icons.php` (`'brand' => App\Icons\BrandIcons::class`); the
+unknown name). A set that wants labels also implements `Preflow\Fields\Icons\LabelsIcons`
+(`label(string $name, string $locale): ?string`, null for none); `IconSets::label($name, $set, $locale)` asks it and gives
+null for a set without it. Name the class in `config/icons.php` (`'brand' => App\Icons\BrandIcons::class`); the
 container builds it. Its SVG goes into the page as it returns it, so it must be markup you trust. To
 build the sets another way altogether, bind your own `Preflow\Fields\Icons\IconSets` before
 `FieldsServiceProvider` boots.

@@ -254,7 +254,9 @@
         root.querySelectorAll('[data-folio-icon-name]').forEach(function (choice) {
             var name = choice.getAttribute('data-folio-icon-name') || '';
             if (name === '') { return; } // "No icon" always stays
-            var match = query === '' || iconWords(name).indexOf(query) !== -1;
+            // 0.103: the label's words (data-folio-icon-words: label and name) when the set has labels
+            var words = choice.getAttribute('data-folio-icon-words') || name;
+            var match = query === '' || iconWords(words).indexOf(query) !== -1;
             choice.hidden = !match;
             if (match) { shown += 1; }
         });
