@@ -238,10 +238,27 @@ final class AiDraftRouteTest extends TestCase
         $this->draft();
         $system = $this->fake->requests()[0]->tuning->system();
 
-        $this->assertStringContainsString('only these tags: ' . implode(', ', \Preflow\Folio\Field\Types\RichTextFieldType::EDITOR_ELEMENTS) . '.', $system);
-        $this->assertStringContainsString('h1', $system, 'Trix keeps h1 as its heading');
-        $this->assertStringContainsString('h2', $system, 'since 0.103 the editor defines h1 to h6');
+        // No "headings" sent: the default levels, h2 and h3, are the only headings asked for.
+        $this->assertStringContainsString('only these tags: p, h2, h3, blockquote, pre, ul, ol, li, strong, em, del, a, br.', $system);
         $this->assertStringContainsString('data-elements="' . implode(',', \Preflow\Folio\Field\Types\RichTextFieldType::EDITOR_ELEMENTS) . '"', $this->editForm('/folio/article/a1/edit'));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('fieldHeadings')]
+    public function test_only_the_headings_of_the_field_are_asked_for(string $headings, string $expected): void
+    {
+        $this->draft(['headings' => $headings]);
+
+        $this->assertStringContainsString('only these tags: ' . $expected . ', ul, ol', $this->fake->requests()[0]->tuning->system());
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function fieldHeadings(): array
+    {
+        return [
+            'h1 to h3' => ['1,2,3', 'p, h1, h2, h3, blockquote, pre'],
+            'none' => ['', 'p, blockquote, pre'],
+            'junk is dropped' => ['4,x,9', 'p, h4, blockquote, pre'],
+        ];
     }
 
     public function test_the_title_is_the_record_title_in_the_tab_s_language(): void

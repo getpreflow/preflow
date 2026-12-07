@@ -16,6 +16,7 @@ use Preflow\Ai\Limits\AiLimitsMisconfigured;
 use Preflow\Auth\Access\Access;
 use Preflow\Auth\Authenticatable;
 use Preflow\Data\DataManager;
+use Preflow\Data\Html\RichTextHeadings;
 use Preflow\Data\TypeRegistry;
 use Preflow\Folio\Ai\CostFormat;
 use Preflow\Folio\Content\TypeCatalog;
@@ -31,7 +32,9 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
  * empty with new=1 on the create form), field (the field's label as the form shows it), brief,
  * length (short|medium|long), language and title (optional). Answers {html, cost}: the draft,
  * sanitised here, since model HTML is never trusted, and its cost as Folio shows it (null: unknown).
- * The draft asks only for the elements Folio's Trix editor keeps (RichTextFieldType::EDITOR_ELEMENTS).
+ * The draft asks only for the elements Folio's Trix editor keeps (RichTextFieldType::EDITOR_ELEMENTS), with only
+ * the heading tags of the field: the editor sends its levels as "headings" ("2,3"; none sent: h2 and h3, as
+ * RichTextHeadings::DEFAULT).
  * Nothing is saved: the editor puts the draft into the field, an ordinary edit the person saves
  * (or autosave sends) as any other.
  *
@@ -128,7 +131,7 @@ final class AiDraftController
                 'Content type' => $listing->label,
                 'Title' => self::short(self::text($body, 'title')),
                 'Field' => self::short(self::text($body, 'field')),
-            ], RichTextFieldType::EDITOR_ELEMENTS));
+            ], self::elements($body)));
         } catch (AiUnavailable $e) {
             $this->log('AI is not available: ' . $e->getMessage());
 
@@ -171,6 +174,25 @@ final class AiDraftController
         $value = $body[$key] ?? '';
 
         return is_string($value) ? $value : '';
+    }
+
+    /**
+     * The tags the draft may use: the editor's elements, with the heading tags of the field's levels only.
+     *
+     * @param array<mixed> $body
+     * @return list<string>
+     */
+    private static function elements(array $body): array
+    {
+        $levels = array_key_exists('headings', $body)
+            ? array_map('intval', array_filter(explode(',', self::text($body, 'headings')), static fn (string $level): bool => preg_match('/^\s*[1-6]\s*$/', $level) === 1))
+            : RichTextHeadings::DEFAULT;
+        $headings = array_map(static fn (int $level): string => 'h' . $level, $levels);
+
+        return array_values(array_filter(
+            RichTextFieldType::EDITOR_ELEMENTS,
+            static fn (string $tag): bool => preg_match('/^h[1-6]$/', $tag) !== 1 || in_array($tag, $headings, true),
+        ));
     }
 
     private static function short(string $text): string

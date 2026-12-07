@@ -310,6 +310,8 @@ return [
         'page_view' => 'Page',
         // The site settings preview (0.103): the page a singleton's settings are previewed on.
         'page_choice' => 'Page shown',
+        'pages_group' => 'Pages',
+        'views_group' => 'Views',
         'home_page' => ':title (home page)',
         'live' => 'Live',
         'whole_page' => 'Whole page',

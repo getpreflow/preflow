@@ -32,7 +32,7 @@
 
     /** What POST …/_ai/draft takes; the brief trimmed. */
     function params(input) {
-        return {
+        var out = {
             type: String(input.type || ''),
             id: String(input.id || ''),
             new: input.isNew ? '1' : '0',
@@ -42,6 +42,9 @@
             language: String(input.language || ''),
             title: String(input.title || ''),
         };
+        // The editor's heading levels ("2,3"; "" for none), so the draft asks for those headings only.
+        if (input.headings !== undefined && input.headings !== null) { out.headings = String(input.headings); }
+        return out;
     }
 
     /**

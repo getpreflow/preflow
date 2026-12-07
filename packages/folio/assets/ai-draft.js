@@ -142,6 +142,7 @@
                 length: length(),
                 language: root.getAttribute('data-language'),
                 title: root.getAttribute('data-title'),
+                headings: state.element.getAttribute('data-folio-headings'),
             });
             core.write(post, root.getAttribute('data-url'), params).then(function (draft) {
                 if (mine !== request || !state) { return; }

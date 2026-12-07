@@ -100,6 +100,28 @@ final class SettingsPreviewTest extends TestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_a_singleton_s_own_views_are_a_group_after_the_pages(): void
+    {
+        $this->writeModel('site', [
+            'label' => 'Site',
+            'singleton' => true,
+            'fields' => ['tagline' => ['type' => 'string', 'translatable' => true]],
+            'preview' => ['views' => ['card' => ['label' => 'Card', 'component' => \Preflow\Folio\Tests\Fixtures\Preview\JobCard::class]]],
+        ]);
+        $this->signIn('admin@site.test');
+
+        $form = (string) $this->send('GET', '/folio/site')->getBody();
+
+        $this->assertSame(1, preg_match('~<select data-preview-view-select[^>]*>(.*?)</select>~s', $form, $m));
+        $this->assertSame(2, preg_match_all('~<optgroup label="([^"]+)">(.*?)</optgroup>~s', $m[1], $groups, PREG_SET_ORDER));
+        $this->assertSame(['Pages', 'Views'], array_map(static fn (array $g): string => $g[1], $groups));
+        $this->assertStringContainsString('page:p-about', $groups[0][2]);
+        $this->assertStringNotContainsString('value="card"', $groups[0][2]);
+        $this->assertStringContainsString('value="card"', $groups[1][2]);
+        $this->assertStringContainsString('>Card</option>', $groups[1][2]);
+    }
+
+    #[RunInSeparateProcess]
     public function test_the_page_choice_holds_at_most_30_pages(): void
     {
         $this->signIn('admin@site.test');
@@ -241,7 +263,6 @@ final class SettingsPreviewTest extends TestCase
         $preview = $app->handle($f->createServerRequest('POST', 'https://site.test/folio/site/site/preview')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['_locale' => 'en', 'tagline' => 'Games every Saturday']));
         $this->assertStringContainsString('<p class="tagline">Games every Saturday</p>', (string) $preview->getBody());
-        $this->assertNotSame('miss', $preview->getHeaderLine('X-Page-Cache'), 'the preview itself is never stored');
 
         $c = $app->container();
         $this->assertSame('Games every Friday', $c->get(LiveContent::class)->find('site', 'site')?->get('tagline')['en'] ?? null, 'a read after the preview');

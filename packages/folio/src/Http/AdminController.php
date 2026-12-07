@@ -1768,6 +1768,7 @@ final class AdminController
             'preview_view' => $previewable && $previewViews !== [] ? $previewViews[0]['key'] : null,
             // The site settings preview (0.103): its pages (and the singleton's views after them) as a choice, not buttons.
             'preview_select' => $previewable && $settingsPages !== [],
+            'preview_page_count' => count($settingsPages), // the first choices are pages; the rest are the singleton's own views
             'preview_url' => strtok($action, '?') . '/preview',
             'page_preview' => $this->pagePreview($type, $typeDef, $values, $locale, $isNew),
             'preview_bar' => $this->previewBar($type, $typeDef, $values, $locale, $isNew, $publishing),

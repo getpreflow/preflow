@@ -68,6 +68,7 @@ test('heading toolbar buttons follow data-folio-headings', () => {
     four.before();
     four.init();
     assert.equal(four.toolbar.querySelectorAll('[data-trix-attribute="heading4"]')[0].getAttribute('title'), 'Heading 4');
+    assert.equal(four.toolbar.querySelectorAll('[data-trix-attribute="heading4"]')[0].getAttribute('aria-label'), 'Heading 4', 'the button is named for a screen reader');
 });
 
 test('an editor started twice gets its buttons once', () => {

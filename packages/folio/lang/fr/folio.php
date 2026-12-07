@@ -295,8 +295,10 @@ return [
         'mode' => 'Aperçu',
         'view' => 'Vue',
         'page_view' => 'Page',
-        // The site settings preview (0.103): the page a singleton's settings are previewed on.
+        // L’aperçu des réglages du site (0.103) : la page sur laquelle s’affichent les réglages d’un singleton.
         'page_choice' => 'Page affichée',
+        'pages_group' => 'Pages',
+        'views_group' => 'Vues',
         'home_page' => ':title (page d’accueil)',
         'live' => 'En direct',
         'whole_page' => 'Page entière',

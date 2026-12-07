@@ -1600,12 +1600,14 @@ Fragments loaded later through a preview token keep the label they had.
 Site settings change every page, but they have no page of their own, so their editor used to type
 blind. Now a singleton gets the live preview pane when the site has a home page (a route with
 `"home"` and a record at it). The pane shows the home page, rendered with the settings as you type
-them:
+them. The settings type needs nothing added (`config/models/site.json`); the page type declares
+the home page (`config/models/page.json`):
 
 ```json
-// config/models/site.json: nothing to add; the page type declares the home page
 {"key": "site", "singleton": true, "fields": {"tagline": {"type": "string", "translatable": true}}}
-// config/models/page.json
+```
+
+```json
 {"key": "page", "frontend": {"route": "/{slug}", "home": "home"}, "fields": {"title": {"type": "string"}, "slug": {"type": "string"}}}
 ```
 
@@ -1615,10 +1617,14 @@ form, updated while you type, in the language you edit. Nothing is saved.
 - **Which page:** the home page first. Next to the width switch a choice ("Page shown") lists the other
   records of the home page's type by title, at most 30 pages in all. It appears for editors who may
   view that type (`{type}.view`). Otherwise the pane shows only the home page. A singleton that also
-  has its own `"preview"` views lists them after the pages.
+  has its own `"preview"` views lists them after the pages, in a group of their own ("Views").
 - **No home page, no pane:** without a route that declares `"home"`, or without a record at it, the
   singleton's editor shows no pane, and its preview route answers 404. Nothing fails.
-- **Permissions:** the settings' `{type}.edit`, as for any live preview.
+- **Permissions:** the settings' `{type}.edit`, as for any live preview. The pane shows the home page's
+  working copy (drafts included), as every live preview does, so whoever may edit the settings sees
+  the unpublished text of the home page too.
+- **Languages:** a singleton with translatable fields previews in the language you edit; one without
+  translatable fields previews in the default language.
 - **How it works:** the preview renders the page in the live preview's context (a visitor, working
   copies, writes skipped) and puts the form's values in for the stored settings with core's
   `RenderContext::standingIn()` (see [preflow/core](../core/README.md)). Only reads of that one record

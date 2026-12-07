@@ -2033,7 +2033,9 @@
             button.setAttribute('data-trix-attribute', 'heading' + level);
             button.setAttribute('data-folio-heading', String(level));
             button.setAttribute('tabindex', '-1');
-            button.setAttribute('title', level === 2 ? folioT('heading_level_2') : (level === 3 ? folioT('heading_level_3') : folioT('heading_level_n', { level: level })));
+            var title = level === 2 ? folioT('heading_level_2') : (level === 3 ? folioT('heading_level_3') : folioT('heading_level_n', { level: level }));
+            button.setAttribute('title', title);
+            button.setAttribute('aria-label', title);
             button.textContent = 'H' + level;
             group.insertBefore(button, anchor);
         });

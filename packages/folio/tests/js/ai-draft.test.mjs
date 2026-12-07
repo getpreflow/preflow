@@ -66,6 +66,12 @@ test('params trim the brief and take the field label without its star', () => {
     assert.equal(core.params({}).length, 'medium');
 });
 
+test('params carry the editor\'s heading levels only when it has them', () => {
+    assert.equal('headings' in core.params({}), false, 'none sent: the server uses its default');
+    assert.equal(core.params({ headings: '2,3' }).headings, '2,3');
+    assert.equal(core.params({ headings: '' }).headings, '', 'a field with no heading buttons says so');
+});
+
 test('write resolves the html and cost, and rejects an answer without html', async () => {
     const calls = [];
     const post = (url, params) => { calls.push({ url, params }); return Promise.resolve({ html: '<p>x</p>', cost: '< $0.01' }); };

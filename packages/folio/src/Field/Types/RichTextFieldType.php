@@ -34,7 +34,8 @@ final class RichTextFieldType implements FieldType, \Preflow\Folio\Field\Searcha
     /**
      * The HTML elements the vendored Trix editor keeps when it takes HTML in (its block and text
      * attributes: paragraphs as blocks, the six headings h1 to h6, quote blockquote, code pre, the two lists,
-     * bold strong, italic em, strike del, href a, and line breaks). Anything else it flattens. "Write a draft" asks for these only.
+     * bold strong, italic em, strike del, href a, and line breaks). Anything else it flattens.
+     * "Write a draft" asks for these only, with the heading tags of the field's levels.
      *
      * @since 0.77
      */
