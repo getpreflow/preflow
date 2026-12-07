@@ -2697,6 +2697,7 @@ html trix-toolbar .trix-button {
 }
 html trix-toolbar .trix-button:not(:first-child) { border-left: 0; }
 html trix-toolbar .trix-button--icon { width: 28px; max-width: none; }
+html trix-toolbar .folio-heading-button { width: auto; min-width: 28px; padding: 0 6px; font-size: 12px; font-weight: 600; }
 html trix-toolbar .trix-button--icon::before { opacity: .7; background-size: 18px; }
 html trix-toolbar .trix-button:not(:disabled):hover { background: var(--c-row-hover); color: var(--c-text); }
 html trix-toolbar .trix-button.trix-active { background: var(--c-row-hover); color: var(--c-text); }

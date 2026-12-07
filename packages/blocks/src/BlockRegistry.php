@@ -599,6 +599,7 @@ final class BlockRegistry
         self::checkOptionsFrom($block->key, $fields);
         self::checkShowWhen($block->key, $fields);
         self::checkSearchable($block->key, $fields);
+        self::checkHeadings($block->key, $fields);
         foreach ($checks as $check) {
             try {
                 $check($fields);
@@ -692,6 +693,21 @@ final class BlockRegistry
                     $name,
                     json_encode($field->config['searchable']),
                 ));
+            }
+        }
+    }
+
+    /**
+     * A rich text field's "headings" (0.103: the heading levels its editor offers) is a list of levels
+     * from 1 to 6, each once; anything else is refused, naming the block and the field.
+     *
+     * @param array<string, TypeFieldDefinition> $fields
+     */
+    private static function checkHeadings(string $key, array $fields): void
+    {
+        foreach ($fields as $name => $field) {
+            if ($field->type === 'richtext' && ($problem = \Preflow\Data\Html\RichTextHeadings::problem($field->config)) !== null) {
+                throw new BlockConfigException(sprintf('Block "%s": field "%s": %s', $key, $name, $problem));
             }
         }
     }

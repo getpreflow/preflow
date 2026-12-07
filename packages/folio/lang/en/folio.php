@@ -1248,6 +1248,9 @@ return [
     ],
     // admin.js and the preview editor (the page's JSON dictionary, read by folioT()).
     'js' => [
+        'heading_level_2' => 'Heading',
+        'heading_level_3' => 'Subheading',
+        'heading_level_n' => 'Heading :level',
         'confirm_delete' => 'Delete this record?',
         'close' => 'Close',
         'remove' => 'Remove',

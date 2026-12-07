@@ -1978,6 +1978,10 @@
     // at once as "<div><br>text<br><br></div>", so every editor load changed the text. As the first
     // editor starts (trix-before-initialize, after trix.js, which loads after this file), Trix's block
     // becomes a <p>: "<p>text</p>" comes back unchanged, and a <div> paragraph comes back as a <p>.
+    // Heading levels (0.103): Trix knows heading1 only. Every editor defines heading1 to heading6 (an h4
+    // in stored text is kept as a heading, whatever buttons the field offers), and the toolbar's one
+    // heading button becomes one button per level in the field's data-folio-headings ("2,3", the default;
+    // "" for none), set once the editor is ready (trix-initialize).
     // Once per page (the root's flag).
     function initRichTextParagraphs() {
         var root = document.documentElement;
@@ -1985,9 +1989,45 @@
         root.setAttribute('data-folio-richtext-ready', '');
         document.addEventListener('trix-before-initialize', function () {
             var trix = window.Trix;
-            var block = trix && trix.config && trix.config.blockAttributes ? trix.config.blockAttributes['default'] : null;
+            var attributes = trix && trix.config ? trix.config.blockAttributes : null;
+            var block = attributes ? attributes['default'] : null;
             if (block && block.tagName !== 'p') { block.tagName = 'p'; }
+            if (!attributes) { return; }
+            for (var level = 1; level <= 6; level++) {
+                if (!attributes['heading' + level]) {
+                    attributes['heading' + level] = { tagName: 'h' + level, terminal: true, breakOnReturn: true, group: false };
+                }
+            }
         });
+        document.addEventListener('trix-initialize', function (e) { setHeadingButtons(e.target); });
+    }
+
+    // The heading buttons of one editor: Trix's heading1 button is replaced by one button per level in
+    // the editor's data-folio-headings. A button is a plain text button ("H2"): its title says what it is.
+    function setHeadingButtons(editor) {
+        if (!editor || !editor.getAttribute || !editor.hasAttribute('data-folio-headings')) { return; }
+        var toolbar = editor.toolbarElement || (editor.getAttribute('toolbar') ? document.getElementById(editor.getAttribute('toolbar')) : null);
+        if (!toolbar) { return; }
+        var stock = toolbar.querySelectorAll('[data-trix-attribute="heading1"]')[0] || null;
+        var mine = toolbar.querySelectorAll('[data-folio-heading]');
+        var anchor = stock || mine[0] || null;
+        if (!anchor) { return; }
+        var levels = (editor.getAttribute('data-folio-headings') || '').split(',').map(function (n) { return parseInt(n, 10); })
+            .filter(function (n) { return n >= 1 && n <= 6; });
+        var group = anchor.parentNode;
+        levels.forEach(function (level) {
+            var button = document.createElement('button');
+            button.setAttribute('type', 'button');
+            button.setAttribute('class', 'trix-button folio-heading-button');
+            button.setAttribute('data-trix-attribute', 'heading' + level);
+            button.setAttribute('data-folio-heading', String(level));
+            button.setAttribute('tabindex', '-1');
+            button.setAttribute('title', level === 2 ? folioT('heading_level_2') : (level === 3 ? folioT('heading_level_3') : folioT('heading_level_n', { level: level })));
+            button.textContent = 'H' + level;
+            group.insertBefore(button, anchor);
+        });
+        mine.forEach(function (old) { old.remove(); });
+        if (stock) { stock.remove(); }
     }
 
     function initUnsavedGuard() {

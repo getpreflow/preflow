@@ -48,4 +48,44 @@ final class TypeFieldConfigTest extends TestCase
         $this->assertNull($plain->help);
         $this->assertSame([], $plain->config);
     }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function badHeadings(): iterable
+    {
+        yield 'a name' => [['h2']];
+        yield 'too high' => [[7]];
+        yield 'zero' => [[0]];
+        yield 'twice' => [[2, 2]];
+        yield 'not a list' => ['2'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('badHeadings')]
+    public function test_invalid_heading_levels_are_refused_at_schema_load(mixed $headings): void
+    {
+        file_put_contents($this->dir . '/article.json', json_encode([
+            'key' => 'article', 'table' => 'article', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['body' => ['type' => 'richtext', 'headings' => $headings]],
+        ]));
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessageMatches('/body.*headings|headings.*body/');
+            (new TypeRegistry($this->dir))->get('article');
+        } finally {
+            @unlink($this->dir . '/article.json');
+        }
+    }
+
+    public function test_valid_heading_levels_load(): void
+    {
+        file_put_contents($this->dir . '/article.json', json_encode([
+            'key' => 'article', 'table' => 'article', 'storage' => 'json', 'id_field' => 'uuid',
+            'fields' => ['body' => ['type' => 'richtext', 'headings' => [2, 3, 4]], 'bare' => ['type' => 'richtext', 'headings' => []]],
+        ]));
+        try {
+            $def = (new TypeRegistry($this->dir))->get('article');
+            $this->assertSame([2, 3, 4], $def->fields['body']->config['headings']);
+        } finally {
+            @unlink($this->dir . '/article.json');
+        }
+    }
 }

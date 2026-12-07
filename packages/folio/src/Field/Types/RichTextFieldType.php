@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Folio\Field\Types;
 
 use Preflow\Data\Html\HtmlCleaner;
+use Preflow\Data\Html\RichTextHeadings;
 use Preflow\Data\Values\Core\RichTextValue;
 use Preflow\Data\Values\FieldValue;
 use Preflow\Folio\Field\FieldContext;
@@ -32,13 +33,12 @@ final class RichTextFieldType implements FieldType, \Preflow\Folio\Field\Searcha
 
     /**
      * The HTML elements the vendored Trix editor keeps when it takes HTML in (its block and text
-     * attributes: paragraphs as blocks, heading1 h1, quote blockquote, code pre, the two lists,
-     * bold strong, italic em, strike del, href a, and line breaks). Anything else it flattens, an
-     * h2 into bold text. "Write a draft" asks for these only.
+     * attributes: paragraphs as blocks, the six headings h1 to h6, quote blockquote, code pre, the two lists,
+     * bold strong, italic em, strike del, href a, and line breaks). Anything else it flattens. "Write a draft" asks for these only.
      *
      * @since 0.77
      */
-    public const array EDITOR_ELEMENTS = ['p', 'h1', 'blockquote', 'pre', 'ul', 'ol', 'li', 'strong', 'em', 'del', 'a', 'br'];
+    public const array EDITOR_ELEMENTS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'ul', 'ol', 'li', 'strong', 'em', 'del', 'a', 'br'];
 
     /**
      * @param HtmlSanitizerInterface|HtmlCleaner|(\Closure(): HtmlCleaner) $sanitizer what cleans the
@@ -103,7 +103,8 @@ final class RichTextFieldType implements FieldType, \Preflow\Folio\Field\Searcha
         }
         $html .= '</label>' . "\n";
         $html .= '  <input type="hidden" id="' . $e($id) . '" name="' . $e($name) . '" value="' . $e($value) . '">' . "\n";
-        $html .= '  <trix-editor input="' . $e($id) . '" class="folio-richtext"></trix-editor>' . "\n";
+        $headings = implode(',', RichTextHeadings::levels($ctx->config));
+        $html .= '  <trix-editor input="' . $e($id) . '" class="folio-richtext" data-folio-headings="' . $e($headings) . '"></trix-editor>' . "\n";
 
         if ($ctx->help !== null && $ctx->help !== '') {
             $html .= '  <small class="form-help">' . $e($ctx->help) . '</small>' . "\n";

@@ -1216,6 +1216,9 @@ return [
         'not_offered' => 'Diese Sprache wird nicht angeboten.',
     ],
     'js' => [
+        'heading_level_2' => 'Überschrift',
+        'heading_level_3' => 'Zwischentitel',
+        'heading_level_n' => 'Überschrift :level',
         'confirm_delete' => 'Diesen Eintrag löschen?',
         'close' => 'Schließen',
         'remove' => 'Entfernen',

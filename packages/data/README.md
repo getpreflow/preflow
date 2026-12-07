@@ -2062,6 +2062,13 @@ areas included). `Html\RichTextCheck` reads it for `preflow richtext:check` (dev
 (`Html\BlankStarts`, the 0.102.1 report of values that start with an empty paragraph, is
 deprecated and goes in 0.103.)
 
+**Heading levels of a rich text field** (since 0.103): the field config `"headings"` lists the
+levels an editor offers buttons for, such as `"headings": [2, 3, 4]`. Without the key it is `[2, 3]`;
+`[]` offers none. It limits the editor's buttons only; headings in the text are never changed.
+A level outside 1 to 6, a name such as `"h2"`, a level twice or a value that is not a list is
+refused when the type (or a block) loads, naming the field. `Html\RichTextHeadings::levels($config)`
+gives the levels of a config and `RichTextHeadings::problem($config)` the message for a bad one.
+
 **Rich text is tidied on every write** (since 0.102.2). Through 0.102.0 Folio's editor wrote its
 paragraphs as `<div>…<br><br></div>` and could leave empty lines at the start and end of a text.
 The core's rich text value now runs `Html\RichTextTidy` on each write (Folio's form, the REST and

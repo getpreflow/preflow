@@ -1001,6 +1001,20 @@ A value that is not a list of section names is ignored (every section starts ope
 `email`, `phone`, `color`, `code`, `json`, `datetime`, `time`, `daterange`, `embed`, `table` and
 `location` (all since 0.91) and `icon` (since 0.100; their values, checks and storage are preflow/fields', see its [README](../fields/README.md)).
 
+**Heading levels in rich text** (since 0.103): the editor's toolbar has one button per heading level
+the field lists in `"headings"`, by default `[2, 3]` ("Heading" and "Subheading": a page's one `h1`
+is usually its title). `"headings": [2, 3, 4]` adds an h4 button; `"headings": []` has no heading
+button. A field config without the key keeps the default. Only the buttons are limited: an `h1` or
+`h5` that is already in the text stays a heading when the text loads and saves.
+
+```json
+{ "body": { "type": "richtext", "headings": [2, 3, 4] } }
+```
+
+A level that is not a number from 1 to 6, or one listed twice, is refused when the type loads, naming
+the field. The editor marks itself with `data-folio-headings="2,3,4"`. Blocks take the key on their
+rich text fields too.
+
 What a field holds is the core's (since 0.93): every type reads and writes its value through the
 value registered for it on the DataManager's field kinds (`FieldKinds::value()`; preflow/data's
 for the core types, preflow/blocks' for `blocks` and `areas`, preflow/fields' for its twelve), the
@@ -3441,8 +3455,8 @@ translated: it is your text once you insert it.
   `titleField`, in that language), the field's label and the type go along as context, quoted as
   data.
 - It asks only for the elements Folio's Trix editor keeps (`RichTextFieldType::EDITOR_ELEMENTS`:
-  `p, h1, blockquote, pre, ul, ol, li, strong, em, del, a, br`), so a heading arrives as Trix's
-  heading, not as bold text.
+  `p, h1` to `h6`, `blockquote, pre, ul, ol, li, strong, em, del, a, br`), so a heading arrives as
+  Trix's heading, not as bold text.
 - The server cleans the answer (the core's `HtmlCleaner`, as rich text on save) before
   it reaches the page, and the dialog copies it into the preview element by element.
 - The writer is `Preflow\Ai\Draft\DraftWriter` from `preflow/ai` (see "Drafts" there), so it

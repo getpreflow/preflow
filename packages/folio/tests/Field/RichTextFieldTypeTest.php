@@ -58,4 +58,26 @@ final class RichTextFieldTypeTest extends TestCase
         $this->assertSame('<p>x</p>', $t->toStorage('<p>x</p>'));
         $this->assertSame('<p>x</p>', $t->fromStorage('<p>x</p>'));
     }
+
+    public function test_editor_carries_the_default_heading_levels(): void
+    {
+        $html = $this->type()->renderEditor(new FieldContext(name: 'body', label: 'Body', value: ''));
+        $this->assertStringContainsString('data-folio-headings="2,3"', $html);
+    }
+
+    public function test_editor_carries_the_field_heading_levels(): void
+    {
+        $three = $this->type()->renderEditor(new FieldContext(name: 'body', label: 'Body', value: '', config: ['headings' => [2, 3, 4]]));
+        $this->assertStringContainsString('data-folio-headings="2,3,4"', $three);
+
+        $none = $this->type()->renderEditor(new FieldContext(name: 'body', label: 'Body', value: '', config: ['headings' => []]));
+        $this->assertStringContainsString('data-folio-headings=""', $none);
+    }
+
+    public function test_the_editor_keeps_every_heading_element(): void
+    {
+        foreach (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as $tag) {
+            $this->assertContains($tag, RichTextFieldType::EDITOR_ELEMENTS);
+        }
+    }
 }

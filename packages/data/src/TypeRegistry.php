@@ -540,6 +540,10 @@ final class TypeRegistry
                 ['type', 'searchable', 'transform', 'validate', 'label', 'help', 'translatable', 'unique', 'index', 'length', 'exact'],
             ));
 
+            if ($fieldType === 'richtext' && ($problem = Html\RichTextHeadings::problem($config)) !== null) {
+                throw new \InvalidArgumentException("Type \"{$schema['key']}\": the field \"{$name}\": {$problem}");
+            }
+
             $fields[$name] = new TypeFieldDefinition(
                 name: $name,
                 type: $fieldType,

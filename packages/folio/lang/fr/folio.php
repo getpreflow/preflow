@@ -1216,6 +1216,9 @@ return [
         'not_offered' => 'Cette langue n’est pas proposée.',
     ],
     'js' => [
+        'heading_level_2' => 'Titre',
+        'heading_level_3' => 'Sous-titre',
+        'heading_level_n' => 'Titre :level',
         'confirm_delete' => 'Supprimer cette entrée ?',
         'close' => 'Fermer',
         'remove' => 'Retirer',

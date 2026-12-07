@@ -240,7 +240,7 @@ final class AiDraftRouteTest extends TestCase
 
         $this->assertStringContainsString('only these tags: ' . implode(', ', \Preflow\Folio\Field\Types\RichTextFieldType::EDITOR_ELEMENTS) . '.', $system);
         $this->assertStringContainsString('h1', $system, 'Trix keeps h1 as its heading');
-        $this->assertStringNotContainsString('h2', $system, 'which Trix would turn into bold text');
+        $this->assertStringContainsString('h2', $system, 'since 0.103 the editor defines h1 to h6');
         $this->assertStringContainsString('data-elements="' . implode(',', \Preflow\Folio\Field\Types\RichTextFieldType::EDITOR_ELEMENTS) . '"', $this->editForm('/folio/article/a1/edit'));
     }
 
