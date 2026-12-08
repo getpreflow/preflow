@@ -50,15 +50,19 @@ final readonly class PreviewClaims
      * the token's locale and read mode, purpose Fragment, data writes refused, the outbox captured,
      * and a PreviewGrant carrying the token on. A role view starts here, so start the result with
      * Contexts::run() (Application::render()), never narrow().
+     *
+     * @param ?string $csrfToken the CSRF token of the staff member's session, which the grant hands to
+     *        the follow-up's component calls: the staff member's browser posts them with that
+     *        session, while the granted render reads none (@since 0.104.0)
      */
-    public function apply(RenderContext $ctx): RenderContext
+    public function apply(RenderContext $ctx, #[\SensitiveParameter] ?string $csrfToken = null): RenderContext
     {
         $ctx = $ctx->public();
         $ctx = $this->role !== null ? $ctx->asRole($this->role) : $ctx->asVisitor();
         $ctx = $ctx->in($this->locale);
         $ctx = $this->workingCopies ? $ctx->workingCopies() : $ctx->published();
 
-        return $ctx->because(Purpose::Fragment)->refusingWrites()->capturing()->with(new PreviewGrant($this->token));
+        return $ctx->because(Purpose::Fragment)->refusingWrites()->capturing()->with(new PreviewGrant($this->token, $csrfToken));
     }
 
     /** @return array<string, mixed> the claims without the token */

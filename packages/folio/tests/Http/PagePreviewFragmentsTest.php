@@ -163,6 +163,30 @@ final class PagePreviewFragmentsTest extends TestCase
     }
 
     /**
+     * The calls in a preview's answers (an action's answer, a lazy part) carry the editor's session
+     * token too (0.104): the editor's browser posts them with its session, which covers every path
+     * here, so a stateless token would be refused.
+     */
+    #[RunInSeparateProcess]
+    public function test_calls_in_a_previews_answers_carry_the_editors_csrf_token(): void
+    {
+        $this->signIn('admin@site.test');
+        $gold = (string) $this->send('GET', '/folio/preview/page/post/p1?as=member:gold')->getBody();
+
+        $answer = (string) $this->send('POST', $this->url($gold, 'members', 'hx-post'), ['HX-Request' => 'true'] + $this->headersOf($gold, 'members'))->getBody();
+        $this->assertStringContainsString('welcome, member', $answer);
+        $this->assertSame($this->csrf, $this->headersOf($answer, 'members')['X-CSRF-Token'] ?? null, "an action's answer: the editor's session token");
+        $again = $this->send('POST', $this->url($answer, 'members', 'hx-post'), ['HX-Request' => 'true'] + $this->headersOf($answer, 'members'));
+        $this->assertSame(200, $again->getStatusCode(), (string) $again->getBody());
+        $this->assertStringContainsString('welcome, member', (string) $again->getBody(), "the call from the answer passes");
+
+        $lazy = (string) $this->send('GET', $this->url($gold, 'lazy', 'hx-get'), ['HX-Request' => 'true'])->getBody();
+        $this->assertSame($this->csrf, $this->headersOf($lazy, 'members')['X-CSRF-Token'] ?? null, "a lazy part: the editor's session token");
+        $fromLazy = $this->send('POST', $this->url($lazy, 'members', 'hx-post'), ['HX-Request' => 'true'] + $this->headersOf($lazy, 'members'));
+        $this->assertSame(200, $fromLazy->getStatusCode(), (string) $fromLazy->getBody());
+    }
+
+    /**
      * A lead (site.view_as, fewer rights than the admin) may view as the admin role (owner ruling,
      * 0.81); once site.view_as is taken from their role, the role view's follow-ups are refused.
      */

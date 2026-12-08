@@ -3684,20 +3684,19 @@ final class Application
 
     /**
      * The CSRF token of the current render's request, the one CsrfMiddleware checks a post against:
-     * its session's token, else the stateless token when app.key allows it (a page without a
-     * session; the page cache stores it as the per-request value `csrf` and fills in each hit's
-     * own), else null. The session is the request's own also under a role view (whose render reads
-     * no session otherwise): the browser that sends the call still sends that session's cookie. A
-     * preview (rendered on a clean request) takes the staff session's token its PreviewGrant holds.
+     * its session's token (SessionMiddleware::ofCurrentRender(): none in a preview or a role view,
+     * which never read the staff member's session), else the staff session's token a preview's
+     * PreviewGrant holds (its calls are posted with that session), else the stateless token when
+     * app.key allows it (a page without a session; the page cache stores it as the per-request value
+     * `csrf` and fills in each hit's own), else null.
      */
     private function carriedCsrfToken(): ?string
     {
-        $session = Contexts::depth() > 0 ? Contexts::current()->request?->request?->getAttribute(\Preflow\Core\Http\Session\SessionInterface::class) : null;
-        $token = $session instanceof \Preflow\Core\Http\Session\SessionInterface ? \Preflow\Core\Http\Csrf\CsrfToken::fromSession($session) : null;
+        $session = \Preflow\Core\Http\Session\SessionMiddleware::ofCurrentRender();
+        $token = $session !== null ? \Preflow\Core\Http\Csrf\CsrfToken::fromSession($session) : null;
         if ($token !== null) {
             return $token->getValue();
         }
-        // A preview renders on a clean request; its calls are posted with the staff member's session.
         $grant = Contexts::depth() > 0 ? Contexts::current()->get(\Preflow\Core\Context\Preview\PreviewGrant::class) : null;
         if ($grant instanceof \Preflow\Core\Context\Preview\PreviewGrant && $grant->csrfToken() !== null) {
             return $grant->csrfToken();

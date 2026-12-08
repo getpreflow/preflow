@@ -135,8 +135,11 @@ final class PreviewTokenMiddleware implements MiddlewareInterface
             ->withoutHeader('Cookie')
             ->withoutHeader('Authorization')
             ->withCookieParams([]);
+        // The session's CSRF token goes to the grant (0.104): the follow-up's component calls are posted
+        // by the staff member's browser, with this session, while the granted render reads none.
+        $csrf = $session instanceof SessionInterface ? \Preflow\Core\Http\Csrf\CsrfToken::fromSession($session)?->getValue() : null;
         try {
-            $response = ($this->render)($claims->apply($ctx)->for($inner), function () use ($inner, $handler): ResponseInterface {
+            $response = ($this->render)($claims->apply($ctx, $csrf)->for($inner), function () use ($inner, $handler): ResponseInterface {
                 $request = $inner->withAttribute(RenderContext::class, Contexts::current());
                 if ($this->viewerAttributes !== null) {
                     $request = ($this->viewerAttributes)($request);
