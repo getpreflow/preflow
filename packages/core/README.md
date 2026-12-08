@@ -207,7 +207,8 @@ A request whose path starts with `/t/` followed by one segment is under the scop
   route's own middleware.
 
 The middleware is a list of class names, or `new MiddlewareWith(Class::class, label: 'x')` when it
-takes arguments (the same as route middleware). The first matching scope wins, in file order. A
+takes arguments (the same as route middleware). Scopes are tried in file order and the first match wins, so list a longer pattern
+(`/t/{tenant}/p/{project}`) before a shorter one (`/t/{tenant}`). A
 pattern is literal segments and whole-segment `{name}` placeholders (`/w/{workspace}/p/{project}`),
 without a trailing `/`; a bad file is refused at boot, naming `config/scopes.php`. No file changes
 nothing.
@@ -226,6 +227,9 @@ Three things to know:
   that only works out a value (the tenant) is fine. A scope that refuses by IP or
   header is not: a visitor the middleware would refuse can still be handed a stored page. Do that
   check at the web server, or leave the page cache off for such a site (see "Page cache").
+  A scope middleware that adds a facet which is not a public default (`isPublicDefault(): false`,
+  like the `TenantFacet` above) keeps every page under the scope out of the page cache, so those
+  pages are never served without the middleware.
 - A `Kernel` built with scopes needs a render frame (it narrows the frame's context); the
   application's own boot always has one.
 
@@ -862,9 +866,9 @@ hypermedia driver sends the CSRF token of the request that rendered the call, as
 too, and a page from the page cache carries the token of each hit (the per-request value `csrf`).
 Lazy parts and other `GET` calls are never checked.
 
-**Upgrading to 0.104:** a hand-written post to `/--component/` must send `X-CSRF-Token` (or the site opts out below), and a custom hypermedia driver must send `ActionCall::$csrfToken`.
+**Upgrading to 0.104:** a hand-written post to `/--component/` must send `X-CSRF-Token` (or the site opts out below).
 
-A driver of your own must do the same: send `ActionCall::$csrfToken` as `X-CSRF-Token` with
+A hypermedia driver of your own must send `ActionCall::$csrfToken` as `X-CSRF-Token` with
 every call it writes (see preflow/htmx, "A driver that runs component actions").
 
 A site that cannot send the header yet (hand-written `hx-post` to a component URL, a client of its

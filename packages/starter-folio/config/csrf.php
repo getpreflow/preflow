@@ -6,10 +6,11 @@
 // session the signed token csrf_field() prints (it needs a real app.key).
 // Without this file the defaults below apply.
 return [
-    // More path prefixes without a check; '/--component/' (component actions,
-    // signed tokens of their own) is always exempt. Mark controller routes
-    // with #[CsrfExempt('why')] instead; this list is for file routes and
-    // paths outside the router.
+    // More path prefixes without a check. Component calls ('/--component/') are checked
+    // like every other post since 0.104: the htmx driver sends X-CSRF-Token with each call.
+    // Listing '/--component/' here opts every component call out of the check. Mark controller
+    // routes with #[CsrfExempt('why')] instead; this list is for file routes and paths outside
+    // the router.
     // /api has no ambient authority to forge: its write routes need a bearer token, and
     // TokenAuthMiddleware never reads the session cookie. Without this, a request with no
     // token would be answered 403 by the CSRF check instead of 401 by the API.

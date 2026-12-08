@@ -86,9 +86,6 @@ $answer = WebApplication::componentAction($app, $page, JobSearch::class, 'search
 - `scopePrefix: '/t/acme'` runs it under that app path scope (`config/scopes.php`, 0.104), after the
   locale prefix: the call goes to `/de/t/acme/--component/action` and through the scope's middleware,
   as the page's own call does. The scope is not in the page's HTML either.
-  Like a browser, `componentAction` sends the page's CSRF token, read from the page HTML you pass in.
-  When that HTML carries none, the test fails with a message saying so. Pass the full page or an earlier
-  answer of the app, not a trimmed snippet: a snippet without the call's `hx-headers` has no token.
 - `props:` are the props of a component **without** state (its token carries them, as the page's
   does). A component with state carries only its key, so props fail there.
 - `cookies:` are the request's cookies (`['visitor' => $token]`), sent as a browser would: in the
@@ -98,7 +95,9 @@ $answer = WebApplication::componentAction($app, $page, JobSearch::class, 'search
 - Since 0.104 component posts are checked for CSRF, and the call sends what a browser sends: the
   CSRF token the page's calls carry (`X-CSRF-Token`, read from their `hx-headers`) and
   `Sec-Fetch-Site: same-origin`. So `$page` is the HTML the app rendered (or an action's answer):
-  a page without a token fails the test with a message saying so. With a session, pass its cookie
+  a page without a token fails the test with a message saying so. Pass the full page or an earlier
+  answer of the app, not a trimmed snippet: a snippet without the call's `hx-headers` has no token.
+  With a session, pass its cookie
   in `cookies:`. `WebApplication::csrfTokenFrom($html)` gives the token, for a test that posts by
   hand.
 
