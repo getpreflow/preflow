@@ -180,10 +180,14 @@ final class PreviewTokenMiddleware implements MiddlewareInterface
         return $header ?? $param;
     }
 
-    /** The component endpoint or a path under it (the locale prefix is already stripped here). */
+    /**
+     * The component endpoint or a path under it (the locale prefix is already stripped here). A
+     * component call under another prefix (an app path scope) is not one yet: app scopes
+     * (0.104) widen this.
+     */
     private static function isComponentPath(string $path): bool
     {
-        return \Preflow\Core\Http\ComponentPath::isComponentCall($path);
+        return (\Preflow\Core\Http\ComponentPath::split($path)[0] ?? null) === '';
     }
 
     private function report(string $reason): void

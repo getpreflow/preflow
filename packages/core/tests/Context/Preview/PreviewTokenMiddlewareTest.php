@@ -279,6 +279,22 @@ final class PreviewTokenMiddlewareTest extends TestCase
         $this->assertSame([], $response->getHeader('Set-Cookie'), 'a cookie of the granted render never reaches the editor\'s browser');
     }
 
+    /** A component call under a prefix other than the locale is not the component endpoint yet: it grants nothing and a write is refused. */
+    #[RunInSeparateProcess]
+    public function test_a_component_call_under_a_prefix_is_not_the_component_endpoint_yet(): void
+    {
+        $app = $this->site();
+        $token = $this->token($app, new RoleView('member', ['gold']));
+        $this->session($app)->set('_csrf_token', str_repeat('c', 64));
+        $csrf = ['Sec-Fetch-Site' => 'same-origin', 'X-CSRF-Token' => str_repeat('c', 64)];
+
+        $refused = $app->handle($this->request('/t/acme/--component/save', $token, method: 'POST', header: true, headers: $csrf));
+
+        $this->assertSame(403, $refused->getStatusCode());
+        $this->assertStringContainsString('This preview does not change data.', (string) $refused->getBody());
+        $this->assertSame(0, PreviewRoutes::$calls);
+    }
+
     #[RunInSeparateProcess]
     public function test_a_token_on_an_admin_path_grants_nothing(): void
     {
