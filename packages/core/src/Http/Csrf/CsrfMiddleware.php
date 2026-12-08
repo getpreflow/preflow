@@ -184,6 +184,11 @@ final class CsrfMiddleware implements MiddlewareInterface
 
     private function matchRoute(ServerRequestInterface $request): ?Route
     {
+        // A component call is never exempted by a route: a catch-all route marked #[CsrfExempt]
+        // would otherwise exempt every component post (also under a locale or scope prefix).
+        if (\Preflow\Core\Http\ComponentPath::isComponentCall($request->getUri()->getPath())) {
+            return null;
+        }
         $router = $this->router !== null ? ($this->router)() : null;
         if (!$router instanceof RouterInterface) {
             return null;

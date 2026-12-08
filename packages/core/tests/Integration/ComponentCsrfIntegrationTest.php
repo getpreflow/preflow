@@ -130,6 +130,26 @@ final class ComponentCsrfIntegrationTest extends TestCase
         $this->assertStringContainsString('Count: 1', (string) $passed->getBody());
     }
 
+    /**
+     * Inside a Folio preview the render has no session, only the PreviewGrant's staff token: the
+     * driver sends it with the call, and csrf_token() / csrf_field() print the very same one.
+     */
+    #[RunInSeparateProcess]
+    public function test_csrf_token_in_a_preview_is_the_token_the_driver_prints(): void
+    {
+        $this->write('config/auth.php', "<?php\nreturn ['session' => ['cookie' => 'csrf_test', 'secure' => false, 'paths' => ['/admin']]];\n");
+        $this->write('app/pages/probe.twig', '<html><head></head><body>[{{ csrf_token() }}]' . '{{ component("' . addslashes(ScopeProbe::class) . '") }}</body></html>');
+        $staff = str_repeat('ab', 32);
+        $app = $this->app();
+        $engine = $app->container()->get(\Preflow\View\TemplateEngineInterface::class);
+        $ctx = \Preflow\Testing\ContextFactory::forTest()->with(new \Preflow\Core\Context\Preview\PreviewGrant('v1.x.y.z', $staff));
+
+        $html = \Preflow\Core\Context\Contexts::run($ctx, fn (): string => $engine->render('probe.twig'));
+
+        $this->assertSame($staff, self::callOf($html)['headers'][ActionCall::CSRF_HEADER] ?? null, 'the driver prints the grant\'s token');
+        $this->assertStringContainsString('[' . $staff . ']', $html, 'csrf_token() prints the same one');
+    }
+
     /** A site that opts out lists '/--component/' in config/csrf.php: its calls pass without a token. */
     #[RunInSeparateProcess]
     public function test_a_site_may_exempt_component_calls(): void

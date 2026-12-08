@@ -4103,6 +4103,7 @@ final class Application
                 $session,
                 $access,
                 $this->container->get(\Preflow\Core\Http\Csrf\StatelessCsrfToken::class),
+                $this->carriedCsrfToken(...),
             );
             $this->registerExtensionProvider($engine, $authProvider);
         }

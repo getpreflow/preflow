@@ -69,7 +69,7 @@ final readonly class ActionCall
         public bool $carriesState = true,
         public ?string $token = null,
         public ?string $endpointUrl = null,
-        public ?string $csrfToken = null,
+        #[\SensitiveParameter] public ?string $csrfToken = null,
     ) {
         if ($method !== 'get' && $method !== 'post') {
             throw new \InvalidArgumentException(sprintf("An action call's method is 'get' or 'post', not '%s'.", $method));

@@ -188,6 +188,25 @@ final class CsrfMiddlewareTest extends TestCase
             ->process($this->post('/contact', ['Sec-Fetch-Site' => 'cross-site']), $this->app()));
     }
 
+    /** A catch-all route marked #[CsrfExempt] must not exempt component calls (0.104). */
+    public function test_a_csrf_exempt_catch_all_route_does_not_exempt_a_component_post(): void
+    {
+        $router = $this->router(new Route(RouteMode::Action, 'CatchAll@any', csrfExempt: true));
+        $middleware = $this->middleware(router: fn () => $router);
+        $session = $this->liveSession();
+
+        foreach (['/--component/action', '/de/--component/action', '/t/acme/--component/action'] as $path) {
+            $this->assertRefused('token', fn () => $middleware->process(
+                $this->withSession($this->post($path . '?token=abc', ['Sec-Fetch-Site' => 'same-origin', 'HX-Request' => 'true']), $session),
+                $this->app(),
+            ));
+        }
+        $this->assertSame(0, $router->calls, 'a component path never asks the router');
+
+        // The same route still exempts an ordinary path.
+        $this->assertSame(200, $middleware->process($this->post('/anything', ['Sec-Fetch-Site' => 'cross-site']), $this->app())->getStatusCode());
+    }
+
     public function test_unmatched_route_falls_through_to_404_when_origin_passes(): void
     {
         $router = new \Preflow\Routing\Router();

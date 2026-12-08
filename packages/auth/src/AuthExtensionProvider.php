@@ -23,6 +23,15 @@ final class AuthExtensionProvider implements TemplateExtensionProvider
         private readonly ?Access\Access $access = null,
         /** prints a signed token on pages without a session */
         private readonly ?StatelessCsrfToken $stateless = null,
+        /**
+         * The token of the current render, when the app has a fuller rule than "the session's, else
+         * the stateless one" (a Folio preview posts with the staff session's token): csrf_token() and
+         * csrf_field() print what it returns, so they never differ from the token component calls
+         * send. Null: the session/stateless rule above (@since 0.104.0)
+         *
+         * @var (\Closure(): ?string)|null
+         */
+        private readonly ?\Closure $currentToken = null,
     ) {}
 
     public function getTemplateFunctions(): array
@@ -73,6 +82,10 @@ final class AuthExtensionProvider implements TemplateExtensionProvider
 
     private function csrfValue(): string
     {
+        if ($this->currentToken !== null) {
+            return ($this->currentToken)() ?? '';
+        }
+
         $session = $this->session();
         $token = $session !== null ? CsrfToken::fromSession($session) : null;
         if ($token !== null) {
