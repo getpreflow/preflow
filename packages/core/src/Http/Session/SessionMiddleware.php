@@ -7,6 +7,7 @@ namespace Preflow\Core\Http\Session;
 use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\RenderContext;
 use Preflow\Core\Http\CookieQueue;
+use Preflow\Core\Http\ResponseHeaderDefaults;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -35,11 +36,17 @@ final class SessionMiddleware implements MiddlewareInterface
      * @param string|null $cookie the session cookie's name; session_name() when null. A
      *                            RequestSession (since 0.105.0) is started with this cookie's
      *                            value, so it must be the name the session sets its cookie under.
+     * @param ResponseHeaderDefaults|null $headerDefaults since 0.105.0: where a RequestSession's
+     *        headers other than its cookie go (its cache headers), for the kernel to add after the
+     *        whole pipeline where the final response has no such header, as PHP merged the
+     *        headers it sent natively: no middleware takes them for the page's own (SEO keeps its
+     *        cards). Null puts them on this middleware's response, where it has no such header.
      */
     public function __construct(
         private readonly SessionInterface $session,
         private readonly ?array $paths = null,
         private readonly ?string $cookie = null,
+        private readonly ?ResponseHeaderDefaults $headerDefaults = null,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -98,15 +105,20 @@ final class SessionMiddleware implements MiddlewareInterface
         } catch (\Throwable $e) {
             // The error page the kernel answers with sets the frame's queued cookies: a new
             // session's cookie reaches the browser on it, as header() did.
+            // Its cache headers reach it through the header defaults, as on any response.
             $queue = CookieQueue::ofCurrentFrame();
-            foreach ($requestSession->responseHeaders()['Set-Cookie'] ?? [] as $cookie) {
+            $headers = $requestSession->responseHeaders();
+            foreach ($headers['Set-Cookie'] ?? [] as $cookie) {
                 $queue->queue($cookie);
             }
+            $this->deferHeaders($headers);
             $this->session->close();
 
             throw $e;
         }
-        $response = self::withSessionHeaders($response, $requestSession->responseHeaders());
+        $headers = $requestSession->responseHeaders();
+        $response = self::withSessionHeaders($response, $this->headerDefaults === null ? $headers : array_intersect_key($headers, ['Set-Cookie' => true]));
+        $this->deferHeaders($headers);
         $this->session->close();
 
         return $response;
@@ -165,6 +177,21 @@ final class SessionMiddleware implements MiddlewareInterface
         }
 
         return $response;
+    }
+
+    /**
+     * Hands the session's headers other than its cookie to the header defaults, when there are
+     * any, for the kernel to add after the pipeline.
+     *
+     * @param array<string, list<string>> $headers
+     */
+    private function deferHeaders(array $headers): void
+    {
+        foreach ($headers as $name => $values) {
+            if (strcasecmp($name, 'Set-Cookie') !== 0) {
+                $this->headerDefaults?->set($name, $values);
+            }
+        }
     }
 
     private function applies(string $path): bool

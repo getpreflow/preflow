@@ -102,9 +102,12 @@ final class CookieJarTest extends TestCase
         $this->assertSame(1, $read);
 
         // A stored session: signed in without a request.
+        $name = session_name();
         $id = $jar->storeSession('jar_test', ['user' => 'alice']);
         $this->assertSame($id, $jar->value('jar_test'));
         $this->assertSame(PHP_SESSION_NONE, session_status());
+        $this->assertSame($name, session_name(), 'the session name is restored');
+        $this->assertSame([], $_SESSION);
         $jar->send($handler(static function (SessionInterface $s) use (&$read): void {
             $read = $s->get('user');
         }), new ServerRequest('GET', '/'));

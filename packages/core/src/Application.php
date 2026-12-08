@@ -448,6 +448,8 @@ final class Application
         $this->container->bind(RequestContext::class, static fn (): ?RequestContext => Contexts::peek()?->request);
         $this->container->bind(\Preflow\Core\Context\Outbox::class, static fn (): \Preflow\Core\Context\Outbox => Contexts::frame()->outbox());
         $this->container->instance(\Preflow\Core\Http\CookieQueue::class, \Preflow\Core\Http\CookieQueue::ofCurrentFrame());
+        // Headers the final response gets where it has none of that name (the session's cache headers).
+        $this->container->instance(\Preflow\Core\Http\ResponseHeaderDefaults::class, \Preflow\Core\Http\ResponseHeaderDefaults::ofCurrentFrame());
         // Headers a page or component adds (Cache-Control: no-store…), per render frame.
         $hintsContainer = $this->container;
         $this->container->instance(\Preflow\Core\Http\ResponseHeaderHints::class, \Preflow\Core\Http\ResponseHeaderHints::ofCurrentFrame(
@@ -641,6 +643,7 @@ final class Application
             // No setsQueuedCookies: the frame-bound queue brings core's rule (since 0.82.0): a
             // request's frame that delivers sets them, a render() frame never does.
             scopes: $this->scopes(),
+            headerDefaults: $this->container->get(\Preflow\Core\Http\ResponseHeaderDefaults::class),
         );
     }
 
@@ -3737,7 +3740,7 @@ final class Application
         // empty one of its own, never the editor's. The middleware keeps the real one.
         $this->container->instance(\Preflow\Core\Http\Session\SessionInterface::class, new \Preflow\Core\Http\Session\RenderSession($session));
 
-        $this->addMiddleware(new \Preflow\Core\Http\Session\SessionMiddleware($session, $paths, $this->sessionCookieName()));
+        $this->addMiddleware(new \Preflow\Core\Http\Session\SessionMiddleware($session, $paths, $this->sessionCookieName(), $this->container->get(\Preflow\Core\Http\ResponseHeaderDefaults::class)));
     }
 
     /** @return array<string, mixed> config/auth.php, loaded once (it may hash passwords) */

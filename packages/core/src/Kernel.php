@@ -94,6 +94,14 @@ final class Kernel
          * @since 0.104.0
          */
         private readonly ?\Preflow\Core\Http\Scopes\PathScopes $scopes = null,
+        /**
+         * Headers the final response gets unless it sets that header itself (the session's
+         * cache-limiter headers): added after the whole pipeline, to the route's answer and to an
+         * error page, as PHP merged the headers it sent natively. Null: none.
+         *
+         * @since 0.105.0
+         */
+        private readonly ?\Preflow\Core\Http\ResponseHeaderDefaults $headerDefaults = null,
     ) {
         $this->actionDispatcher = $actionDispatcher;
         $this->componentRenderer = $componentRenderer;
@@ -114,6 +122,8 @@ final class Kernel
                 $response = $response->withHeader($name, $value);
             }
         }
+        // After every middleware: only where the response has no such header of its own.
+        $response = $this->headerDefaults?->applyTo($response) ?? $response;
         if ($this->observers !== null) {
             $this->observe($request, $response);
         }

@@ -8,7 +8,8 @@ namespace Preflow\Core\Http\Session;
  * A session that takes its id from the request and answers with headers, instead of reading
  * $_COOKIE and sending header() itself. SessionMiddleware uses it when its session has it: it
  * hands the session the value of the session cookie the PSR-7 request carries
- * (getCookieParams()), and after the handler puts responseHeaders() on the PSR-7 response. So
+ * (getCookieParams()), and after the handler puts responseHeaders() on the PSR-7 response (the
+ * cache headers after the whole pipeline, through ResponseHeaderDefaults). So
  * one session object serves request after request (a whole-request test, a long-running
  * server), and a request without the cookie never gets the session of the request before it.
  *
@@ -31,9 +32,10 @@ interface RequestSession
      * The headers this session adds to the response of the request it was started for: the
      * session cookie (Set-Cookie) when it must be sent (a new or changed id, or a cookie with a
      * lifetime, which every response refreshes), and the cache headers of the session's cache
-     * policy. Empty when the session was never started this way. SessionMiddleware adds each one
-     * only when the response has no header of that name (the response's own wins), except
-     * Set-Cookie, which goes next to the response's own cookies.
+     * policy. Empty when the session was never started this way. SessionMiddleware puts
+     * Set-Cookie next to the response's own cookies; the others go to the header defaults
+     * (ResponseHeaderDefaults), which the kernel adds after the whole pipeline only where the final
+     * response has no header of that name (its own wins), as PHP merged its native headers.
      *
      * @return array<string, list<string>> name => values
      */

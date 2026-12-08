@@ -21,7 +21,6 @@ trait MemberFlows
 {
     use \Preflow\Testing\CarriesCookies;
 
-
     private const string PASSWORD = 'correct horse battery';
 
     private string $remoteAddr = '203.0.113.7';
@@ -100,10 +99,20 @@ TWIG);
     /** POST with the session's CSRF token (a GET of a member page starts the session first). @param array<string, string> $body */
     private function post(string $uri, array $body): ResponseInterface
     {
-        $this->send('GET', $this->membersPath . '/forgot');
-        $token = (string) ($_SESSION['_csrf_token'] ?? '');
+        $token = self::tokenIn((string) $this->send('GET', $this->membersPath . '/forgot')->getBody());
 
         return $this->send('POST', $uri, $body + ['_csrf_token' => $token]);
+    }
+
+    /** The CSRF token in $html: a form's hidden field or the page's htmx headers. */
+    private static function tokenIn(string $html): string
+    {
+        if (preg_match('~name="_csrf_token"\s+value="([^"]+)"~', $html, $m) === 1
+            || preg_match('~X-CSRF-Token&quot;:\s*&quot;([^&]+)&quot;|"X-CSRF-Token":\s*"([^"]+)"~', $html, $m) === 1) {
+            return html_entity_decode((string) ($m[2] ?? '') !== '' ? $m[2] : $m[1]);
+        }
+
+        throw new \RuntimeException('No CSRF token on the page.');
     }
 
     private function html(string $uri): string

@@ -113,7 +113,7 @@ final class CookieJar
         $cookies = ini_get('session.use_cookies');
         ini_set('session.use_cookies', '0');
         $limiter = session_cache_limiter('');
-        session_name($name);
+        $oldName = session_name($name);
         session_id((string) session_create_id());
         session_start();
         $_SESSION = $data + ['_flash' => ['current' => [], 'previous' => []]];
@@ -122,6 +122,9 @@ final class CookieJar
         $_SESSION = [];
         session_cache_limiter((string) $limiter);
         ini_set('session.use_cookies', (string) $cookies);
+        if (is_string($oldName)) {
+            session_name($oldName);
+        }
         $this->set($name, $id, $path);
 
         return $id;

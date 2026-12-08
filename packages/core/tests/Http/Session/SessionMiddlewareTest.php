@@ -16,6 +16,7 @@ use Preflow\Core\Context\Site;
 use Preflow\Core\Context\SystemClock;
 use Preflow\Core\Http\CookieQueue;
 use Preflow\Core\Http\LocaleUrls;
+use Preflow\Core\Http\ResponseHeaderDefaults;
 use Preflow\Core\Http\Session\NativeSession;
 use Preflow\Core\Http\Session\SessionInterface;
 use Preflow\Core\Http\Session\SessionMiddleware;
@@ -297,6 +298,43 @@ final class SessionMiddlewareTest extends TestCase
         ini_set('session.cache_limiter', '');
         $none = $middleware->process($this->createRequest()->withUri(new \Nyholm\Psr7\Uri('/admin')), $this->createHandler());
         $this->assertSame(['Set-Cookie'], array_keys($none->getHeaders()));
+    }
+
+    /**
+     * With header defaults (as the app wires it) the cache headers wait for the kernel, which adds
+     * them after the whole pipeline: no middleware sees them as the page's own. The cookie goes on
+     * the response here, as before; on a failure it is queued and the cache headers wait as well.
+     */
+    #[RunInSeparateProcess]
+    public function test_with_header_defaults_the_cache_headers_wait_for_the_kernel(): void
+    {
+        $site = new Site('https://example.test', ['en'], 'en', new LocaleUrls(['en'], 'en'));
+        $request = (new Psr17Factory())->createServerRequest('GET', 'https://example.test/');
+        $defaults = ResponseHeaderDefaults::ofCurrentFrame();
+        $middleware = new SessionMiddleware(new NativeSession(['cookie' => 'sess']), null, 'sess', $defaults);
+
+        [$response, $waiting] = Contexts::run(RenderContext::fromRequest($request, $site, new SystemClock()), function () use ($middleware, $request, $defaults): array {
+            return [$middleware->process($request, $this->createHandler()), $defaults->all()];
+        });
+        $this->assertSame(['Set-Cookie'], array_keys($response->getHeaders()));
+        $this->assertSame([
+            'Expires' => ['Thu, 19 Nov 1981 08:52:00 GMT'],
+            'Cache-Control' => ['no-store, no-cache, must-revalidate'],
+            'Pragma' => ['no-cache'],
+        ], $waiting);
+
+        [$queued, $waiting] = Contexts::run(RenderContext::fromRequest($request, $site, new SystemClock()), static function () use ($middleware, $request, $defaults): array {
+            try {
+                $middleware->process($request, self::handlerRunning(static function (): void {
+                    throw new \RuntimeException('boom');
+                }));
+            } catch (\RuntimeException) {
+            }
+
+            return [CookieQueue::ofCurrentFrame()->pull(), $defaults->all()];
+        });
+        $this->assertCount(1, $queued);
+        $this->assertSame(['Expires', 'Cache-Control', 'Pragma'], array_keys($waiting));
     }
 
     #[RunInSeparateProcess]

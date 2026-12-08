@@ -26,6 +26,8 @@ trait StaffScaffold
     private string $dir = '';
     private string|false $errorLog = false;
     private ?Application $flow = null;
+    /** @var array<string, string> session cookie value => its CSRF token */
+    private array $csrfTokens = [];
     private string $remoteAddr = '203.0.113.7';
 
     private const string CONFIG_EMAIL = 'config@site.test';
@@ -154,11 +156,30 @@ trait StaffScaffold
     /** POST with the session's CSRF token (a GET of the login page starts the session first). @param array<string, string> $body */
     private function post(string $uri, array $body): ResponseInterface
     {
-        if (!isset($_SESSION['_csrf_token']) || $this->cookieJar()->value('folio_staff_test') === null) { // this browser's session
-            $this->send('GET', '/folio/login');
+        // This browser's token, read from a page its session renders (one GET per session).
+        $session = $this->cookieJar()->value('folio_staff_test');
+        if ($session === null || !isset($this->csrfTokens[$session])) {
+            $page = $this->send('GET', '/folio/login');
+            if ($page->hasHeader('Location')) { // signed in already: the page it sends to
+                $page = $this->send('GET', (string) parse_url($page->getHeaderLine('Location'), PHP_URL_PATH));
+            }
+            $html = (string) $page->getBody();
+            $session = $this->cookieJar()->value('folio_staff_test') ?? throw new \RuntimeException('No session cookie.');
+            $this->csrfTokens[$session] = self::tokenIn($html);
         }
 
-        return $this->send('POST', $uri, $body + ['_csrf_token' => (string) ($_SESSION['_csrf_token'] ?? '')]);
+        return $this->send('POST', $uri, $body + ['_csrf_token' => $this->csrfTokens[$session]]);
+    }
+
+    /** The CSRF token in $html: a form's hidden field or the page's htmx headers. */
+    private static function tokenIn(string $html): string
+    {
+        if (preg_match('~name="_csrf_token"\s+value="([^"]+)"~', $html, $m) === 1
+            || preg_match('~X-CSRF-Token&quot;:\s*&quot;([^&]+)&quot;|"X-CSRF-Token":\s*"([^"]+)"~', $html, $m) === 1) {
+            return html_entity_decode((string) ($m[2] ?? '') !== '' ? $m[2] : $m[1]);
+        }
+
+        throw new \RuntimeException('No CSRF token on the page.');
     }
 
     private function html(string $uri): string
