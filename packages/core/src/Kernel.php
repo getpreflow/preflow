@@ -83,6 +83,13 @@ final class Kernel
          * frame, not an internal render: observe()). Null when no observer was added (since 0.98.0).
          */
         private readonly ?\Preflow\Core\Http\ResponseObservers $observers = null,
+        /**
+         * since 0.104.0: the app's path scopes (config/scopes.php). A request under one gets its
+         * placeholders as attributes, the scope prefix on its render context and the scope's
+         * middleware around the rest of dispatch(), a component call under that prefix included.
+         * Null: no scopes.
+         */
+        private readonly ?\Preflow\Core\Http\Scopes\PathScopes $scopes = null,
     ) {
         $this->actionDispatcher = $actionDispatcher;
         $this->componentRenderer = $componentRenderer;
@@ -182,13 +189,52 @@ final class Kernel
         }
     }
 
-    /** The route's response for $req, after the pipeline. */
+    /**
+     * The route's response for $req, after the pipeline. Under a path scope (config/scopes.php)
+     * the scope's placeholders become request attributes, its prefix the render context's scope
+     * prefix, and its middleware runs around the rest: the component endpoint for a component call
+     * under the scope's prefix (with that prefix taken off its path), else the route. A component
+     * call under any other prefix is not found: it never reaches the endpoint past a scope's middleware.
+     */
     private function dispatch(ServerRequestInterface $req): ResponseInterface
     {
-        // Component requests get the same middleware (headers, session, auth) as pages.
-        if ($this->componentEndpoint !== null && (\Preflow\Core\Http\ComponentPath::split($req->getUri()->getPath())[0] ?? null) === '') {
-            return ($this->componentEndpoint)($req);
+        $path = $req->getUri()->getPath();
+        $scope = $this->scopes?->match($path);
+        $endpointPath = null;
+        if ($this->componentEndpoint !== null) {
+            $endpointPath = ($this->scopes ?? new \Preflow\Core\Http\Scopes\PathScopes())->endpointPath($path);
+            if ($endpointPath === null && \Preflow\Core\Http\ComponentPath::isComponentCall($path)) {
+                throw new \Preflow\Core\Exceptions\NotFoundHttpException();
+            }
         }
+        if ($scope === null) {
+            // Component requests get the same middleware (headers, session, auth) as pages.
+            return $endpointPath !== null ? ($this->componentEndpoint)($req) : $this->route($req);
+        }
+
+        foreach ($scope->parameters as $name => $value) {
+            $req = $req->withAttribute($name, $value);
+        }
+        $scoped = $req;
+        \Preflow\Core\Context\Contexts::narrow(static fn (\Preflow\Core\Context\RenderContext $ctx): \Preflow\Core\Context\RenderContext => $ctx->for($scoped)->scoped($scope->prefix));
+        $inner = function (ServerRequestInterface $r) use ($endpointPath): ResponseInterface {
+            if ($endpointPath === null || $this->componentEndpoint === null) {
+                return $this->route($r);
+            }
+            // The endpoint's own path, as a plain component call has it; the render context's
+            // request follows (scoped() keeps the prefix), as the locale middleware's does.
+            $call = $r->withUri($r->getUri()->withPath($endpointPath));
+            \Preflow\Core\Context\Contexts::narrow(static fn (\Preflow\Core\Context\RenderContext $ctx): \Preflow\Core\Context\RenderContext => $ctx->for($call));
+
+            return ($this->componentEndpoint)($call);
+        };
+
+        return $this->throughMiddleware($scope->middleware, $req, $inner);
+    }
+
+    /** The matched route's response for $req, through the route's own middleware. */
+    private function route(ServerRequestInterface $req): ResponseInterface
+    {
         // Middleware that already matched (CSRF) leaves the route on the request.
         $route = $req->getAttribute(Route::class);
         if (!$route instanceof Route) {
@@ -203,16 +249,27 @@ final class Kernel
             RouteMode::Action => ($this->actionDispatcher)($route, $r),
         };
 
-        // Execute route-level middleware if any
-        if ($route->middleware !== []) {
-            $routePipeline = new MiddlewarePipeline();
-            foreach ($route->middleware as $mw) {
-                $routePipeline->pipe($this->routeMiddleware($mw));
-            }
-            return $routePipeline->process($req, $dispatch);
+        return $this->throughMiddleware($route->middleware, $req, $dispatch);
+    }
+
+    /**
+     * $handler's response for $req through $middleware (route or scope middleware: class names or
+     * ConfiguredMiddleware, built by routeMiddleware()); $handler alone for none.
+     *
+     * @param list<string|ConfiguredMiddleware> $middleware
+     * @param callable(ServerRequestInterface): ResponseInterface $handler
+     */
+    private function throughMiddleware(array $middleware, ServerRequestInterface $req, callable $handler): ResponseInterface
+    {
+        if ($middleware === []) {
+            return $handler($req);
+        }
+        $pipeline = new MiddlewarePipeline();
+        foreach ($middleware as $mw) {
+            $pipeline->pipe($this->routeMiddleware($mw));
         }
 
-        return $dispatch($req);
+        return $pipeline->process($req, $handler);
     }
 
     /** $response with the headers the current frame's page or components added (ResponseHeaderHints). */

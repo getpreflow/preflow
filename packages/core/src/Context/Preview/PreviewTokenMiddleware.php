@@ -10,6 +10,7 @@ use Preflow\Core\Context\RenderContext;
 use Preflow\Core\Context\WritesRefused;
 use Preflow\Core\Http\Hypermedia\HypermediaProtocols;
 use Preflow\Core\Http\NonPublicPaths;
+use Preflow\Core\Http\Scopes\PathScopes;
 use Preflow\Core\Http\Session\SessionInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -26,7 +27,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * - No token on a public page: the answer says `Vary: X-Preflow-Preview` (when tokens are on),
  *   so no cache answers a preview's request with a visitor's page.
  * - A path that is not a public page (NonPublicPaths: the admin, APIs), except the component
- *   endpoint: the token is ignored (ruling R6; the admin is signed in there anyway, the token
+ *   endpoint (also under the matched app path scope's prefix, since 0.104.0): the token is ignored (ruling R6; the admin is signed in there anyway, the token
  *   grants nothing more), so a GET or HEAD goes on without it. Any other method is refused 403
  *   ("This preview does not change data."): a previewed page's htmx call to an API would
  *   otherwise write as the editor.
@@ -74,6 +75,7 @@ final class PreviewTokenMiddleware implements MiddlewareInterface
      *        current frame's user attributes in place of the editor's (auth's); null: the request as it is
      * @param (\Closure(string): void)|null $log where rejections are reported (their reason only)
      * @param HypermediaProtocols|null $clients the page's hypermedia clients (PreviewUrls::inPage())
+     * @param PathScopes|null $scopes the app's path scopes (config/scopes.php); null: none
      */
     public function __construct(
         private readonly PreviewToken $tokens,
@@ -84,6 +86,8 @@ final class PreviewTokenMiddleware implements MiddlewareInterface
         private readonly ?\Closure $viewerAttributes = null,
         private readonly ?\Closure $log = null,
         private readonly ?HypermediaProtocols $clients = null,
+        /** @since 0.104.0 the app's path scopes: a component call under the matched scope's prefix is the component endpoint too */
+        private readonly ?PathScopes $scopes = null,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -99,7 +103,7 @@ final class PreviewTokenMiddleware implements MiddlewareInterface
         }
         $plain = PreviewToken::strip($request);
         $ctx = Contexts::current();
-        if ($this->nonPublic->matches($path) && !self::isComponentPath($path)) {
+        if ($this->nonPublic->matches($path) && !$this->isComponentPath($path)) {
             // An admin or API path grants nothing (R6). A request that would change something there
             // under a token (a previewed page's htmx call to an API) is refused: it would run as the editor.
             if (!in_array(strtoupper($request->getMethod()), self::SAFE_METHODS, true)) {
@@ -181,13 +185,14 @@ final class PreviewTokenMiddleware implements MiddlewareInterface
     }
 
     /**
-     * The component endpoint or a path under it (the locale prefix is already stripped here). A
-     * component call under another prefix (an app path scope) is not one yet: app scopes
-     * (0.104) widen this.
+     * The component endpoint or a path under it, also under the prefix of the app path scope the
+     * path is under ('/t/acme/--component/…'), as the kernel hands it to the endpoint (the locale
+     * prefix is already stripped here). Under a prefix no scope matched it is not one (the kernel
+     * answers it 404).
      */
-    private static function isComponentPath(string $path): bool
+    private function isComponentPath(string $path): bool
     {
-        return (\Preflow\Core\Http\ComponentPath::split($path)[0] ?? null) === '';
+        return ($this->scopes ?? new PathScopes())->endpointPath($path) !== null;
     }
 
     private function report(string $reason): void

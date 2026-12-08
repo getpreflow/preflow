@@ -489,6 +489,10 @@ final class Application
         ));
         $container = $this->container;
 
+        // Path scopes (config/scopes.php): a prefix whose middleware wraps everything under it,
+        // component calls included. Read here, so a bad pattern is refused at boot.
+        $this->container->instance(\Preflow\Core\Http\Scopes\PathScopes::class, \Preflow\Core\Http\Scopes\PathScopes::fromConfig($this->configFile('scopes')));
+
         // Admin, API and endpoint prefixes that are not public pages; packages add theirs in their providers
         $nonPublic = new \Preflow\Core\Http\NonPublicPaths();
         $this->container->instance(\Preflow\Core\Http\NonPublicPaths::class, $nonPublic);
@@ -636,6 +640,7 @@ final class Application
                 : null,
             // No setsQueuedCookies: the frame-bound queue brings core's rule (since 0.82.0): a
             // request's frame that delivers sets them, a render() frame never does.
+            scopes: $this->scopes(),
         );
     }
 
@@ -930,7 +935,7 @@ final class Application
             return false;
         }
 
-        return RenderContext::fromRequest($this->withHypermedia($request), $this->site(), $ctx->clock)->purpose === Purpose::Fragment;
+        return RenderContext::fromRequest($this->withHypermedia($request), $this->site(), $ctx->clock, $this->scopes())->purpose === Purpose::Fragment;
     }
 
     /**
@@ -967,6 +972,14 @@ final class Application
     }
 
     private ?Site $site = null;
+
+    /** The app's path scopes (config/scopes.php, bound at boot); none before boot. */
+    private function scopes(): \Preflow\Core\Http\Scopes\PathScopes
+    {
+        return $this->container->bound(\Preflow\Core\Http\Scopes\PathScopes::class)
+            ? $this->container->get(\Preflow\Core\Http\Scopes\PathScopes::class)
+            : new \Preflow\Core\Http\Scopes\PathScopes();
+    }
 
     /**
      * The request's part of the application: hooks, the kernel and its pipeline, the page cache's
@@ -1057,7 +1070,7 @@ final class Application
         $clock = self::onConsoleDefaultClock($outer)
             ? $this->container->get(\Psr\Clock\ClockInterface::class)
             : $outer->clock;
-        $ctx = $this->derived(RenderContext::fromRequest($this->withHypermedia($request), $this->site(), $clock), $request);
+        $ctx = $this->derived(RenderContext::fromRequest($this->withHypermedia($request), $this->site(), $clock, $this->scopes()), $request);
         if ($outer->purpose->isInternal()) {
             // A request inside the SEO audit, GEO, a rebuild, verify or a preview is part of that
             // render: it leaves no trace where the render leaves none, and the page cache never
@@ -1129,7 +1142,7 @@ final class Application
     private function requestContext(ServerRequestInterface $request, ServerRequestInterface $clients): RenderContext
     {
         return $this->derived(
-            RenderContext::fromRequest($clients, $this->site(), $this->container->get(\Psr\Clock\ClockInterface::class)),
+            RenderContext::fromRequest($clients, $this->site(), $this->container->get(\Psr\Clock\ClockInterface::class), $this->scopes()),
             $request,
         );
     }
@@ -4082,6 +4095,7 @@ final class Application
             },
             log: $this->pageCacheLogger(),
             clients: $container->get(\Preflow\Core\Http\Hypermedia\HypermediaProtocols::class),
+            scopes: $this->scopes(),
         );
     }
 

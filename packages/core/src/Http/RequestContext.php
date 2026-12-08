@@ -23,6 +23,11 @@ use Psr\Http\Message\ServerRequestInterface;
  * locale was written into it, also with prefix_default off), '' when it carried none. The locale
  * middleware sets it (RenderContext::prefixed()); it is not derived from the locale, so the page
  * cache key, component URLs and the redirect check see the address as the visitor wrote it.
+ *
+ * $scopePrefix (since 0.104.0) is the prefix of the app path scope the path is under ('/t/acme'
+ * for '/t/{tenant}' in config/scopes.php), '' when it is under none. The kernel sets it
+ * (RenderContext::scoped()) when a scope matches. Unlike the locale prefix it stays in $path for
+ * pages ('/t/acme/board'); only a component call reaches the endpoint without it.
  */
 final readonly class RequestContext
 {
@@ -32,5 +37,7 @@ final readonly class RequestContext
         public ?ServerRequestInterface $request = null,
         /** @since 0.81.0 the locale prefix the URL carried ('/de'), '' for none */
         public string $localePrefix = '',
+        /** @since 0.104.0 the prefix of the app path scope the path is under ('/t/acme'), '' for none */
+        public string $scopePrefix = '',
     ) {}
 }

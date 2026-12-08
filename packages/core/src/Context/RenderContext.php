@@ -7,6 +7,7 @@ namespace Preflow\Core\Context;
 use Nyholm\Psr7\ServerRequest;
 use Preflow\Core\Http\Hypermedia\HypermediaProtocols;
 use Preflow\Core\Http\RequestContext;
+use Preflow\Core\Http\Scopes\PathScopes;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -18,7 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * It may be logged or serialized. What it holds at run time is richer than what leaves it:
  * serialize() and var_dump()/print_r() keep
- * - the request as its method, path and locale prefix only: the PSR request (headers, cookies,
+ * - the request as its method, path, locale prefix and scope prefix only: the PSR request (headers, cookies,
  *   query, body, attributes) is dropped, so a serialized context comes back with `request->request` null;
  * - each identity as its guard and id (Viewer::__serialize()), never the user record, and a
  *   role viewer's RoleView;
@@ -28,7 +29,7 @@ use Psr\Http\Message\ServerRequestInterface;
  *   out, and its class is listed under `omittedFacets` in the serialized form. A dump shows each
  *   facet as its memoKey().
  * json_encode() gives the dump's shape as plain values (jsonSerialize()): request as path,
- * method and locale prefix, viewer as guard => id, surface, read-mode key, policies by name, clock by class, `now`
+ * method, locale prefix and scope prefix, viewer as guard => id, surface, read-mode key, policies by name, clock by class, `now`
  * in ATOM form, facets as class => memoKey() in class order.
  *
  * The PSR request stays reachable on purpose as `$ctx->request->request` (RequestContext's
@@ -68,16 +69,17 @@ final readonly class RenderContext implements \JsonSerializable
 
     /**
      * A visitor's request: anonymous, public, published, in the site's default locale, delivering
-     * and writing. A Fragment when the path is a component URL ('/--component/…', also under a
-     * locale prefix) or a hypermedia client asked for a fragment (not a history restore), else
-     * a Visit.
+     * and writing. A Fragment when the path is a component URL the kernel hands to the component
+     * endpoint ('/--component/…', also under a locale prefix, and since 0.104.0 under the prefix
+     * of the app path scope in $scopes the path is under: '/t/acme/--component/…') or a
+     * hypermedia client asked for a fragment (not a history restore), else a Visit.
      */
-    public static function fromRequest(ServerRequestInterface $r, Site $site, ClockInterface $clock): self
+    public static function fromRequest(ServerRequestInterface $r, Site $site, ClockInterface $clock, ?PathScopes $scopes = null): self
     {
         $path = $r->getUri()->getPath();
         $component = $site->urls?->strip($path) ?? $path;
         $protocols = $r->getAttribute(HypermediaProtocols::class);
-        $fragment = (\Preflow\Core\Http\ComponentPath::split($component)[0] ?? null) === ''
+        $fragment = ($scopes ?? new PathScopes())->endpointPath($component) !== null
             || ($protocols instanceof HypermediaProtocols && $protocols->wantsFragment($r));
 
         // Built with its request part at once (what fresh()->for($r) gives, in one construction).
@@ -234,12 +236,13 @@ final readonly class RenderContext implements \JsonSerializable
      * The request part: path and method from $request, which it carries. The locale prefix the
      * URL carried stays as it was (since 0.81.0: '' for a context without a request part), so a
      * request of the same visit handed on after the locale middleware keeps it; prefixed() sets it.
+     * The scope prefix stays as well (since 0.104.0); scoped() sets it.
      */
     public function for(ServerRequestInterface $request): self
     {
         $path = $request->getUri()->getPath();
 
-        return $this->copy(request: new RequestContext($path === '' ? '/' : $path, $request->getMethod(), $request, $this->request->localePrefix ?? ''));
+        return $this->copy(request: new RequestContext($path === '' ? '/' : $path, $request->getMethod(), $request, $this->request->localePrefix ?? '', $this->request->scopePrefix ?? ''));
     }
 
     /**
@@ -254,7 +257,23 @@ final readonly class RenderContext implements \JsonSerializable
     {
         $request = $this->request ?? throw new \LogicException('RenderContext::prefixed() needs a request part: call for() first.');
 
-        return $this->copy(request: new RequestContext($request->path, $request->method, $request->request, $localePrefix));
+        return $this->copy(request: new RequestContext($request->path, $request->method, $request->request, $localePrefix, $request->scopePrefix));
+    }
+
+    /**
+     * The request part with the prefix of the app path scope its path is under ('/t/acme' for
+     * '/t/{tenant}' in config/scopes.php), '' for none. The kernel sets it when a scope matches;
+     * component URLs carry it after the locale prefix.
+     *
+     * @since 0.104.0
+     *
+     * @throws \LogicException without a request part (for() first)
+     */
+    public function scoped(string $scopePrefix): self
+    {
+        $request = $this->request ?? throw new \LogicException('RenderContext::scoped() needs a request part: call for() first.');
+
+        return $this->copy(request: new RequestContext($request->path, $request->method, $request->request, $request->localePrefix, $scopePrefix));
     }
 
     public function because(Purpose $p): self
@@ -429,7 +448,7 @@ final readonly class RenderContext implements \JsonSerializable
         }
 
         return [
-            'request' => $this->request === null ? null : new RequestContext($this->request->path, $this->request->method, null, $this->request->localePrefix),
+            'request' => $this->request === null ? null : new RequestContext($this->request->path, $this->request->method, null, $this->request->localePrefix, $this->request->scopePrefix),
             'purpose' => $this->purpose,
             'viewer' => $this->viewer,
             'locale' => $this->locale,
@@ -491,7 +510,7 @@ final readonly class RenderContext implements \JsonSerializable
         ksort($extensions, SORT_STRING);
 
         return [
-            'request' => $this->request === null ? null : ['path' => $this->request->path, 'method' => $this->request->method, 'localePrefix' => $this->request->localePrefix],
+            'request' => $this->request === null ? null : ['path' => $this->request->path, 'method' => $this->request->method, 'localePrefix' => $this->request->localePrefix, 'scopePrefix' => $this->request->scopePrefix],
             'purpose' => $this->purpose->value,
             'viewer' => $this->viewer->jsonSerialize(),
             'locale' => $this->locale,

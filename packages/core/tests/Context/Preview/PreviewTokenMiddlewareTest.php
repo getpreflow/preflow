@@ -281,7 +281,7 @@ final class PreviewTokenMiddlewareTest extends TestCase
 
     /** A component call under a prefix other than the locale is not the component endpoint yet: it grants nothing and a write is refused. */
     #[RunInSeparateProcess]
-    public function test_a_component_call_under_a_prefix_is_not_the_component_endpoint_yet(): void
+    public function test_a_component_call_under_no_scope_is_not_the_component_endpoint(): void
     {
         $app = $this->site();
         $token = $this->token($app, new RoleView('member', ['gold']));
@@ -293,6 +293,25 @@ final class PreviewTokenMiddlewareTest extends TestCase
         $this->assertSame(403, $refused->getStatusCode());
         $this->assertStringContainsString('This preview does not change data.', (string) $refused->getBody());
         $this->assertSame(0, PreviewRoutes::$calls);
+    }
+
+    /**
+     * Under the prefix of a configured app path scope a component call is the component endpoint
+     * (the kernel hands it there): its token is admitted. Under a prefix no scope matches it is not.
+     */
+    #[RunInSeparateProcess]
+    public function test_a_component_call_under_a_configured_scope_is_the_component_endpoint(): void
+    {
+        $this->write('config/scopes.php', "<?php\nreturn ['/t/{tenant}' => []];\n");
+        $app = $this->site();
+        PreviewRoutes::$routes['/t/acme/--component/probe'] = PreviewRoutes::$routes['/x/acme/--component/probe'] = PreviewRoutes::$routes['/--component/probe'];
+        $token = $this->token($app, new RoleView('member', ['gold']));
+
+        $scoped = json_decode((string) $app->handle($this->request('/t/acme/--component/probe', $token))->getBody(), true);
+        $this->assertSame(['member:gold', 'fragment', true], [$scoped['viewer'], $scoped['purpose'], $scoped['grant']], 'admitted as the preview');
+
+        $unscoped = json_decode((string) $app->handle($this->request('/x/acme/--component/probe', $token))->getBody(), true);
+        $this->assertSame(['id:admin@site.test', false, false], [$unscoped['viewer'], $unscoped['grant'], $unscoped['header']], 'not a public page: the token is taken off and grants nothing');
     }
 
     #[RunInSeparateProcess]

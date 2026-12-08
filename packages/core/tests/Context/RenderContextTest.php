@@ -22,6 +22,7 @@ use Preflow\Core\Context\WritePolicy;
 use Preflow\Core\Http\Hypermedia\HypermediaProtocol;
 use Preflow\Core\Http\Hypermedia\HypermediaProtocols;
 use Preflow\Core\Http\LocaleUrls;
+use Preflow\Core\Http\Scopes\PathScopes;
 use Preflow\Core\Identity;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -96,6 +97,65 @@ final class RenderContextTest extends TestCase
         $this->assertSame(Purpose::Visit, RenderContext::fromRequest(new ServerRequest('GET', '/fr/--component/action'), $site, $clock)->purpose, 'fr is not a locale of the site');
     }
 
+    public function test_a_component_call_under_a_matching_scope_is_a_fragment(): void
+    {
+        $site = self::site();
+        $clock = new SystemClock();
+        $scopes = new PathScopes(['/t/{tenant}' => ['TenantMiddleware']]);
+
+        $this->assertSame(Purpose::Fragment, RenderContext::fromRequest(new ServerRequest('POST', '/t/acme/--component/x'), $site, $clock, $scopes)->purpose, "'/t/acme/--component/x' is a Fragment under a matching scope");
+        $this->assertSame(Purpose::Fragment, RenderContext::fromRequest(new ServerRequest('POST', '/de/t/acme/--component/x'), $site, $clock, $scopes)->purpose, 'also after the locale prefix');
+        $this->assertSame(Purpose::Fragment, RenderContext::fromRequest(new ServerRequest('POST', '/--component/x'), $site, $clock, $scopes)->purpose, 'the plain endpoint still');
+        $this->assertSame(Purpose::Visit, RenderContext::fromRequest(new ServerRequest('GET', '/t/acme/board'), $site, $clock, $scopes)->purpose, 'a page under the scope');
+        $this->assertSame(Purpose::Visit, RenderContext::fromRequest(new ServerRequest('POST', '/x/acme/--component/x'), $site, $clock, $scopes)->purpose, 'a prefix no scope matches');
+        $this->assertSame(Purpose::Visit, RenderContext::fromRequest(new ServerRequest('POST', '/t/acme/board/--component/x'), $site, $clock, $scopes)->purpose, 'a longer prefix than the scope');
+        $this->assertSame(Purpose::Visit, RenderContext::fromRequest(new ServerRequest('POST', '/t/acme/--component/x'), $site, $clock)->purpose, 'no scopes given');
+    }
+
+    public function test_scoped_sets_the_scope_prefix_next_to_the_locale_prefix(): void
+    {
+        $ctx = self::visit()->for(new ServerRequest('GET', '/t/acme/board'))->prefixed('/de')->scoped('/t/acme');
+
+        $this->assertSame('/t/acme', $ctx->request?->scopePrefix);
+        $this->assertSame('/de', $ctx->request?->localePrefix);
+        $this->assertSame('/t/acme/board', $ctx->request?->path, 'a page keeps its full path');
+        $this->assertSame('/t/acme', $ctx->prefixed('/fr')->request?->scopePrefix, 'prefixed() keeps the scope prefix');
+        $this->assertSame('/fr', $ctx->prefixed('/fr')->scoped('/w/x')->request?->localePrefix, 'scoped() keeps the locale prefix');
+
+        $handedOn = $ctx->for(new ServerRequest('POST', '/--component/action'));
+        $this->assertSame('/t/acme', $handedOn->request?->scopePrefix, 'for() keeps the scope prefix like the locale prefix');
+        $this->assertSame('/de', $handedOn->request?->localePrefix);
+        $this->assertSame('/--component/action', $handedOn->request?->path);
+
+        $this->assertSame('', RenderContext::fromRequest(new ServerRequest('GET', '/t/acme/board'), self::site(), new SystemClock(), new PathScopes(['/t/{tenant}' => []]))->request?->scopePrefix, 'fromRequest() sets none: the kernel does');
+    }
+
+    public function test_scoped_needs_a_request_part(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('scoped()');
+
+        RenderContext::console(self::site(), new SystemClock())->scoped('/t/acme');
+    }
+
+    public function test_render_context_serialises_the_scope_prefix(): void
+    {
+        $ctx = self::visit()->for(new ServerRequest('GET', '/t/acme/board'))->prefixed('/de')->scoped('/t/acme');
+
+        $copy = unserialize(serialize($ctx));
+        $this->assertInstanceOf(RenderContext::class, $copy);
+        $this->assertSame('/t/acme', $copy->request?->scopePrefix);
+        $this->assertSame('/de', $copy->request?->localePrefix);
+        $this->assertNull($copy->request?->request, 'the PSR request is still dropped');
+
+        $json = json_decode((string) json_encode($ctx, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(['path' => '/t/acme/board', 'method' => 'GET', 'localePrefix' => '/de', 'scopePrefix' => '/t/acme'], $json['request']);
+
+        ob_start();
+        var_dump($ctx);
+        $this->assertStringContainsString('/t/acme', (string) ob_get_clean());
+    }
+
     public function test_internal_refuses_a_path_with_a_query(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -140,7 +200,7 @@ final class RenderContextTest extends TestCase
         $this->assertStringContainsString(UnsafeFacet::class, $serialized, 'an omitted facet is named');
 
         $json = json_decode((string) json_encode($ctx, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(['path' => '/a', 'method' => 'POST', 'localePrefix' => ''], $json['request']);
+        $this->assertSame(['path' => '/a', 'method' => 'POST', 'localePrefix' => '', 'scopePrefix' => ''], $json['request']);
         $this->assertSame('visit', $json['purpose']);
         $this->assertSame(['identities' => ['web' => '42'], 'primaryGuard' => 'web', 'roleView' => null], $json['viewer']);
         $this->assertSame(['admin' => false, 'uiLocale' => null, 'overrides' => false], $json['surface']);

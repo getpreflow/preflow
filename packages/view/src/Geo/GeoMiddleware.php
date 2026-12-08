@@ -81,7 +81,8 @@ final class GeoMiddleware implements MiddlewareInterface
         if (
             !$this->config->enabled()
             || ($method !== 'GET' && $method !== 'HEAD')
-            || str_starts_with($path, '/--component')
+            // A component call (under any prefix: a locale, an app path scope) is never a page.
+            || \Preflow\Core\Http\ComponentPath::isComponentCall($path)
         ) {
             return $handler->handle($request);
         }

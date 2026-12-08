@@ -323,6 +323,23 @@ final class MarkdownViewTest extends TestCase
         }
     }
 
+    /** A component call under any prefix (a locale, an app path scope) is never a page: GEO leaves it alone. */
+    #[RunInSeparateProcess]
+    public function test_component_calls_under_a_prefix_have_no_markdown_view(): void
+    {
+        $app = $this->app();
+
+        foreach (['/--component/render', '/t/acme/--component/render'] as $path) {
+            $call = $this->get($app, $path, ['Accept' => 'text/markdown']);
+            $this->assertNotContains('Accept', array_map('trim', explode(',', $call->getHeaderLine('Vary'))), $path);
+            $this->assertStringNotContainsString('text/markdown', $call->getHeaderLine('Content-Type'), $path);
+
+            $md = $this->get($app, $path . '.md');
+            $this->assertStringNotContainsString('text/markdown', $md->getHeaderLine('Content-Type'), $path . '.md');
+            $this->assertStringNotContainsString('text/plain', $md->getHeaderLine('Content-Type'), $path . '.md: the app\'s answer, not GEO\'s');
+        }
+    }
+
     #[RunInSeparateProcess]
     public function test_accept_markdown_without_a_markdown_view_gets_the_normal_response(): void
     {
