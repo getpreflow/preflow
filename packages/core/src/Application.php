@@ -2320,6 +2320,7 @@ final class Application
             clearAll: static function () use ($source): void {
                 $source?->clear();
             },
+            // Locale only: the page's path already contains the scope prefix.
             localePrefix: self::carriedLocalePrefix(...),
             signedIn: static fn (): bool => class_exists(\Preflow\Auth\AuthManager::class) && $container->bound(\Preflow\Auth\AuthManager::class)
                 && $container->get(\Preflow\Auth\AuthManager::class)->users() !== [],
@@ -2753,7 +2754,7 @@ final class Application
                 $driver,
                 $componentToken,
                 assets: $htmxAssets,
-                pathPrefix: self::carriedLocalePrefix(...),
+                pathPrefix: self::carriedComponentPrefix(...),
                 renderer: $renderer,
                 debug: $debug->isDebug(),
                 log: $this->pageCacheLogger(),
@@ -3329,7 +3330,7 @@ final class Application
             defaultLocale: $defaultLocale,
             now: static fn (): \DateTimeImmutable => Contexts::clock()->now(),
             warn: $debug->isDebug() ? $this->csrfWarning(...) : null,
-            // The visitor's address includes the locale prefix LocaleMiddleware stripped.
+            // The visitor's address includes the locale prefix LocaleMiddleware stripped (locale only: page paths already contain the scope prefix).
             urlPrefix: self::carriedLocalePrefix(...),
         ));
     }
@@ -3668,6 +3669,15 @@ final class Application
     private static function carriedLocalePrefix(): string
     {
         return Contexts::depth() > 0 ? Contexts::current()->request?->localePrefix ?? '' : '';
+    }
+
+    /**
+     * What goes before '/--component' in a component URL: the locale prefix, then the scope prefix
+     * ('/de/t/acme'), as the page's own URL wrote them, so the call passes the same scope middleware.
+     */
+    private static function carriedComponentPrefix(): string
+    {
+        return self::carriedLocalePrefix() . (Contexts::depth() > 0 ? Contexts::current()->request->scopePrefix ?? '' : '');
     }
 
     private function bootSession(): void

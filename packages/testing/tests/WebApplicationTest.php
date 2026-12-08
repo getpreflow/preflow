@@ -22,6 +22,7 @@ require_once __DIR__ . '/Fixtures/State/Greeter.php';
 require_once __DIR__ . '/Fixtures/State/Note.php';
 require_once __DIR__ . '/Fixtures/State/SiteForm.php';
 require_once __DIR__ . '/Fixtures/State/Visitor.php';
+require_once __DIR__ . '/Fixtures/State/TenantMarker.php';
 
 final class WebApplicationTest extends TestCase
 {
@@ -101,6 +102,23 @@ final class WebApplicationTest extends TestCase
             . '{{ component(' . json_encode(Tally::class) . ', {start: 4}) }}</body></html>');
 
         return WebApplication::boot($this->dir);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_calls_an_action_on_a_scoped_page_through_the_scopes_middleware(): void
+    {
+        file_put_contents($this->dir . '/config/scopes.php', "<?php\nreturn ['/t/{tenant}' => [" . var_export(\Preflow\Testing\Tests\Fixtures\State\TenantMarker::class, true) . "]];\n");
+        @mkdir($this->dir . '/app/pages/t/[tenant]', 0777, true);
+        file_put_contents($this->dir . '/app/pages/t/[tenant]/tally.twig', '<html><head></head><body>{{ component(' . json_encode(Tally::class) . ', {start: 4}) }}</body></html>');
+        $app = $this->statefulApp();
+        $page = (string) $app->handle(new ServerRequest('GET', 'https://example.com/t/acme/tally'))->getBody();
+        \Preflow\Testing\Tests\Fixtures\State\TenantMarker::$seen = [];
+
+        $response = WebApplication::componentAction(WebApplication::boot($this->dir), $page, Tally::class, 'bump', ['by' => 3], scopePrefix: '/t/acme');
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertStringContainsString('Tally 7', (string) $response->getBody());
+        $this->assertSame(['acme'], \Preflow\Testing\Tests\Fixtures\State\TenantMarker::$seen, 'the scope\'s middleware ran for the call');
     }
 
     private function page(): string

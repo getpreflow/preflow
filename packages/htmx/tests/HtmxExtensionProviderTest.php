@@ -86,4 +86,11 @@ final class HtmxExtensionProviderTest extends TestCase
         $this->assertStringContainsString('hx-post="/--component/action', $plain->post('save', \stdClass::class, 'C-1'));
         $this->assertStringContainsString('"/--component/render', $plain->on('saved', \stdClass::class, 'C-1'));
     }
+
+    public function test_a_path_prefix_of_locale_and_scope_is_used_whole(): void
+    {
+        $hd = new HtmxExtensionProvider(new HtmxDriver(new ResponseHeaders()), new ComponentToken('test-secret-key-32-chars-long!!'), pathPrefix: fn (): string => '/de/t/acme');
+
+        $this->assertStringStartsWith('/de/t/acme/--component/action?token=', $hd->actionUrl('save', \stdClass::class));
+    }
 }

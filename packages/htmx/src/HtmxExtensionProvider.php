@@ -30,7 +30,7 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
 {
     /**
      * @param (\Closure(): string)|null $pathPrefix Put before every component URL, read
-     *        each time a URL is built (e.g. the page's locale prefix '/de').
+     *        each time a URL is built (e.g. the page's locale prefix, then its scope prefix: '/de/t/acme').
      * @param ComponentRenderer|null $renderer tells the short call which component renders (and its parent)
      * @param bool $debug misused action options of a short call fail (ActionOptions::from())
      * @param (\Closure(string): void)|null $log where a short call's option warnings go outside debug (error_log() without one)

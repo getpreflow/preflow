@@ -124,7 +124,9 @@ final class WebApplication
      *        as the page's token does); a component with state carries its key only, so props fail there
      * @param array<string, string> $cookies the request's cookies, as the browser would send them (the
      *        request's cookie params and its Cookie header), e.g. a visitor token the action reads
-     * @since 0.86.0 ($cookies 0.87.0)
+     * @param string $scopePrefix the prefix of the app path scope the page is under ('/t/acme'), after the
+     *        locale prefix: the call goes through that scope's middleware, as the page's own URL does
+     * @since 0.86.0 ($cookies 0.87.0, $scopePrefix 0.104.0)
      */
     public static function componentAction(
         Application $app,
@@ -136,6 +138,7 @@ final class WebApplication
         string $localePrefix = '',
         array $props = [],
         array $cookies = [],
+        string $scopePrefix = '',
     ): ResponseInterface {
         $container = $app->container();
         $component = $container->has($componentClass) ? $container->get($componentClass) : $container->make($componentClass);
@@ -165,7 +168,11 @@ final class WebApplication
 
         // In the body, as the page's post call sends it (0.88).
         $body[ActionCall::TOKEN_FIELD] = $container->get(ComponentToken::class)->encodeFor($component, $action);
-        $request = (new ServerRequest('POST', 'http://localhost' . $localePrefix . '/--component/action'))
+        // As the browser's htmx call sends them: a call under a scope prefix is not CSRF-exempt by its
+        // path, so it passes on its origin (Sec-Fetch-Site) like a real one.
+        $request = (new ServerRequest('POST', 'http://localhost' . $localePrefix . $scopePrefix . '/--component/action'))
+            ->withHeader('HX-Request', 'true')
+            ->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody($body);
         if ($cookies !== []) {
             $request = $request

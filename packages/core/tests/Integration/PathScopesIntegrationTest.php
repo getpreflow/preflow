@@ -173,6 +173,29 @@ final class PathScopesIntegrationTest extends TestCase
         $this->assertSame(404, $this->get('/nowhere')->getStatusCode());
     }
 
+    #[RunInSeparateProcess]
+    public function test_component_urls_carry_locale_then_scope_prefix(): void
+    {
+        $this->write('config/i18n.php', "<?php\nreturn ['default'=>'en','available'=>['en','de'],'fallback'=>'en','url_strategy'=>'prefix'];\n");
+        $this->scopes();
+
+        $body = (string) $this->get('/de/t/acme/board')->getBody();
+
+        $this->assertMatchesRegularExpression('#hx-post="/de/t/acme/--component/#', $body);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_component_urls_without_scope_are_unchanged(): void
+    {
+        $this->write('config/i18n.php', "<?php\nreturn ['default'=>'en','available'=>['en','de'],'fallback'=>'en','url_strategy'=>'prefix'];\n");
+        $this->scopes();
+        $this->write('app/pages/x.twig', '<html><head></head><body>x {{ component("' . addslashes(ScopeProbe::class) . '") }}</body></html>');
+
+        $body = (string) $this->get('/de/x')->getBody();
+
+        $this->assertMatchesRegularExpression('#hx-post="/de/--component/#', $body);
+    }
+
     private function scopes(): void
     {
         $this->write('config/scopes.php', "<?php\nreturn ['/t/{tenant}' => [" . var_export(RecordingTenantMiddleware::class, true) . "]];\n");
