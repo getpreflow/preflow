@@ -6,13 +6,18 @@ namespace Preflow\Core\Tests\Integration;
 
 require_once __DIR__ . '/Fixtures/RecordingTenantMiddleware.php';
 require_once __DIR__ . '/Fixtures/ScopeProbe.php';
+require_once __DIR__ . '/Fixtures/TenantFacet.php';
+require_once __DIR__ . '/Fixtures/TenantFacetMiddleware.php';
+require_once __DIR__ . '/Fixtures/FacetProbe.php';
 
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Preflow\Core\Application;
 use Preflow\Core\Tests\Integration\Fixtures\RecordingTenantMiddleware;
+use Preflow\Core\Tests\Integration\Fixtures\FacetProbe;
 use Preflow\Core\Tests\Integration\Fixtures\ScopeProbe;
+use Preflow\Core\Tests\Integration\Fixtures\TenantFacetMiddleware;
 use Preflow\Htmx\ComponentToken;
 use Preflow\Testing\ChecksFrameBalance;
 use Psr\Http\Message\ResponseInterface;
@@ -36,6 +41,7 @@ final class PathScopesIntegrationTest extends TestCase
         RecordingTenantMiddleware::$seen = [];
         ScopeProbe::$rendered = null;
         ScopeProbe::$endpointPath = null;
+        FacetProbe::$seen = [];
         $this->dir = sys_get_temp_dir() . '/path_scopes_' . bin2hex(random_bytes(4));
         $this->write('config/app.php', "<?php\nreturn ['name'=>'t','debug'=>0,'engine'=>'twig','key'=>'" . self::KEY . "'];\n");
         // Sessions (and with them session-bound CSRF tokens) only under /admin: posts here pass on their origin.
@@ -194,6 +200,39 @@ final class PathScopesIntegrationTest extends TestCase
         $body = (string) $this->get('/de/x')->getBody();
 
         $this->assertMatchesRegularExpression('#hx-post="/de/--component/#', $body);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_facet_set_by_scope_middleware_reaches_a_component_on_the_page(): void
+    {
+        $this->facetScope();
+        $this->write('app/pages/t/[tenant]/facet.twig', '<html><head></head><body>{{ component("' . addslashes(FacetProbe::class) . '") }}</body></html>');
+
+        $response = $this->get('/t/acme/facet');
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame('acme', FacetProbe::$seen['mount'] ?? null, 'mount() reads the facet the scope middleware added');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_facet_set_by_scope_middleware_reaches_the_component_action(): void
+    {
+        $this->facetScope();
+        $token = (new ComponentToken(self::KEY))->encode(FacetProbe::class, [], 'touch');
+
+        $response = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/t/acme/--component/touch')
+            ->withParsedBody(['token' => $token])
+            ->withHeader('HX-Request', 'true')
+            ->withHeader('Sec-Fetch-Site', 'same-origin'));
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame('acme', FacetProbe::$seen['action'] ?? null, 'the action reads the facet');
+        $this->assertSame('acme', FacetProbe::$seen['mount'] ?? null, 'and so does the re-render');
+    }
+
+    private function facetScope(): void
+    {
+        $this->write('config/scopes.php', "<?php\nreturn ['/t/{tenant}' => [" . var_export(TenantFacetMiddleware::class, true) . "]];\n");
     }
 
     private function scopes(): void

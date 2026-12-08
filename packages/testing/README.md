@@ -83,6 +83,9 @@ $answer = WebApplication::componentAction($app, $page, JobSearch::class, 'search
   `target: 'results'` does.
 - `key:` names the component when the page has several of its class (its `key` prop).
 - `localePrefix: '/de'` runs the action in that locale (the page's HTML doesn't say its locale).
+- `scopePrefix: '/t/acme'` runs it under that app path scope (`config/scopes.php`, 0.104), after the
+  locale prefix: the call goes to `/de/t/acme/--component/action` and through the scope's middleware,
+  as the page's own call does. The scope is not in the page's HTML either.
 - `props:` are the props of a component **without** state (its token carries them, as the page's
   does). A component with state carries only its key, so props fail there.
 - `cookies:` are the request's cookies (`['visitor' => $token]`), sent as a browser would: in the

@@ -175,6 +175,11 @@ same header to its attributes. Because the token sits on the elements, an action
 the token of its own request for the next call, and a page from the page cache gets the token of
 each hit: the stored page holds the placeholder of the per-request value `csrf`.
 
+An app that sets `hx-headers` of its own must write the key exactly as `X-CSRF-Token`. htmx merges
+the keys by their exact spelling, so an ancestor's `X-CSRF-TOKEN` is sent next to ours; HTTP treats
+them as one header and the server sees the two values joined, which is no token: the call is
+refused with a 403.
+
 The token is read when the call is written: `HtmxExtensionProvider`'s `csrfToken` closure, which
 core gives it. A driver of your own gets it in `ActionCall` and needs nothing else.
 
@@ -527,7 +532,7 @@ old-style call's element inherits that element's htmx attributes the short call 
 
 #### Locale prefix
 
-Since 0.46, `HtmxExtensionProvider` takes an optional `pathPrefix` closure (`\Closure(): string`) that is put before every URL it builds (`actionUrl`, `post`, `get`, `on`). Preflow's core passes the locale prefix the current request's URL carried (`Contexts::current()->request->localePrefix`; `LocaleMiddleware::urlPrefix()` before 0.83), so on a `/de/…` page component URLs are `/de/--component/…` and the action runs in German; the locale middleware strips `/de` again before the endpoint. Pages without a prefix, and apps without the i18n URL prefix strategy, keep `/--component/…`. A hand-written `hx-post="/--component/…"` loses the locale, so use `hd.actionUrl()`. Since 0.104 a post to that URL is checked for CSRF: a plain form gets `{{ csrf_field() }}`, a hand-written `hx-post` an `X-CSRF-Token` header (`hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'`). `HtmxExtensionProvider` (the `hd.*` helpers in core apps) applies the prefix. Folio's admin preview under `/folio` carries no locale prefix, so it renders components without it. Error pages are rendered after the pipeline (the kernel catches the exception once the locale middleware has returned), so a component on a 404 or 500 page under `/de/…` gets an unprefixed `/--component/…` URL and its action runs in the default locale.
+Since 0.46, `HtmxExtensionProvider` takes an optional `pathPrefix` closure (`\Closure(): string`) that is put before every URL it builds (`actionUrl`, `post`, `get`, `on`). Preflow's core passes the locale prefix the current request's URL carried (`Contexts::current()->request->localePrefix`; `LocaleMiddleware::urlPrefix()` before 0.83), so on a `/de/…` page component URLs are `/de/--component/…` (since 0.104 the prefix of an app path scope follows the locale prefix: `/de/t/acme/--component/…` on a page under `/t/{tenant}` in `config/scopes.php`; core removes both before the endpoint, and runs the scope's middleware first) and the action runs in German; the locale middleware strips `/de` again before the endpoint. Pages without a prefix, and apps without the i18n URL prefix strategy, keep `/--component/…`. A hand-written `hx-post="/--component/…"` loses the locale, so use `hd.actionUrl()`. Since 0.104 a post to that URL is checked for CSRF: a plain form gets `{{ csrf_field() }}`, a hand-written `hx-post` an `X-CSRF-Token` header (`hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'`). `HtmxExtensionProvider` (the `hd.*` helpers in core apps) applies the prefix. Folio's admin preview under `/folio` carries no locale prefix, so it renders components without it. Error pages are rendered after the pipeline (the kernel catches the exception once the locale middleware has returned), so a component on a 404 or 500 page under `/de/…` gets an unprefixed `/--component/…` URL and its action runs in the default locale.
 
 ```php
 new HtmxExtensionProvider($driver, $token, pathPrefix: fn (): string => Contexts::peek()?->request?->localePrefix ?? '');

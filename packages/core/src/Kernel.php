@@ -84,10 +84,14 @@ final class Kernel
          */
         private readonly ?\Preflow\Core\Http\ResponseObservers $observers = null,
         /**
-         * since 0.104.0: the app's path scopes (config/scopes.php). A request under one gets its
-         * placeholders as attributes, the scope prefix on its render context and the scope's
-         * middleware around the rest of dispatch(), a component call under that prefix included.
-         * Null: no scopes.
+         * The app's path scopes (config/scopes.php). A request under one gets its placeholders as
+         * request attributes (a placeholder named like an attribute set earlier, 'locale' say,
+         * overwrites it), the scope prefix on its render context and the scope's middleware
+         * around the rest of dispatch(), a component call under that prefix included. A Kernel
+         * with scopes needs a render frame: it narrows the frame's context for the scope (outside
+         * every render that throws NoRenderContext). Null: no scopes.
+         *
+         * @since 0.104.0
          */
         private readonly ?\Preflow\Core\Http\Scopes\PathScopes $scopes = null,
     ) {

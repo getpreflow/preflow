@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-08 (v0.103.0)
+> Last updated: 2026-12-08 (v0.104.0)
 
 ## Current State
 
-**v0.103.0** — 13089 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.104.0** — 13179 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,18 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **App path scopes (v0.104.0, released 2026-12-08):** a prefix such as `/t/acme` that means something for the whole site, once: its middleware wraps the pages and the component calls under it, component calls are checked for CSRF, and a middleware can hand a value down to the components.
+  - **Why:** an app with a tenant or workspace in the URL had to repeat its tenant middleware on every route, and the component calls its pages make (`/--component/...`) never saw the prefix, so they ran without the tenant. Component calls were also exempt from the CSRF check, so a forged post from another site was stopped only by the browser's SameSite cookies.
+  - **Added (core):** path scopes, `config/scopes.php`: `'/t/{tenant}' => [TenantMiddleware::class]` (class names, or `MiddlewareWith` for arguments; first match wins). The scope's placeholders become request attributes, its prefix is recorded as `RequestContext::$scopePrefix` (`RenderContext::scoped()`), and its middleware runs after the global pipeline and before the route's own. `Http\Scopes\PathScopes`, `ScopePattern`, `ScopeMatch`; `Http\ComponentPath` recognises component calls under a prefix; `RenderContext::fromRequest()` takes the scopes as an optional fourth argument. A bad file is refused at boot, naming `config/scopes.php`.
+  - **Added (core, htmx):** component calls follow the page: component URLs carry the scope prefix after the locale prefix (`/de/t/acme/--component/...`), the call runs through the scope's middleware, and the endpoint sees its own path. A middleware can add a facet with `Contexts::narrow()` and both the page's components (`mount()`) and their actions read it.
+  - **Changed (core, htmx):** component calls are CSRF-checked like every other post; `/--component/` is no longer exempt. The hypermedia driver sends the token of the request that rendered the call as `X-CSRF-Token` (`ActionCall::$csrfToken`, `ActionCall::CSRF_HEADER`), also on pages from the page cache (per-request value `csrf`). An expired session on a component call answers `204` with `HX-Refresh` and a flash. A Folio preview's component calls carry the editor session's token (`PreviewGrant`).
+  - **Added (testing):** `WebApplication::componentAction()` takes `scopePrefix:` and sends what a browser sends: the page's CSRF token, `HX-Request` and `Sec-Fetch-Site: same-origin`. `WebApplication::csrfTokenFrom()`.
+  - **Constraints:** `preflow/htmx`, `preflow/testing` and `preflow/view` require `preflow/core` `^0.104.0` (htmx: the CSRF header and the scope prefix; testing: `scopePrefix:` and the token; view: `GeoMiddleware` uses `ComponentPath::isComponentCall()`); each conflicts with core below `0.104.0`. `preflow/core` conflicts with `preflow/htmx` below `0.104.0` (an older driver sends no token, so every component action would be refused). Starters and skeleton pin `^0.104`.
+  - **Upgrading:**
+    - Component calls are CSRF-checked. A hand-written post to `/--component/...` (a form, an `hx-post`, a script) must send `X-CSRF-Token` (`hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'`), or the site opts out in `config/csrf.php` with `'exempt' => ['/--component/']`. A custom hypermedia driver must send `ActionCall::$csrfToken` as `X-CSRF-Token`. An app's own `hx-headers` must spell the key exactly `X-CSRF-Token`.
+    - A component call under a prefix that no scope matches (`/x/--component/...`) is now a 404 from the kernel; before it reached the router, which answered 404 as well unless the site routed it itself.
+    - New optional `config/scopes.php`; without it nothing changes. A scope's placeholder becomes a request attribute and overwrites one of the same name (`locale`): pick other names. A page served from the page cache skips the scope's middleware (as it skips route middleware): a middleware that refuses by IP or header needs the check at the web server or the page cache off.
+    - New API: `Http\Scopes\PathScopes`, `RequestContext::$scopePrefix`, `RenderContext::scoped()`, `ActionCall::$csrfToken`, `ActionCall::CSRF_HEADER`, `WebApplication::csrfTokenFrom()`, `componentAction(scopePrefix:)`.
 - **Editing follow-ups (v0.103.0, released 2026-12-08):** what the one-page test drive and the rich text repair left open: headings that survive an edit, icon names an editor understands, settings you can see before you publish them.
   - **Why:** Folio's editor had one h1 button, so a text with an h3 turned into bold text when edited, and every site that used the button got a second h1 on the page. Icon pickers showed English file names only. A singleton such as "Website" had no preview at all. And a few leftovers of the 0.102.2 tidy were still parked.
   - **Added (folio, data, blocks):** heading levels in rich text. The single h1 button is replaced by "Heading" (h2) and "Subheading" (h3). A field sets its own levels with the config key `headings`, for example `"headings": [2, 3, 4]`, or `[]` for none (a level outside 1–6, a repeated level or a non-list is refused when the type or block loads, naming the field). Saved headings of every level keep rendering, and an h3 loaded into the editor stays an h3. Stored h1s stay as they are. `Html\RichTextHeadings` holds the check.

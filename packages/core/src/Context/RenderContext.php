@@ -73,6 +73,10 @@ final readonly class RenderContext implements \JsonSerializable
      * endpoint ('/--component/…', also under a locale prefix, and since 0.104.0 under the prefix
      * of the app path scope in $scopes the path is under: '/t/acme/--component/…') or a
      * hypermedia client asked for a fragment (not a history restore), else a Visit.
+     *
+     * @param PathScopes|null $scopes the app's path scopes; without them only the plain and the
+     *        locale-prefixed component URLs count as fragments
+     * @since 0.104.0 ($scopes)
      */
     public static function fromRequest(ServerRequestInterface $r, Site $site, ClockInterface $clock, ?PathScopes $scopes = null): self
     {

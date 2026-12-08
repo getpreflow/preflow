@@ -182,6 +182,83 @@ effect outside the data layer (a call to another service, a file) asks
 `Contexts::current()->purpose->leavesNoTrace()`; `InternalRender::is($request)` (since 0.54) gives the
 same answer.
 
+### Path scopes (`config/scopes.php`, 0.104)
+
+Some apps put a whole part of the site under a prefix that says which tenant or workspace the
+visitor is in: `/t/acme/board`, `/t/globex/board`. Every page, form and API route under it must
+first work out that tenant (and refuse an unknown one). Without help you repeat that middleware on
+every route, and the component calls the pages make (`hx-post` to `/--component/...`) do not know
+the prefix at all: they would run without the tenant, or not at all.
+
+A **path scope** names the prefix once, with the middleware that works out what it means:
+
+```php
+// config/scopes.php
+return [
+    '/t/{tenant}' => [App\Http\TenantMiddleware::class],
+];
+```
+
+A request whose path starts with `/t/` followed by one segment is under the scope. The kernel then:
+
+- puts the placeholder on the request as an attribute (`$request->getAttribute('tenant')`);
+- records the prefix (`/t/acme`) on the render context (`Contexts::current()->request->scopePrefix`);
+- runs the scope's middleware after the global pipeline (CSRF, session, locale) and before the
+  route's own middleware.
+
+The middleware is a list of class names, or `new MiddlewareWith(Class::class, label: 'x')` when it
+takes arguments (the same as route middleware). The first matching scope wins, in file order. A
+pattern is literal segments and whole-segment `{name}` placeholders (`/w/{workspace}/p/{project}`),
+without a trailing `/`; a bad file is refused at boot, naming `config/scopes.php`. No file changes
+nothing.
+
+Component calls follow the page. The component URLs a page writes carry the prefix after the
+locale prefix (`/de/t/acme/--component/...`), the call goes through the scope's middleware, and the
+endpoint itself sees its usual path (`/--component/...`). A component call under a prefix that no
+scope matches is a 404 from the kernel.
+
+Three things to know:
+
+- **Placeholder names are request attributes**, so a placeholder can overwrite an attribute that
+  middleware set earlier (`locale`, say). Pick names that do not clash.
+- **A page served from the page cache skips the scope's middleware**, just as it skips route
+  middleware: only public-default renders are stored, and a hit does not run the app. A scope
+  that only works out a value (the tenant) is fine. A scope that refuses by IP or
+  header is not: a visitor the middleware would refuse can still be handed a stored page. Do that
+  check at the web server, or leave the page cache off for such a site (see "Page cache").
+- A `Kernel` built with scopes needs a render frame (it narrows the frame's context); the
+  application's own boot always has one.
+
+### Values a middleware works out (0.104)
+
+A scope's middleware (or any middleware) often learns something every component below it needs:
+which tenant, which plan. Pass it down the render context, not through globals: add a facet with
+`Contexts::narrow()`. A facet is a small value object of your own; the context carries it, and
+cache keys follow `memoKey()`.
+
+```php
+final readonly class TenantFacet implements Facet
+{
+    public function __construct(public string $tenant) {}
+    public function isPublicDefault(): bool { return false; }
+    public function memoKey(): string { return 'tenant:' . $this->tenant; }
+}
+
+// in the scope's middleware
+Contexts::narrow(static fn (RenderContext $ctx) => $ctx->with(new TenantFacet($tenant)));
+
+// in a component, in mount() or in an action
+$tenant = Contexts::current()->get(TenantFacet::class)?->tenant;
+```
+
+This reaches the components on the page and the component's action calls alike, because a call
+under the scope runs through the same middleware. For an ordinary page you write none of this:
+read `$request->getAttribute('tenant')` where you have the request, and use a facet when a
+component, a data query or a cache key further down needs the value.
+
+One sentence to remember: a path scope says what a prefix means once, and everything under it,
+component calls included, gets that meaning.
+
 ### Application bootstrap
 
 ```php
@@ -784,6 +861,8 @@ hypermedia driver sends the CSRF token of the request that rendered the call, as
 `hx-headers` on each call element, so the answer of an action carries the token for the next call
 too, and a page from the page cache carries the token of each hit (the per-request value `csrf`).
 Lazy parts and other `GET` calls are never checked.
+
+**Upgrading to 0.104:** a hand-written post to `/--component/` must send `X-CSRF-Token` (or the site opts out below), and a custom hypermedia driver must send `ActionCall::$csrfToken`.
 
 A driver of your own must do the same: send `ActionCall::$csrfToken` as `X-CSRF-Token` with
 every call it writes (see preflow/htmx, "A driver that runs component actions").
