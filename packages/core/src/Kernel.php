@@ -186,7 +186,7 @@ final class Kernel
     private function dispatch(ServerRequestInterface $req): ResponseInterface
     {
         // Component requests get the same middleware (headers, session, auth) as pages.
-        if ($this->componentEndpoint !== null && str_starts_with($req->getUri()->getPath(), rtrim(\Preflow\Core\Http\Csrf\CsrfConfig::COMPONENT_PREFIX, '/'))) {
+        if ($this->componentEndpoint !== null && (\Preflow\Core\Http\ComponentPath::split($req->getUri()->getPath())[0] ?? null) === '') {
             return ($this->componentEndpoint)($req);
         }
         // Middleware that already matched (CSRF) leaves the route on the request.

@@ -33,6 +33,11 @@ final class NonPublicPaths
 
     public function matches(string $path): bool
     {
+        // A component call is never a public page, also under a locale or scope prefix.
+        if (ComponentPath::isComponentCall($path)) {
+            return true;
+        }
+
         foreach (array_keys($this->prefixes) as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return true;

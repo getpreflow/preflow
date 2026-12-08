@@ -77,8 +77,7 @@ final readonly class RenderContext implements \JsonSerializable
         $path = $r->getUri()->getPath();
         $component = $site->urls?->strip($path) ?? $path;
         $protocols = $r->getAttribute(HypermediaProtocols::class);
-        $fragment = $component === '/--component'
-            || str_starts_with($component, '/--component/')
+        $fragment = (\Preflow\Core\Http\ComponentPath::split($component)[0] ?? null) === ''
             || ($protocols instanceof HypermediaProtocols && $protocols->wantsFragment($r));
 
         // Built with its request part at once (what fresh()->for($r) gives, in one construction).

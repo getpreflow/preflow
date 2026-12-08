@@ -17,6 +17,15 @@ final class NonPublicPathsTest extends TestCase
         $this->assertSame(['/--component'], $paths->all());
     }
 
+    public function test_component_call_under_a_prefix_is_non_public(): void
+    {
+        $paths = new NonPublicPaths();
+
+        $this->assertTrue($paths->matches('/t/acme/--component/x'));
+        $this->assertTrue($paths->matches('/de/--component/x'));
+        $this->assertFalse($paths->matches('/t/acme/--componentx'));
+    }
+
     public function test_matches_are_segment_bounded(): void
     {
         $paths = new NonPublicPaths();

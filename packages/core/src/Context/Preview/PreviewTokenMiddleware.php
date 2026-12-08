@@ -8,7 +8,6 @@ use Nyholm\Psr7\Response;
 use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\RenderContext;
 use Preflow\Core\Context\WritesRefused;
-use Preflow\Core\Http\Csrf\CsrfConfig;
 use Preflow\Core\Http\Hypermedia\HypermediaProtocols;
 use Preflow\Core\Http\NonPublicPaths;
 use Preflow\Core\Http\Session\SessionInterface;
@@ -184,7 +183,7 @@ final class PreviewTokenMiddleware implements MiddlewareInterface
     /** The component endpoint or a path under it (the locale prefix is already stripped here). */
     private static function isComponentPath(string $path): bool
     {
-        return $path === rtrim(CsrfConfig::COMPONENT_PREFIX, '/') || str_starts_with($path, CsrfConfig::COMPONENT_PREFIX);
+        return \Preflow\Core\Http\ComponentPath::isComponentCall($path);
     }
 
     private function report(string $reason): void

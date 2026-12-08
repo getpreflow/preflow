@@ -7,7 +7,10 @@ namespace Preflow\Core\Http\Csrf;
 /** CSRF settings from `config/csrf.php`; a missing file means the defaults. */
 final readonly class CsrfConfig
 {
-    /** Component actions carry signed tokens of their own; always exempt. */
+    /**
+     * Component actions carry signed tokens of their own; always exempt. Recognising a component
+     * call elsewhere (also under a prefix) is ComponentPath's job.
+     */
     public const COMPONENT_PREFIX = '/--component/';
 
     /**
