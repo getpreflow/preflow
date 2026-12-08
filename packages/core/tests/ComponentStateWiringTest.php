@@ -126,7 +126,7 @@ final class ComponentStateWiringTest extends TestCase
         $token = (new \Preflow\Htmx\ComponentToken(self::KEY))->encodeFor($tally, 'bump');
         $response = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', 'http://localhost/--component/action')
             ->withParsedBody(['token' => $token, '_state' => [$id => html_entity_decode($m[1])]])
-            ->withHeader('HX-Request', 'true'));
+            ->withHeader('HX-Request', 'true')->withHeader('Sec-Fetch-Site', 'same-origin'));
 
         $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
         $this->assertStringContainsString('<p>Tally 3</p>', (string) $response->getBody(), 'the action ran on the carried state');
@@ -134,7 +134,7 @@ final class ComponentStateWiringTest extends TestCase
 
         $refused = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', 'http://localhost/--component/action')
             ->withParsedBody(['token' => $token, '_state' => [$id => 'x' . html_entity_decode($m[1])]])
-            ->withHeader('HX-Request', 'true'));
+            ->withHeader('HX-Request', 'true')->withHeader('Sec-Fetch-Site', 'same-origin'));
         $this->assertSame(403, $refused->getStatusCode(), 'tampered state answers like a refused token');
     }
 
@@ -158,7 +158,7 @@ final class ComponentStateWiringTest extends TestCase
 
         $response = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', 'http://localhost' . $url)
             ->withParsedBody(['_component_token' => $token, '_state' => [$id => html_entity_decode($state[1])], '_values' => '{"by":1}', '_region' => ''])
-            ->withHeader('HX-Request', 'true'));
+            ->withHeader('HX-Request', 'true')->withHeader('Sec-Fetch-Site', 'same-origin'));
 
         $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
         $this->assertStringContainsString('<p>Tally 5</p>', (string) $response->getBody(), 'the action ran on the carried state');
@@ -186,13 +186,13 @@ final class ComponentStateWiringTest extends TestCase
         // The action bumps the tally to 5; the answer carries the new state.
         $bumped = (string) $this->app()->handle((new Psr17Factory())->createServerRequest('POST', 'http://localhost' . html_entity_decode($post[1]))
             ->withParsedBody(['_component_token' => $token($post), '_state' => [$id => $carried($page)], '_values' => '{}', '_region' => ''])
-            ->withHeader('HX-Request', 'true'))->getBody();
+            ->withHeader('HX-Request', 'true')->withHeader('Sec-Fetch-Site', 'same-origin'))->getBody();
         $this->assertStringContainsString('<p>Tally 5</p>', $bumped);
 
         // The event refresh with that state renders 5 again (mounting from the props would give 4).
         $response = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', 'http://localhost' . html_entity_decode($listen[1]))
             ->withParsedBody(['_component_token' => $token($listen), '_state' => [$id => $carried($bumped)], '_values' => '{}', '_region' => ''])
-            ->withHeader('HX-Request', 'true'));
+            ->withHeader('HX-Request', 'true')->withHeader('Sec-Fetch-Site', 'same-origin'));
 
         $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
         $this->assertStringContainsString('<p>Tally 5</p>', (string) $response->getBody(), 'refreshed on the carried state, not mounted again');

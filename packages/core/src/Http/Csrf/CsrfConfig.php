@@ -8,13 +8,17 @@ namespace Preflow\Core\Http\Csrf;
 final readonly class CsrfConfig
 {
     /**
-     * Component actions carry signed tokens of their own; always exempt. Recognising a component
-     * call elsewhere (also under a prefix) is ComponentPath's job.
+     * The component endpoint's prefix. Since 0.104 component calls are checked like every other
+     * post (their own tokens are not tied to a visitor, and their values are not signed); the
+     * hypermedia driver sends the request's CSRF token with each call. A site that must opt out
+     * lists this prefix in `exempt`: then every component call is exempt, also under a locale or
+     * a scope prefix ('/de/--component/…', '/t/acme/--component/…'; ComponentPath recognises them).
      */
     public const COMPONENT_PREFIX = '/--component/';
 
     /**
-     * @param list<string> $exempt         path prefixes without a check besides '/--component/' (for routes that can't carry #[CsrfExempt])
+     * @param list<string> $exempt         path prefixes without a check (for routes that can't carry #[CsrfExempt]);
+     *                                     COMPONENT_PREFIX exempts every component call (empty by default since 0.104)
      * @param list<string> $trustedOrigins extra origins (https://host[:port]) allowed to post
      * @param list<string> $signInPaths    extra sign-in forms (packages register their own)
      * @param list<string> $forgetInput    path prefixes (whole segments) whose posted fields are never kept as old
@@ -24,7 +28,7 @@ final readonly class CsrfConfig
      *                                     the CSRF token and every field whose name contains "password")
      */
     public function __construct(
-        public array $exempt = [self::COMPONENT_PREFIX],
+        public array $exempt = [],
         public array $trustedOrigins = [],
         public array $signInPaths = [],
         public array $forgetInput = [],
@@ -59,7 +63,7 @@ final readonly class CsrfConfig
         $strings = static fn (mixed $value): array => array_values(array_map('strval', (array) $value));
 
         return new self(
-            exempt: array_values(array_unique([self::COMPONENT_PREFIX, ...$strings($config['exempt'] ?? [])])),
+            exempt: array_values(array_unique($strings($config['exempt'] ?? []))),
             trustedOrigins: $strings($config['trusted_origins'] ?? []),
             signInPaths: $strings($config['sign_in_paths'] ?? []),
             forgetInput: $strings($config['forget_input'] ?? []),

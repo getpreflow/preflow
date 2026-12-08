@@ -34,6 +34,10 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
      * @param ComponentRenderer|null $renderer tells the short call which component renders (and its parent)
      * @param bool $debug misused action options of a short call fail (ActionOptions::from())
      * @param (\Closure(string): void)|null $log where a short call's option warnings go outside debug (error_log() without one)
+     * @param (\Closure(): ?string)|null $csrfToken the CSRF token of the request that renders, read each
+     *        time a call is written: every call sends it (ActionCall::$csrfToken; the old form's calls
+     *        in hx-headers), so component posts pass the CSRF check. Null, or a closure that gives
+     *        null: no token is sent (@since 0.104.0)
      */
     public function __construct(
         private readonly HypermediaDriver $driver,
@@ -44,6 +48,7 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
         private readonly ?ComponentRenderer $renderer = null,
         private readonly bool $debug = false,
         private readonly ?\Closure $log = null,
+        private readonly ?\Closure $csrfToken = null,
     ) {}
 
     /**
@@ -73,7 +78,8 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
     }
 
     /**
-     * A plain URL for a component action, e.g. a form's action or a link.
+     * A plain URL for a component action, e.g. a form's action or a link. A post to it is checked
+     * for CSRF (since 0.104): a form that posts there carries csrf_field().
      *
      * @param array<string, mixed> $props
      */
@@ -204,6 +210,15 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
         $tokenStr = $this->token->encode($componentClass, $props, $action);
         $url = PreviewUrls::carry($this->endpoint() . '/action?token=' . urlencode($tokenStr));
 
+        $csrf = $this->currentCsrfToken();
+        if ($csrf !== null) {
+            // A JSON hx-headers the site gave in $extra keeps its other headers (the request's token
+            // is the one that passes); any other value stays as given, without the token.
+            $own = isset($extra['hx-headers']) ? json_decode($extra['hx-headers'], true) : [];
+            if (is_array($own) && ($own === [] || !array_is_list($own))) {
+                $extra['hx-headers'] = (string) json_encode(array_merge($own, [ActionCall::CSRF_HEADER => $csrf]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+        }
         $attrs = $this->driver->actionAttrs($method, $url, $componentId, $swap, $extra);
 
         return (string) $attrs;
@@ -240,7 +255,7 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
         $what = sprintf("hd.%s('%s')", $method, $action);
         [$component, $options, $driver] = $this->resolve($what, $options);
         [$url, $token, $endpointUrl] = $this->endpointCall('action', $component, $action);
-        $call = new ActionCall($method, $url, $component->getComponentId(), $this->targetId($component, $options), $options, $values, $component->hasState(), token: $token, endpointUrl: $endpointUrl);
+        $call = new ActionCall($method, $url, $component->getComponentId(), $this->targetId($component, $options), $options, $values, $component->hasState(), token: $token, endpointUrl: $endpointUrl, csrfToken: $this->currentCsrfToken());
 
         return $this->attributes($driver->callAttributes($call));
     }
@@ -256,7 +271,7 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
         [$component, $options, $driver] = $this->resolve($what, $options);
         // A POST: a component's state goes in the body, whatever its size.
         [$url, $token, $endpointUrl] = $this->endpointCall('render', $component, 'render');
-        $call = new ActionCall('post', $url, $component->getComponentId(), $this->targetId($component, $options), $options, carriesState: $component->hasState(), token: $token, endpointUrl: $endpointUrl);
+        $call = new ActionCall('post', $url, $component->getComponentId(), $this->targetId($component, $options), $options, carriesState: $component->hasState(), token: $token, endpointUrl: $endpointUrl, csrfToken: $this->currentCsrfToken());
 
         return $this->attributes($driver->listenAttributes($call, $event));
     }
@@ -361,6 +376,14 @@ final class HtmxExtensionProvider implements TemplateExtensionProvider
     private static function isOldForm(array $args): bool
     {
         return is_string($args[0] ?? $args['componentClass'] ?? null);
+    }
+
+    /** The CSRF token of the request that renders, or null when it has none. */
+    private function currentCsrfToken(): ?string
+    {
+        $token = $this->csrfToken !== null ? ($this->csrfToken)() : null;
+
+        return is_string($token) && $token !== '' ? $token : null;
     }
 
     private function endpoint(): string

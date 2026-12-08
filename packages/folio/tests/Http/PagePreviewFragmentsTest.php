@@ -146,15 +146,17 @@ final class PagePreviewFragmentsTest extends TestCase
         $gold = (string) $this->send('GET', '/folio/preview/page/post/p1?as=member:gold')->getBody();
         $pending = (string) $this->send('GET', '/folio/preview/page/post/p1?as=member:pending')->getBody();
 
-        $answer = $this->send('POST', $this->url($gold, 'members', 'hx-post'), ['HX-Request' => 'true']);
+        // As htmx sends a call: its URL, and the headers the driver wrote on it (the CSRF token, 0.104).
+        $this->assertSame($this->csrf, $this->headersOf($gold, 'members')['X-CSRF-Token'] ?? null, "the editor's session token: the browser posts with that session");
+        $answer = $this->send('POST', $this->url($gold, 'members', 'hx-post'), ['HX-Request' => 'true'] + $this->headersOf($gold, 'members'));
         $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
         $this->assertStringContainsString('welcome, member', (string) $answer->getBody(), 'a gold member\'s action');
-        $this->assertSame(403, $this->send('POST', $this->url($pending, 'members', 'hx-post'), ['HX-Request' => 'true'])->getStatusCode(), 'a pending member may not');
+        $this->assertSame(403, $this->send('POST', $this->url($pending, 'members', 'hx-post'), ['HX-Request' => 'true'] + $this->headersOf($pending, 'members'))->getStatusCode(), 'a pending member may not');
 
         // A write under the token is refused, and nothing is written.
         $notes = fn (): int => count($this->session->container()->get(DataManager::class)->queryType('note')->get()->items());
         $before = $notes();
-        $saved = $this->send('POST', $this->url($gold, 'save', 'hx-post'), ['HX-Request' => 'true']);
+        $saved = $this->send('POST', $this->url($gold, 'save', 'hx-post'), ['HX-Request' => 'true'] + $this->headersOf($gold, 'save'));
         $this->assertSame(403, $saved->getStatusCode());
         $this->assertStringContainsString('This preview does not change data.', (string) $saved->getBody());
         $this->assertSame($before, $notes());
@@ -171,12 +173,13 @@ final class PagePreviewFragmentsTest extends TestCase
         $preview = $this->send('GET', '/folio/preview/page/post/p1?as=member:gold');
         $this->assertSame(200, $preview->getStatusCode());
         $members = $this->url((string) $preview->getBody(), 'members', 'hx-post');
-        $this->assertSame(200, $this->send('POST', $members, ['HX-Request' => 'true'])->getStatusCode());
+        $headers = ['HX-Request' => 'true'] + $this->headersOf((string) $preview->getBody(), 'members');
+        $this->assertSame(200, $this->send('POST', $members, $headers)->getStatusCode());
         $this->assertSame(200, $this->send('GET', '/folio/preview/page/post/p1?as=staff:admin')->getStatusCode(), 'also as a stronger role');
 
         $this->session->container()->get(RoleStore::class)->put('staff', 'lead', null, [], ['site.view_as']);
 
-        $this->assertSame(403, $this->send('POST', $members, ['HX-Request' => 'true'])->getStatusCode(), 'site.view_as taken away ends the role view');
+        $this->assertSame(403, $this->send('POST', $members, $headers)->getStatusCode(), 'site.view_as taken away ends the role view');
         $this->assertSame(403, $this->send('GET', '/folio/preview/page/post/p1?as=member:gold')->getStatusCode());
     }
 
@@ -259,6 +262,18 @@ final class PagePreviewFragmentsTest extends TestCase
         $this->assertSame(1, preg_match('#class="' . $class . '"[^>]*' . $attribute . '="([^"]+)"#', $html, $m), "{$class} {$attribute} in: {$html}");
 
         return html_entity_decode($m[1], ENT_QUOTES);
+    }
+
+    /**
+     * The headers the driver wrote on the element with class $class (hx-headers), as htmx sends them.
+     *
+     * @return array<string, string>
+     */
+    private function headersOf(string $html, string $class): array
+    {
+        $this->assertSame(1, preg_match('#class="' . $class . '"[^>]*hx-headers="([^"]+)"#', $html, $m), "{$class} hx-headers in: {$html}");
+
+        return (array) json_decode(html_entity_decode($m[1], ENT_QUOTES), true);
     }
 
     private function tokenIn(string $html): string

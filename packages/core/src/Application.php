@@ -2758,6 +2758,8 @@ final class Application
                 renderer: $renderer,
                 debug: $debug->isDebug(),
                 log: $this->pageCacheLogger(),
+                // Every component call sends the CSRF token of the request that renders it (0.104).
+                csrfToken: $this->carriedCsrfToken(...),
             );
             $this->registerExtensionProvider($engine, $htmxProvider);
 
@@ -3678,6 +3680,33 @@ final class Application
     private static function carriedComponentPrefix(): string
     {
         return self::carriedLocalePrefix() . (Contexts::depth() > 0 ? Contexts::current()->request->scopePrefix ?? '' : '');
+    }
+
+    /**
+     * The CSRF token of the current render's request, the one CsrfMiddleware checks a post against:
+     * its session's token, else the stateless token when app.key allows it (a page without a
+     * session; the page cache stores it as the per-request value `csrf` and fills in each hit's
+     * own), else null. The session is the request's own also under a role view (whose render reads
+     * no session otherwise): the browser that sends the call still sends that session's cookie. A
+     * preview (rendered on a clean request) takes the staff session's token its PreviewGrant holds.
+     */
+    private function carriedCsrfToken(): ?string
+    {
+        $session = Contexts::depth() > 0 ? Contexts::current()->request?->request?->getAttribute(\Preflow\Core\Http\Session\SessionInterface::class) : null;
+        $token = $session instanceof \Preflow\Core\Http\Session\SessionInterface ? \Preflow\Core\Http\Csrf\CsrfToken::fromSession($session) : null;
+        if ($token !== null) {
+            return $token->getValue();
+        }
+        // A preview renders on a clean request; its calls are posted with the staff member's session.
+        $grant = Contexts::depth() > 0 ? Contexts::current()->get(\Preflow\Core\Context\Preview\PreviewGrant::class) : null;
+        if ($grant instanceof \Preflow\Core\Context\Preview\PreviewGrant && $grant->csrfToken() !== null) {
+            return $grant->csrfToken();
+        }
+        $stateless = $this->container->bound(\Preflow\Core\Http\Csrf\StatelessCsrfToken::class)
+            ? $this->container->get(\Preflow\Core\Http\Csrf\StatelessCsrfToken::class)
+            : null;
+
+        return $stateless instanceof \Preflow\Core\Http\Csrf\StatelessCsrfToken && $stateless->enabled() ? $stateless->issue() : null;
     }
 
     private function bootSession(): void

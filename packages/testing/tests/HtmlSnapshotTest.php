@@ -85,6 +85,16 @@ final class HtmlSnapshotTest extends TestCase
         }
     }
 
+    /** The CSRF token a component call sends in hx-headers (0.104): `{{csrf}}`; other headers stay. */
+    public function test_the_csrf_header_of_a_component_call_is_replaced(): void
+    {
+        $out = HtmlSnapshot::normalize('<button hx-post="/--component/action" hx-headers="{&quot;X-Tenant&quot;:&quot;acme&quot;,&quot;X-CSRF-Token&quot;:&quot;v1.20795.abc-_DEF&quot;}">+</button>'
+            . "<div hx-headers='{\"X-CSRF-Token\":\"0123abcd\"}'></div>");
+
+        $this->assertSame('<button hx-post="/--component/action" hx-headers="{&quot;X-Tenant&quot;:&quot;acme&quot;,&quot;X-CSRF-Token&quot;:&quot;{{csrf}}&quot;}">+</button>'
+            . "<div hx-headers='{\"X-CSRF-Token\":\"{{csrf}}\"}'></div>\n", $out);
+    }
+
     public function test_the_csrf_meta_with_content_before_name_is_replaced(): void
     {
         $out = HtmlSnapshot::normalize('<meta content="secret" name="csrf-token">');

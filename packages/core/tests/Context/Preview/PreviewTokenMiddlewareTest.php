@@ -126,8 +126,11 @@ final class PreviewTokenMiddlewareTest extends TestCase
         $app = $this->site();
         $visits = static fn (): int => count($app->container()->get(DataManager::class)->queryType('visit')->get()->items());
         $before = $visits();
+        // Component posts are checked for CSRF (0.104): the editor's page sends its session's token.
+        $this->session($app)->set('_csrf_token', str_repeat('c', 64));
+        $csrf = ['Sec-Fetch-Site' => 'same-origin', 'X-CSRF-Token' => str_repeat('c', 64)];
 
-        $response = $app->handle($this->request('/--component/save', $this->token($app, new RoleView('member', ['gold'])), method: 'POST'));
+        $response = $app->handle($this->request('/--component/save', $this->token($app, new RoleView('member', ['gold'])), method: 'POST', headers: $csrf));
 
         $this->assertSame(403, $response->getStatusCode());
         $this->assertStringContainsString('This preview does not change data.', (string) $response->getBody());
@@ -135,7 +138,7 @@ final class PreviewTokenMiddlewareTest extends TestCase
         $this->assertSame([], $app->container()->get(TransportFactory::class)->get('mail')->sent(), 'nothing was sent');
 
         // Proof: without the token the same request writes.
-        $this->assertSame(200, $app->handle($this->request('/--component/save', method: 'POST'))->getStatusCode());
+        $this->assertSame(200, $app->handle($this->request('/--component/save', method: 'POST', headers: $csrf))->getStatusCode());
         $this->assertSame($before + 1, $visits());
     }
 

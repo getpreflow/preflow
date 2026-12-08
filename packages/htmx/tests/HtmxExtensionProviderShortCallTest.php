@@ -841,6 +841,45 @@ final class HtmxExtensionProviderShortCallTest extends TestCase
         }
     }
 
+    /**
+     * Every component request the helpers write sends the CSRF token of the request that renders
+     * them (0.104): short post, get and on, and the old form's post and get. The token is read each
+     * time a call is written (the closure), so a page and an answer each carry their request's own.
+     */
+    public function test_rendered_components_send_the_csrf_header(): void
+    {
+        $token = 'session-token-of-this-request-0123456789';
+        $driver = new HtmxDriver(new ResponseHeaders(), true);
+        $hd = new HtmxExtensionProvider($driver, $this->tokens, renderer: $this->renderer, debug: true, csrfToken: static function () use (&$token): ?string {
+            return $token;
+        });
+        $class = ShortBox::class;
+        CallbackEngine::$templates['ShortBox'] = static fn (): string => '<b ' . $hd->post('add', ['row' => 1]) . '></b>'
+            . '<b ' . $hd->get('remove') . '></b>'
+            . '<b ' . $hd->on('saved') . '></b>'
+            . '<b ' . $hd->post('add', $class, 'Box-1', ['key' => 'a']) . '></b>'
+            . '<b ' . $hd->get('remove', $class, 'Box-1', ['key' => 'a']) . '></b>';
+        $html = $this->renderer->render($this->component(ShortBox::class, ['key' => 'a']));
+
+        preg_match_all('/<b ([^>]*)><\/b>/', $html, $elements);
+        $this->assertCount(5, $elements[1], $html);
+        foreach ($elements[1] as $n => $element) {
+            $attributes = self::attributes($element);
+            $this->assertSame([ActionCall::CSRF_HEADER => $token], json_decode($attributes['hx-headers'] ?? 'null', true), "call {$n}: {$element}");
+        }
+        $this->assertSame([], $this->errors);
+
+        // The next request (an action's answer) carries its own.
+        $token = 'the-next-requests-token-0123456789';
+        $html = $this->renderer->render($this->component(ShortBox::class, ['key' => 'b']));
+        $this->assertStringContainsString($token, $html);
+
+        // No token (no session, no usable app.key): no header.
+        $token = null;
+        $html = $this->renderer->render($this->component(ShortBox::class, ['key' => 'c']));
+        $this->assertStringNotContainsString('hx-headers', $html);
+    }
+
     /** hd.get keeps its token in the URL: props too large for it fail in debug, else are logged once and the page renders. */
     public function test_a_short_get_with_props_too_large_for_a_url(): void
     {

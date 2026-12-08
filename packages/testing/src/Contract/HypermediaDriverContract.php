@@ -543,6 +543,25 @@ abstract class HypermediaDriverContract extends TestCase
         }
     }
 
+    /**
+     * A call with the request's CSRF token (ActionCall::$csrfToken, @since 0.104.0) sends it: the
+     * token string is in the call's attributes, for a get, a post and a listening call. Component
+     * posts are checked for CSRF since 0.104; a driver sends it as ActionCall::CSRF_HEADER.
+     */
+    public function test_a_call_sends_the_csrf_token(): void
+    {
+        $driver = $this->driver;
+        if (!$driver instanceof DrivesComponentActions) {
+            $this->markTestSkipped('The driver does not drive component actions (DrivesComponentActions is optional).');
+        }
+        $csrf = 'contract-csrf-token-0123456789abcdef';
+        $call = static fn (string $method, string $path): ActionCall => new ActionCall($method, '/--component/' . $path . '?token=abc', 'Box-1', 'Box-1', ActionOptions::from([], true), csrfToken: $csrf);
+
+        foreach (['post' => $driver->callAttributes($call('post', 'action')), 'get' => $driver->callAttributes($call('get', 'action')), 'listen' => $driver->listenAttributes($call('post', 'render'), 'saved')] as $what => $attributes) {
+            $this->assertStringContainsString($csrf, implode(' ', $attributes), "the {$what} call sends the CSRF token (as " . ActionCall::CSRF_HEADER . '): the token string is in one of its attributes');
+        }
+    }
+
     public function test_listen_attributes_name_the_event(): void
     {
         $driver = $this->driver;

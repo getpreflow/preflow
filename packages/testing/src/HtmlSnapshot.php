@@ -21,7 +21,8 @@ final class HtmlSnapshot
 
     /**
      * Pattern => replacement, applied in order, before a site's own:
-     * - the CSRF token of a hidden `_csrf_token` input and of a csrf meta tag: `{{csrf}}`;
+     * - the CSRF token of a hidden `_csrf_token` input, of a csrf meta tag and of an `X-CSRF-Token`
+     *   JSON key (a component call's hx-headers, since 0.104): `{{csrf}}`;
      * - the component token of a `_component_token` input or JSON key (hx-vals), and of a `token=`
      *   query value in a component endpoint URL: `{{token}}`;
      * - the value of each `_state[<componentId>]` carrier input: `{{state}}`. The component id
@@ -36,6 +37,8 @@ final class HtmlSnapshot
         '/(<input\b(?=[^>]*\bname=(["\'])_csrf_token\2)[^>]*?\bvalue=)(["\'])(?:(?!\3).)*\3/' => '${1}${3}{{csrf}}${3}',
         // <meta name="csrf-token" content="…"> (or csrf_token, X-CSRF-TOKEN; content before or after)
         '/(<meta\b(?=[^>]*\bname=(["\'])[^"\']*csrf[^"\']*\2)[^>]*?\bcontent=)(["\'])(?:(?!\3).)*\3/i' => '${1}${3}{{csrf}}${3}',
+        // "X-CSRF-Token":"…" in hx-headers JSON (a component call's, 0.104), quotes plain or as &quot;
+        '/(' . self::Q . 'X-CSRF-Token' . self::Q . ':' . self::Q . ')' . self::VALUE . '(' . self::Q . ')/i' => '${1}{{csrf}}${2}',
         // <input … name="_component_token" … value="…">
         '/(<input\b(?=[^>]*\bname=(["\'])_component_token\2)[^>]*?\bvalue=)(["\'])(?:(?!\3).)*\3/' => '${1}${3}{{token}}${3}',
         // "_component_token":"…" in hx-vals JSON, quotes plain or as &quot;

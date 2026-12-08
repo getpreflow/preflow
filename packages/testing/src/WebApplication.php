@@ -111,7 +111,9 @@ final class WebApplication
      * $app with the neutral fields: $params as the form fields, the state, the token (`_component_token`,
      * in the body since 0.88, as the page's post call sends it), and `_values` or `_region` when
      * $params has them under those names. The component is the one of $componentClass
-     * with $key (as `key` in its props); a component without state needs no carrier.
+     * with $key (as `key` in its props); a component without state needs no carrier. Since 0.104
+     * the call sends the CSRF token the page's calls carry (csrfTokenFrom(), X-CSRF-Token) and
+     * Sec-Fetch-Site: same-origin, as a browser does; a page without a token fails the test.
      *
      *     $page = (string) $app->handle($request)->getBody();
      *     $answer = WebApplication::componentAction(WebApplication::boot($basePath), $page, Tally::class, 'bump', ['by' => 2]);
@@ -166,13 +168,23 @@ final class WebApplication
             $body[DrivesComponentActions::STATE_FIELD] = [$id => $state];
         }
 
+        // The CSRF token the driver wrote into the page's calls (0.104: component calls are checked).
+        $csrf = self::csrfTokenFrom($pageHtml);
+        if ($csrf === null) {
+            Assert::fail(sprintf(
+                "The page has no CSRF token for component calls: no element of it carries %s in its hx-headers, which the driver writes into every call it renders. Pass the HTML of the page (or an action's answer) that shows %s's calls; it carries the token when the page was rendered with a session or a usable app.key.",
+                ActionCall::CSRF_HEADER,
+                $componentClass,
+            ));
+        }
+
         // In the body, as the page's post call sends it (0.88).
         $body[ActionCall::TOKEN_FIELD] = $container->get(ComponentToken::class)->encodeFor($component, $action);
-        // As the browser's htmx call sends them: a call under a scope prefix is not CSRF-exempt by its
-        // path, so it passes on its origin (Sec-Fetch-Site) like a real one.
+        // As the browser's htmx call sends them: the page's CSRF token, and the origin signal.
         $request = (new ServerRequest('POST', 'http://localhost' . $localePrefix . $scopePrefix . '/--component/action'))
             ->withHeader('HX-Request', 'true')
             ->withHeader('Sec-Fetch-Site', 'same-origin')
+            ->withHeader(ActionCall::CSRF_HEADER, $csrf)
             ->withParsedBody($body);
         if ($cookies !== []) {
             $request = $request
@@ -185,6 +197,49 @@ final class WebApplication
         }
 
         return $app->handle($request);
+    }
+
+    /**
+     * The CSRF token the page's component calls send (ActionCall::CSRF_HEADER in the hx-headers the
+     * htmx driver writes into every call), or null when $html has none. A call element's (hx-post or
+     * hx-get to a component URL) comes first; else any element's, e.g. a site's own on <body>.
+     *
+     * @since 0.104.0
+     */
+    public static function csrfTokenFrom(string $html): ?string
+    {
+        if (trim($html) === '') {
+            return null;
+        }
+        $document = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+        $other = null;
+        foreach ((new \DOMXPath($document))->query('//*[@hx-headers or @data-hx-headers]') ?: [] as $element) {
+            \assert($element instanceof \DOMElement);
+            $headers = json_decode($element->getAttribute('hx-headers') ?: $element->getAttribute('data-hx-headers'), true);
+            $token = null;
+            foreach (is_array($headers) ? $headers : [] as $name => $value) {
+                if (is_string($value) && $value !== '' && strcasecmp((string) $name, ActionCall::CSRF_HEADER) === 0) {
+                    $token = $value;
+                }
+            }
+            if ($token === null) {
+                continue;
+            }
+            $url = $element->getAttribute('hx-post') ?: $element->getAttribute('hx-get') ?: $element->getAttribute('data-hx-post') ?: $element->getAttribute('data-hx-get');
+            if (\Preflow\Core\Http\ComponentPath::isComponentCall((string) parse_url($url, PHP_URL_PATH))) {
+                return $token;
+            }
+            $other ??= $token;
+        }
+
+        return $other;
     }
 
     /**

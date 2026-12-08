@@ -167,10 +167,10 @@ final class WebApplicationTest extends TestCase
         $this->assertNotNull($next, 'the answer carries the new state');
         $this->assertNull(WebApplication::stateFrom($page, 'Nope-00000000'));
 
-        // The next page is the answer's state in the old page's place.
+        // The next call is made from the answer: its state update and its calls (with their CSRF token).
         $again = (string) WebApplication::componentAction(
             WebApplication::boot($this->dir),
-            '<input type="hidden" id="preflow-state--' . $id . '" name="_state[' . $id . ']" value="' . htmlspecialchars($next) . '">',
+            $first,
             Tally::class,
             'bump',
             ['by' => 5],
@@ -184,10 +184,12 @@ final class WebApplicationTest extends TestCase
     {
         $app = WebApplication::boot($this->dir);
 
-        $answer = (string) WebApplication::componentAction($app, '<p>no carrier needed</p>', Greeter::class, 'greet', ['name' => 'Ada'], props: ['greeting' => 'Hello'])->getBody();
+        // No carrier needed: any page of the app with a call gives the CSRF token.
+        $page = $this->page();
+        $answer = (string) WebApplication::componentAction($app, $page, Greeter::class, 'greet', ['name' => 'Ada'], props: ['greeting' => 'Hello'])->getBody();
         $this->assertStringContainsString('Hello, Ada', $answer, 'the prop and the param');
 
-        $keyed = (string) WebApplication::componentAction(WebApplication::boot($this->dir), '', Greeter::class, 'greet', ['name' => 'Bo'], 'k1', props: ['greeting' => 'Hi'])->getBody();
+        $keyed = (string) WebApplication::componentAction(WebApplication::boot($this->dir), $page, Greeter::class, 'greet', ['name' => 'Bo'], 'k1', props: ['greeting' => 'Hi'])->getBody();
         $this->assertStringContainsString('Hi, Bo', $keyed);
         $this->assertStringContainsString('Greeter-', $keyed);
         $this->assertStringContainsString('-k1', $keyed, 'the key is part of the id');
@@ -198,9 +200,10 @@ final class WebApplicationTest extends TestCase
     {
         file_put_contents($this->dir . '/config/app.php', "<?php\nreturn ['name'=>'t','debug'=>0,'engine'=>'twig','key'=>'web-application-test-key-0123456','url'=>'https://example.com','locale'=>'en'];\n");
         file_put_contents($this->dir . '/config/i18n.php', "<?php\nreturn ['default'=>'en','available'=>['en','de']];\n");
+        $page = $this->page();
         $app = WebApplication::boot($this->dir);
 
-        $answer = WebApplication::componentAction($app, '', Greeter::class, 'greet', ['name' => 'Eva'], localePrefix: '/de', props: ['greeting' => 'Hallo']);
+        $answer = WebApplication::componentAction($app, $page, Greeter::class, 'greet', ['name' => 'Eva'], localePrefix: '/de', props: ['greeting' => 'Hallo']);
 
         $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
         $this->assertStringContainsString('Hallo, Eva', (string) $answer->getBody());
@@ -209,11 +212,12 @@ final class WebApplicationTest extends TestCase
     #[RunInSeparateProcess]
     public function test_an_action_sees_the_cookies_it_is_given(): void
     {
-        $with = (string) WebApplication::componentAction(WebApplication::boot($this->dir), '', Visitor::class, 'hello', cookies: ['visitor' => 'ada', 'theme' => 'dark'])->getBody();
+        $page = $this->page();
+        $with = (string) WebApplication::componentAction(WebApplication::boot($this->dir), $page, Visitor::class, 'hello', cookies: ['visitor' => 'ada', 'theme' => 'dark'])->getBody();
         $this->assertStringContainsString('Visitor ada', $with);
         $this->assertStringContainsString('header visitor=ada; theme=dark', $with, 'the Cookie header carries them as a browser sends them');
 
-        $without = (string) WebApplication::componentAction(WebApplication::boot($this->dir), '', Visitor::class, 'hello')->getBody();
+        $without = (string) WebApplication::componentAction(WebApplication::boot($this->dir), $page, Visitor::class, 'hello')->getBody();
         $this->assertStringContainsString('Visitor none / header ', $without, 'no cookies by default');
     }
 
@@ -251,9 +255,9 @@ final class WebApplicationTest extends TestCase
         $this->assertIsArray($body);
         $this->assertGreaterThan(6000, strlen($body['_component_token']), 'the token carries the props');
 
-        // As htmx sends it: the hx-vals as the form body, to the URL of hx-post.
+        // As htmx sends it: the hx-vals as the form body, the hx-headers as headers, to the URL of hx-post.
         $answer = WebApplication::boot($this->dir)->handle(
-            (new ServerRequest('POST', 'https://example.com' . $attributes['hx-post'], ['HX-Request' => 'true']))->withParsedBody($body),
+            (new ServerRequest('POST', 'https://example.com' . $attributes['hx-post'], ['HX-Request' => 'true'] + json_decode($attributes['hx-headers'], true)))->withParsedBody($body),
         );
         $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
         $this->assertStringContainsString('Saved 6000 characters, params: tag', (string) $answer->getBody(), 'the action ran with its props; _component_token is no param');
@@ -268,7 +272,7 @@ final class WebApplicationTest extends TestCase
         $note->setProps(['text' => 'short']);
         $token = $app->container()->get(\Preflow\Htmx\ComponentToken::class)->encodeFor($note, 'save');
 
-        $answer = $app->handle((new ServerRequest('POST', 'http://localhost/--component/action?token=' . urlencode($token), ['HX-Request' => 'true']))
+        $answer = $app->handle((new ServerRequest('POST', 'http://localhost/--component/action?token=' . urlencode($token), ['HX-Request' => 'true', 'Sec-Fetch-Site' => 'same-origin']))
             ->withParsedBody(['tag' => 'y']));
 
         $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
@@ -279,7 +283,7 @@ final class WebApplicationTest extends TestCase
     #[RunInSeparateProcess]
     public function test_component_action_sends_the_token_in_the_body(): void
     {
-        $answer = WebApplication::componentAction(WebApplication::boot($this->dir), '', Note::class, 'save', ['tag' => 'y'], props: ['text' => str_repeat('x', 6000)]);
+        $answer = WebApplication::componentAction(WebApplication::boot($this->dir), $this->page(), Note::class, 'save', ['tag' => 'y'], props: ['text' => str_repeat('x', 6000)]);
 
         $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
         $this->assertStringContainsString('Saved 6000 characters, params: tag', (string) $answer->getBody(), '_component_token is no param');
@@ -309,12 +313,50 @@ final class WebApplicationTest extends TestCase
         $this->assertArrayHasKey(\Preflow\Core\Http\Hypermedia\ActionCall::TOKEN_FIELD, $vals);
         $this->assertArrayNotHasKey('_token', $vals, "the call's token never takes the site's field name");
 
-        // As htmx sends it: the form's fields, then the hx-vals over them.
+        // As htmx sends it: the form's fields, then the hx-vals over them; the page's CSRF token.
+        $csrf = WebApplication::csrfTokenFrom($page);
+        $this->assertNotNull($csrf);
         $answer = WebApplication::boot($this->dir)->handle(
-            (new ServerRequest('POST', 'https://example.com' . $attributes['hx-post'], ['HX-Request' => 'true']))
+            (new ServerRequest('POST', 'https://example.com' . $attributes['hx-post'], ['HX-Request' => 'true', 'X-CSRF-Token' => $csrf]))
                 ->withParsedBody(array_replace(['_token' => 'site-form-token'], $vals)),
         );
         $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
         $this->assertStringContainsString('Sent with form token site-form-token', (string) $answer->getBody());
+    }
+
+    /**
+     * componentAction() sends the CSRF token the page's calls carry, as the browser does (0.104):
+     * with a session the call passes on it, and fails on another one.
+     */
+    #[RunInSeparateProcess]
+    public function test_component_action_sends_the_pages_csrf_token(): void
+    {
+        file_put_contents($this->dir . '/config/auth.php', "<?php\nreturn ['session' => ['cookie' => 'webapp_test', 'secure' => false]];\n");
+        $app = $this->statefulApp();
+        $page = (string) $app->handle(new ServerRequest('GET', 'https://example.com/tally'))->getBody();
+        $session = $app->container()->get(\Preflow\Core\Http\Session\SessionInterface::class);
+        $token = WebApplication::csrfTokenFrom($page);
+        $this->assertSame(\Preflow\Core\Http\Csrf\CsrfToken::fromSession($session)?->getValue(), $token, "the session's token, read from the page");
+
+        // The same app: one PHP session per process, resumed by its cookie.
+        $cookies = ['webapp_test' => $session->getId()];
+        $answer = WebApplication::componentAction($app, $page, Tally::class, 'bump', ['by' => 3], cookies: $cookies);
+        $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
+        $this->assertStringContainsString('Tally 7', (string) $answer->getBody());
+
+        $forged = str_replace((string) $token, str_repeat('0', 64), $page);
+        $this->assertSame(403, WebApplication::componentAction($app, $forged, Tally::class, 'bump', cookies: $cookies)->getStatusCode(), 'another token is refused');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_component_action_needs_a_page_with_a_csrf_token(): void
+    {
+        try {
+            WebApplication::componentAction(WebApplication::boot($this->dir), '<p>no calls here</p>', Greeter::class, 'greet', props: ['greeting' => 'Hi']);
+            $this->fail('A page without a CSRF token must fail.');
+        } catch (\PHPUnit\Framework\AssertionFailedError $e) {
+            $this->assertStringContainsString('no CSRF token', $e->getMessage());
+            $this->assertStringContainsString('X-CSRF-Token', $e->getMessage());
+        }
     }
 }

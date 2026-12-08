@@ -70,7 +70,8 @@ final class HypermediaDriverConfigTest extends TestCase
     private function bump(Application $app, array $headers): ResponseInterface
     {
         $request = (new Psr17Factory())->createServerRequest('POST', 'http://localhost/--component/action')
-            ->withParsedBody(['token' => (new ComponentToken(self::KEY))->encode(PhtmlCounter::class, ['count' => 2], 'bump')]);
+            ->withParsedBody(['token' => (new ComponentToken(self::KEY))->encode(PhtmlCounter::class, ['count' => 2], 'bump')])
+            ->withHeader('Sec-Fetch-Site', 'same-origin'); // as a browser sends it: component posts are checked for CSRF (0.104)
         foreach ($headers as $name => $value) {
             $request = $request->withHeader($name, $value);
         }

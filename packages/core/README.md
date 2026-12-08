@@ -750,7 +750,6 @@ never issued nor accepted (such requests are refused), and debug mode logs a war
 **Not checked:**
 
 - requests with an `Authorization` header and no cookie (API clients: nothing ambient to use);
-- `/--component/` (component actions carry signed tokens of their own);
 - routes marked `#[CsrfExempt('why')]`, on a controller class (all its routes) or one route
   method. The reason is required:
 
@@ -776,11 +775,39 @@ dispatches that match instead of matching again). A middleware added later that 
 URI of a POST therefore no longer changes which route runs: the Kernel dispatches the route
 the CSRF check matched.
 
+**Component calls (0.104).** A component action is a post like any other, so it is checked like
+any other. Its signed token only says which action of which component runs; it is not tied to the
+visitor, and the values a call sends are not signed. Before 0.104 `/--component/` was exempt, and
+a forged post from another site was stopped only by the browser's SameSite cookies. Now the
+hypermedia driver sends the CSRF token of the request that rendered the call, as the
+`X-CSRF-Token` header (`ActionCall::CSRF_HEADER`), with every component call. htmx does it through
+`hx-headers` on each call element, so the answer of an action carries the token for the next call
+too, and a page from the page cache carries the token of each hit (the per-request value `csrf`).
+Lazy parts and other `GET` calls are never checked.
+
+A driver of your own must do the same: send `ActionCall::$csrfToken` as `X-CSRF-Token` with
+every call it writes (see preflow/htmx, "A driver that runs component actions").
+
+A site that cannot send the header yet (hand-written `hx-post` to a component URL, a client of its
+own) can opt out for now. Listing the endpoint's prefix exempts every component call, also under a
+locale or a scope prefix (`/de/--component/…`, `/t/acme/--component/…`):
+
+```php
+// config/csrf.php
+return [
+    'exempt' => ['/--component/'],
+];
+```
+
+When a component post comes from a page whose session has expired, it gets the expired-session
+answer below; htmx receives a `204` with `HX-Refresh: true` and reloads the page, which then shows
+the "session had expired" warning.
+
 **Config** (`config/csrf.php`, optional; a missing file means the defaults):
 
 ```php
 return [
-    'exempt' => [],          // path prefixes without a check, added to '/--component/'
+    'exempt' => [],          // path prefixes without a check; '/--component/' exempts every component call
     'trusted_origins' => [], // other origins allowed to post, e.g. 'https://stage.example.com'
     'sign_in_paths' => [],   // sign-in forms of the site; packages register their own
     'forget_input' => [],    // forms whose fields are never kept after an expired session (0.78)

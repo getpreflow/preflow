@@ -168,7 +168,7 @@ final class AuthGuardsBootTest extends TestCase
         $app = $this->boot(['staff' => ['class' => HeaderGuard::class, 'provider' => 'users', 'population' => 'staff']]);
         $token = (new ComponentToken(self::KEY))->encode(PipelineCounter::class, [], 'bump');
         $app->handle((new Psr17Factory())->createServerRequest('POST', '/--component/action')
-            ->withParsedBody(['token' => $token])->withHeader('X-User', $this->idOf('admin@site.test')));
+            ->withParsedBody(['token' => $token])->withHeader('X-User', $this->idOf('admin@site.test'))->withHeader('Sec-Fetch-Site', 'same-origin'));
 
         $this->assertNotNull(PipelineCounter::$seen?->getAttribute(\Preflow\Auth\Authenticatable::class));
     }

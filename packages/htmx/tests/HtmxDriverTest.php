@@ -546,4 +546,51 @@ final class HtmxDriverTest extends TestCase
         $this->assertStringContainsString('Box-1', $lines[0]);
         $this->assertStringContainsString('Box-2', $lines[1]);
     }
+
+    /** A call sends the request's CSRF token as X-CSRF-Token (hx-headers), since 0.104. */
+    public function test_a_call_sends_the_csrf_token_in_its_headers(): void
+    {
+        $token = 'v1.123.' . str_repeat('a', 43);
+        foreach (['post', 'get'] as $method) {
+            $attributes = $this->driver->callAttributes(new ActionCall($method, '/--component/action?token=t', 'Box-1', 'Box-1', ActionOptions::from([], true), csrfToken: $token));
+            $this->assertSame([ActionCall::CSRF_HEADER => $token], json_decode($attributes['hx-headers'], true), $method);
+            // htmx merges hx-headers of every ancestor (the element's own keys first) and never
+            // disinherits them: an app's own headers on <body> still go with the call.
+            $this->assertStringNotContainsString('hx-headers', $attributes['hx-disinherit'], $method);
+        }
+        $listen = $this->driver->listenAttributes(new ActionCall('post', '/--component/render?token=t', 'Box-1', 'Box-1', ActionOptions::from([], true), csrfToken: $token), 'saved');
+        $this->assertSame([ActionCall::CSRF_HEADER => $token], json_decode($listen['hx-headers'], true), 'a refresh too');
+
+        $this->assertArrayNotHasKey('hx-headers', $this->call([]), 'no token, no header');
+    }
+
+    public function test_the_csrf_header_joins_the_calls_own_hx_headers(): void
+    {
+        $token = 'v1.123.' . str_repeat('b', 43);
+        $call = static fn (mixed $headers, ?string $csrf = null): ActionCall => new ActionCall('post', '/a?token=t', 'Box-1', 'Box-1', ActionOptions::from(['htmx' => ['hx-headers' => $headers]], true), csrfToken: $csrf ?? $token);
+
+        $this->assertSame(['X-Tenant' => 'acme', ActionCall::CSRF_HEADER => $token], json_decode($this->driver->callAttributes($call(['X-Tenant' => 'acme']))['hx-headers'], true), 'a map');
+        $this->assertSame(['X-Tenant' => 'acme', ActionCall::CSRF_HEADER => $token], json_decode($this->driver->callAttributes($call('{"X-Tenant":"acme"}'))['hx-headers'], true), 'JSON text');
+        $this->assertSame([ActionCall::CSRF_HEADER => $token], json_decode($this->driver->callAttributes($call([ActionCall::CSRF_HEADER => 'stale-token-0123']))['hx-headers'], true), "the request's token wins");
+
+        // A value that is no JSON object (js:) can't take the token: refused in debug, kept and logged otherwise.
+        try {
+            (new HtmxDriver(new ResponseHeaders(), true))->callAttributes($call('js:{a: 1}'));
+            $this->fail('an hx-headers that cannot take the token passed in debug');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('hx-headers', $e->getMessage());
+            $this->assertStringContainsString(ActionCall::CSRF_HEADER, $e->getMessage());
+        }
+        $lines = [];
+        $quiet = new HtmxDriver(new ResponseHeaders(), false, static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        });
+        $this->assertSame('js:{a: 1}', $quiet->callAttributes($call('js:{a: 1}'))['hx-headers']);
+        $this->assertCount(1, $lines);
+        $this->assertStringContainsString(ActionCall::CSRF_HEADER, $lines[0]);
+
+        // Without a token the escape hatch's value goes through as given.
+        $none = new ActionCall('post', '/a?token=t', 'Box-1', 'Box-1', ActionOptions::from(['htmx' => ['hx-headers' => 'js:{a: 1}']], true));
+        $this->assertSame('js:{a: 1}', $this->driver->callAttributes($none)['hx-headers']);
+    }
 }

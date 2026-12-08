@@ -60,7 +60,7 @@ final class ComponentLocalePrefixTest extends TestCase
         $token = (new ComponentToken(self::KEY))->encode(PipelineCounter::class, ['count' => 1], 'bump');
 
         return $this->app()->handle((new Psr17Factory())->createServerRequest('POST', $path)
-            ->withParsedBody(['token' => $token])->withHeader('HX-Request', 'true'));
+            ->withParsedBody(['token' => $token])->withHeader('HX-Request', 'true')->withHeader('Sec-Fetch-Site', 'same-origin'));
     }
 
     #[RunInSeparateProcess]

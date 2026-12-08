@@ -243,7 +243,8 @@ final class PreviewToken
     /**
      * $ctx (the preview's context) with a PreviewGrant whose token is issued to the staff request's
      * primary identity and its guard (its RenderContext attribute's viewer, else the current
-     * render's) in its session (its SessionInterface attribute), for $requires.
+     * render's) in its session (its SessionInterface attribute), for $requires. The grant also holds
+     * that session's CSRF token (since 0.104), which the preview's component calls send.
      *
      * @param list<string> $requires the permissions the staff member was checked for (a role view: PreviewGate::VIEW_AS among them)
      *
@@ -264,7 +265,11 @@ final class PreviewToken
             throw new \LogicException('A preview token is issued to a signed-in staff member; nobody is signed in.');
         }
 
-        return $ctx->with(new PreviewGrant($this->issue($ctx, $session->getId(), $guard, $issuer, $requires)));
+        // The session's CSRF token too: the preview's component calls are posted with this session (0.104).
+        return $ctx->with(new PreviewGrant(
+            $this->issue($ctx, $session->getId(), $guard, $issuer, $requires),
+            \Preflow\Core\Http\Csrf\CsrfToken::fromSession($session)?->getValue(),
+        ));
     }
 
     /**

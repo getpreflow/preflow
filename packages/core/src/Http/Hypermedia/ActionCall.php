@@ -26,6 +26,17 @@ final readonly class ActionCall
     public const string TOKEN_FIELD = '_component_token';
 
     /**
+     * The request header a call sends $csrfToken in. Component calls are checked for CSRF like
+     * every other post (since 0.104): the component token proves which action runs, not that the
+     * visitor's own page asked for it. Every driver that drives component actions sends the header
+     * with every call that has a $csrfToken; it is the header CsrfMiddleware reads besides the
+     * `_csrf_token` form field.
+     *
+     * @since 0.104.0
+     */
+    public const string CSRF_HEADER = 'X-CSRF-Token';
+
+    /**
      * @param string $method `get` or `post`
      * @param string $url the component endpoint's URL with the action's token (also when $token is
      *        set: a driver written before 0.88 uses it as it is)
@@ -42,6 +53,11 @@ final readonly class ActionCall
      * @param string|null $endpointUrl $url without the token (with every other parameter it has,
      *        e.g. a preview's): the URL a driver writes when it sends $token in the body. Given
      *        together with $token (@since 0.88.0)
+     * @param string|null $csrfToken the CSRF token of the request that renders the call (the
+     *        session's, or the stateless one of a page without a session): the driver sends it as
+     *        CSRF_HEADER with the call's request, so the call passes the CSRF check. On a page the
+     *        page cache stores it is the per-request value `csrf`, filled in on every hit. Null: the
+     *        request has none (no session, no usable app.key) (@since 0.104.0)
      */
     public function __construct(
         public string $method,
@@ -53,6 +69,7 @@ final readonly class ActionCall
         public bool $carriesState = true,
         public ?string $token = null,
         public ?string $endpointUrl = null,
+        public ?string $csrfToken = null,
     ) {
         if ($method !== 'get' && $method !== 'post') {
             throw new \InvalidArgumentException(sprintf("An action call's method is 'get' or 'post', not '%s'.", $method));

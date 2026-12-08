@@ -14,7 +14,7 @@ final class CsrfConfigTest extends TestCase
     {
         $config = CsrfConfig::fromFile(sys_get_temp_dir() . '/no-such-csrf-config-' . bin2hex(random_bytes(4)) . '.php');
 
-        $this->assertSame(['/--component/'], $config->exempt);
+        $this->assertSame([], $config->exempt);
         $this->assertSame([], $config->trustedOrigins);
         $this->assertSame([], $config->signInPaths);
         $this->assertSame([], $config->forgetInput);
@@ -41,7 +41,7 @@ final class CsrfConfigTest extends TestCase
         $this->assertFalse($config->forgetsInputOf('/contacts'));
     }
 
-    public function test_exempt_adds_to_the_component_prefix(): void
+    public function test_exempt_lists_only_what_the_site_names(): void
     {
         $file = sys_get_temp_dir() . '/csrf_config_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents($file, "<?php\nreturn ['exempt' => ['/hooks/']];\n");
@@ -52,7 +52,7 @@ final class CsrfConfigTest extends TestCase
             unlink($file);
         }
 
-        $this->assertSame(['/--component/', '/hooks/'], $config->exempt);
+        $this->assertSame(['/hooks/'], $config->exempt);
     }
 
     public function test_sign_in_paths_match_exactly_ignoring_a_trailing_slash(): void

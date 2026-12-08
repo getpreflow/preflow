@@ -165,12 +165,16 @@ final class CsrfMiddleware implements MiddlewareInterface
 
     private function isExempt(string $path): bool
     {
-        foreach ([CsrfConfig::COMPONENT_PREFIX, ...$this->config->exempt] as $prefix) {
+        foreach ($this->config->exempt as $prefix) {
             if ($prefix === '') {
                 continue;
             }
             // Whole segments: '/hooks' covers /hooks and /hooks/stripe, not /hookshot.
             $prefix = rtrim($prefix, '/');
+            // The site opted out for component calls: every one, also under a locale or scope prefix.
+            if ($prefix === rtrim(CsrfConfig::COMPONENT_PREFIX, '/') && \Preflow\Core\Http\ComponentPath::isComponentCall($path)) {
+                return true;
+            }
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return true;
             }

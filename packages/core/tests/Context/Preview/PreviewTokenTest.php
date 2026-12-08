@@ -397,6 +397,28 @@ final class PreviewTokenTest extends TestCase
         $this->assertFalse(ContextFactory::forTest()->with($grant)->isPublicDefault());
     }
 
+    /**
+     * grant() keeps the staff session's CSRF token (0.104): the preview renders on a clean request,
+     * but its component calls are posted with that session. It never survives serialize().
+     */
+    public function test_a_grant_holds_the_staff_sessions_csrf_token(): void
+    {
+        $session = new ArraySession();
+        $session->start();
+        $csrf = \Preflow\Core\Http\Csrf\CsrfToken::generate($session)->getValue();
+        $staff = ContextFactory::forTest()->as(new \Preflow\Core\Context\Viewer(['staff' => $this->editor()], 'staff'))->admin('en');
+        $request = (new ServerRequest('GET', 'http://localhost/admin/preview'))
+            ->withAttribute(SessionInterface::class, $session)
+            ->withAttribute(RenderContext::class, $staff);
+
+        $granted = Contexts::run($staff, fn (): RenderContext => $this->tokens()->grant($this->previewContext(), $request, ['page.edit']));
+
+        $this->assertSame($csrf, $granted->get(PreviewGrant::class)?->csrfToken());
+        $this->assertNull(unserialize(serialize($granted))->get(PreviewGrant::class)?->csrfToken(), 'never serialized');
+        $this->assertStringNotContainsString($csrf, print_r($granted->get(PreviewGrant::class), true), 'masked in a dump');
+        $this->assertNull((new PreviewGrant('v1.x.y.z'))->csrfToken(), 'none unless given');
+    }
+
     /** grant(): the issuer and session come from the staff request; the context gets the grant. */
     /** Task 22 M2: the key belongs to one signer; a clone would hold none. */
     public function test_a_signer_cannot_be_cloned(): void

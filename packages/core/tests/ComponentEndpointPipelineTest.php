@@ -50,13 +50,21 @@ final class ComponentEndpointPipelineTest extends TestCase
         file_put_contents($this->dir . '/config/auth.php', "<?php\nreturn " . var_export(['session' => $session], true) . ";\n");
     }
 
-    private function action(string $token, array $body = []): ResponseInterface
+    /**
+     * A component post as a browser's htmx call sends it: with its origin signal (Sec-Fetch-Site).
+     * Component posts are checked for CSRF since 0.104; these come without a session cookie.
+     */
+    private function action(string $token, array $body = [], array $headers = ['Sec-Fetch-Site' => 'same-origin']): ResponseInterface
     {
         $app = Application::create($this->dir);
         $app->boot();
+        $request = (new Psr17Factory())->createServerRequest('POST', '/--component/action')
+            ->withParsedBody($body + ['token' => $token])->withHeader('HX-Request', 'true');
+        foreach ($headers as $name => $value) {
+            $request = $request->withHeader($name, $value);
+        }
 
-        return $app->handle((new Psr17Factory())->createServerRequest('POST', '/--component/action')
-            ->withParsedBody($body + ['token' => $token])->withHeader('HX-Request', 'true'));
+        return $app->handle($request);
     }
 
     private function token(string $action = 'bump'): string
@@ -77,10 +85,11 @@ final class ComponentEndpointPipelineTest extends TestCase
     }
 
     #[RunInSeparateProcess]
-    public function test_component_post_needs_no_csrf_token(): void
+    public function test_component_post_is_checked_for_csrf(): void
     {
         $this->auth(null); // session (and CSRF) on every path
-        $this->assertSame(200, $this->action($this->token())->getStatusCode());
+        $this->assertSame(200, $this->action($this->token())->getStatusCode(), 'a first visit (no session cookie yet) passes on its origin');
+        $this->assertSame(403, $this->action($this->token(), headers: [])->getStatusCode(), 'without an origin signal or a token: refused (0.104)');
     }
 
     #[RunInSeparateProcess]

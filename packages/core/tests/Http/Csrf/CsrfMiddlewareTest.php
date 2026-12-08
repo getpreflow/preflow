@@ -43,13 +43,6 @@ final class CsrfMiddlewareTest extends TestCase
 
     public function test_exempt_prefix_passes(): void
     {
-        $request = $this->post('/--component/render', ['Sec-Fetch-Site' => 'cross-site']);
-
-        $this->assertSame(200, $this->middleware()->process($request, $this->app())->getStatusCode());
-    }
-
-    public function test_component_prefix_is_exempt_whatever_the_config_lists(): void
-    {
         $middleware = new CsrfMiddleware(
             new CsrfConfig(exempt: ['/hooks/']),
             new OriginCheck('https://example.com'),
@@ -61,10 +54,77 @@ final class CsrfMiddlewareTest extends TestCase
             null,
         );
 
-        foreach (['/--component/action', '/hooks/stripe'] as $path) {
-            $this->assertSame(200, $middleware->process($this->post($path, ['Sec-Fetch-Site' => 'cross-site']), $this->app())->getStatusCode());
-        }
+        $this->assertSame(200, $middleware->process($this->post('/hooks/stripe', ['Sec-Fetch-Site' => 'cross-site']), $this->app())->getStatusCode());
         $this->assertRefused('origin', fn () => $middleware->process($this->post('/contact', ['Sec-Fetch-Site' => 'cross-site']), $this->app()));
+    }
+
+    // --- 1b. component calls (checked since 0.104) ---
+
+    public function test_component_post_without_token_is_refused_with_a_session(): void
+    {
+        $session = $this->liveSession();
+        $middleware = $this->middleware();
+
+        foreach (['/--component/action', '/--component/render', '/de/--component/action', '/t/acme/--component/action'] as $path) {
+            $this->assertRefused('token', fn () => $middleware->process(
+                $this->withSession($this->post($path . '?token=abc', ['Sec-Fetch-Site' => 'same-origin', 'HX-Request' => 'true']), $session),
+                $this->app(),
+            ));
+        }
+        // A forged cross-site post is refused on its origin, whatever it carries.
+        $this->assertRefused('origin', fn () => $middleware->process(
+            $this->withSession($this->post('/--component/action?token=abc', ['Sec-Fetch-Site' => 'cross-site']), $session),
+            $this->app(),
+        ));
+    }
+
+    public function test_component_post_with_token_passes(): void
+    {
+        $session = $this->liveSession();
+        $token = (string) CsrfToken::fromSession($session)?->getValue();
+        $middleware = $this->middleware();
+
+        foreach (['/--component/action', '/de/--component/action', '/t/acme/--component/action'] as $path) {
+            $request = $this->withSession($this->post($path . '?token=abc', ['Sec-Fetch-Site' => 'same-origin', 'HX-Request' => 'true', 'X-CSRF-Token' => $token]), $session);
+            $this->assertSame(200, $middleware->process($request, $this->app())->getStatusCode(), $path);
+        }
+    }
+
+    public function test_component_post_is_exempt_when_the_site_lists_it(): void
+    {
+        $config = CsrfConfig::fromArray(['exempt' => [CsrfConfig::COMPONENT_PREFIX]]);
+        $middleware = new CsrfMiddleware(
+            $config,
+            new OriginCheck('https://example.com'),
+            $this->stateless(),
+            new CsrfSignInPaths(),
+            self::COOKIE,
+            null,
+            null,
+            null,
+        );
+        $session = $this->liveSession();
+
+        // Every component call, also under a locale or a scope prefix; nothing else.
+        foreach (['/--component/action', '/de/--component/action', '/t/acme/--component/render'] as $path) {
+            $request = $this->withSession($this->post($path . '?token=abc', ['Sec-Fetch-Site' => 'cross-site']), $session);
+            $this->assertSame(200, $middleware->process($request, $this->app())->getStatusCode(), $path);
+        }
+        $this->assertRefused('origin', fn () => $middleware->process(
+            $this->withSession($this->post('/--componentx', ['Sec-Fetch-Site' => 'cross-site']), $session),
+            $this->app(),
+        ));
+    }
+
+    public function test_component_get_needs_no_token(): void
+    {
+        $session = $this->liveSession();
+        $request = $this->withSession(
+            (new Psr17Factory())->createServerRequest('GET', 'https://example.com/--component/render?token=abc')->withHeader('HX-Request', 'true'),
+            $session,
+        );
+
+        $this->assertSame(200, $this->middleware()->process($request, $this->app())->getStatusCode());
     }
 
     public function test_exempt_prefixes_match_whole_path_segments(): void
@@ -80,10 +140,10 @@ final class CsrfMiddlewareTest extends TestCase
             null,
         );
 
-        foreach (['/hooks', '/hooks/', '/hooks/stripe', '/--component/render'] as $path) {
+        foreach (['/hooks', '/hooks/', '/hooks/stripe'] as $path) {
             $this->assertSame(200, $middleware->process($this->post($path, ['Sec-Fetch-Site' => 'cross-site']), $this->app())->getStatusCode(), $path);
         }
-        foreach (['/hookshot', '/hooks-admin/delete', '/--componentx'] as $path) {
+        foreach (['/hookshot', '/hooks-admin/delete', '/--component/render', '/--componentx'] as $path) {
             $this->assertRefused('origin', fn () => $middleware->process($this->post($path, ['Sec-Fetch-Site' => 'cross-site']), $this->app()));
         }
     }

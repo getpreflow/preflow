@@ -226,15 +226,67 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
                 $attributes[$name] = self::keepToken($attributes[$name]);
             }
         }
+        if ($call->csrfToken !== null && $call->csrfToken !== '') {
+            $attributes = $this->withCsrfHeader($attributes, $call->csrfToken);
+        }
         // Only what the call set stays on its element: calls (and old-style elements) inside it keep their own.
+        // hx-vals and hx-headers are merged up the tree by htmx, which never disinherits them.
         $set = [];
         foreach (array_keys($attributes) as $name) {
             $name = strtolower((string) preg_replace('/^data-/i', '', (string) $name));
-            if (str_starts_with($name, 'hx-') && !in_array($name, ['hx-get', 'hx-post', 'hx-vals'], true)) {
+            if (str_starts_with($name, 'hx-') && !in_array($name, ['hx-get', 'hx-post', 'hx-vals', 'hx-headers'], true)) {
                 $set[$name] = true;
             }
         }
         $attributes['hx-disinherit'] = implode(' ', array_keys($set));
+
+        return $attributes;
+    }
+
+    /**
+     * $attributes with $token in hx-headers as ActionCall::CSRF_HEADER, so htmx sends it with the
+     * call. An hx-headers given under the `htmx` key (a map, or JSON text) keeps its other headers;
+     * a header of that name there is replaced (the request's token is the one that passes). One
+     * that is no JSON object (a js: value) can't take the token: it fails in debug, and otherwise
+     * stays as given with a log line (the call then sends no token unless an ancestor's
+     * hx-headers does, and is refused on a page with a session).
+     *
+     * @param array<string, string> $attributes
+     * @return array<string, string>
+     */
+    private function withCsrfHeader(array $attributes, string $token): array
+    {
+        $name = 'hx-headers';
+        foreach (array_keys($attributes) as $key) {
+            if (strtolower((string) preg_replace('/^data-/i', '', (string) $key)) === 'hx-headers') {
+                $name = (string) $key;
+                break;
+            }
+        }
+        $headers = [];
+        if (isset($attributes[$name])) {
+            $own = json_decode($attributes[$name], true);
+            if (!is_array($own) || ($own !== [] && array_is_list($own))) {
+                $message = sprintf(
+                    "The htmx attribute %s under the action option htmx is no JSON object, so the call can't add the request's CSRF token (%s) to it, and the call would be refused. Give the headers as a map (e.g. {'X-Tenant': 'acme'}): the call adds the token.",
+                    $name,
+                    ActionCall::CSRF_HEADER,
+                );
+                if ($this->debug) {
+                    throw new \InvalidArgumentException($message);
+                }
+                $this->log($message . ' Kept as given, without the token.');
+
+                return $attributes;
+            }
+            foreach ($own as $header => $value) {
+                if (strcasecmp((string) $header, ActionCall::CSRF_HEADER) !== 0) {
+                    $headers[(string) $header] = $value;
+                }
+            }
+        }
+        $headers[ActionCall::CSRF_HEADER] = $token;
+        $attributes[$name] = json_encode($headers, self::JSON);
 
         return $attributes;
     }

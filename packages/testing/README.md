@@ -89,6 +89,12 @@ $answer = WebApplication::componentAction($app, $page, JobSearch::class, 'search
   request's cookie params and its `Cookie` header. Default: none.
 - A page without the component's state carrier fails the test and names the components that have
   one.
+- Since 0.104 component posts are checked for CSRF, and the call sends what a browser sends: the
+  CSRF token the page's calls carry (`X-CSRF-Token`, read from their `hx-headers`) and
+  `Sec-Fetch-Site: same-origin`. So `$page` is the HTML the app rendered (or an action's answer):
+  a page without a token fails the test with a message saying so. With a session, pass its cookie
+  in `cookies:`. `WebApplication::csrfTokenFrom($html)` gives the token, for a test that posts by
+  hand.
 
 For a second action, take the new state from the answer and put it into the page:
 

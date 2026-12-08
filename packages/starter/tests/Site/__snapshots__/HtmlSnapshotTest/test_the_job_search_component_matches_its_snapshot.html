@@ -1,9 +1,9 @@
 <section id="JobSearch-b862ad6a" class="job-search-b862ad"><input type="hidden" id="preflow-state--JobSearch-b862ad6a" name="_state[JobSearch-b862ad6a]" form="preflow-no-form" value="{{state}}"><form class="job-search__form" method="get" action="/jobs"
-    hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:replace" hx-vals="{&quot;_values&quot;:&quot;{}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-trigger="change, submit" hx-disinherit="hx-target hx-swap hx-include hx-sync hx-trigger">
+    hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:replace" hx-vals="{&quot;_values&quot;:&quot;{}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-trigger="change, submit" hx-headers="{&quot;X-CSRF-Token&quot;:&quot;{{csrf}}&quot;}" hx-disinherit="hx-target hx-swap hx-include hx-sync hx-trigger">
     <label class="job-search__label" for="JobSearch-b862ad6a-q">Search jobs</label>
     <input class="job-search__q" id="JobSearch-b862ad6a-q" type="search" name="q" value=""
         placeholder="Title or keyword" maxlength="100" autocomplete="off"
-        hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:replace" hx-vals="{&quot;_values&quot;:&quot;{}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-trigger="input delay:300ms" hx-disinherit="hx-target hx-swap hx-include hx-sync hx-trigger">
+        hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:replace" hx-vals="{&quot;_values&quot;:&quot;{}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-trigger="input delay:300ms" hx-headers="{&quot;X-CSRF-Token&quot;:&quot;{{csrf}}&quot;}" hx-disinherit="hx-target hx-swap hx-include hx-sync hx-trigger">
 
     <div class="job-search__filters">
         <fieldset id="FilterChips-3a4992db-place" class="filter-chips-3a4992"><legend class="filter-chips__legend">Place</legend>
@@ -249,7 +249,7 @@
         <div id="Pager-86197b19" class="pager-86197b">    <nav class="pager__nav" aria-label="Pages">
                 <span class="pager__where">Page 1 of 2</span>
                     <a class="pager__link" href="/jobs?remote=full&amp;page=2" rel="next"
-                hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML show:#JobSearch-b862ad6a-results:top" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:queue all" hx-vals="{&quot;_values&quot;:&quot;{\&quot;page\&quot;:2}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-disinherit="hx-target hx-swap hx-include hx-sync">Next &rarr;</a>
+                hx-post="/--component/action" hx-target="#JobSearch-b862ad6a-results" hx-swap="innerHTML show:#JobSearch-b862ad6a-results:top" hx-include="#preflow-state--JobSearch-b862ad6a" hx-sync="#JobSearch-b862ad6a:queue all" hx-vals="{&quot;_values&quot;:&quot;{\&quot;page\&quot;:2}&quot;,&quot;_region&quot;:&quot;results&quot;,&quot;_component_token&quot;:&quot;{{token}}&quot;}" hx-headers="{&quot;X-CSRF-Token&quot;:&quot;{{csrf}}&quot;}" hx-disinherit="hx-target hx-swap hx-include hx-sync">Next &rarr;</a>
             </nav>
 
 </div>

@@ -117,7 +117,8 @@ component or one of its regions), `options` (`ActionOptions`, the checked neutra
 `values` and `carriesState` (0.87, default true: the component has a state carrier on the page; a
 component without `#[State]` has none, so its calls send no state). Since 0.88 it also has the
 token apart: `token` and `endpointUrl` (`url` without the token), both set by every short call, or
-both null. `url` still holds the token, so a driver written before 0.88 works unchanged. `ActionOptions::driverOptions($name)` gives what a template put under the driver's own
+both null. `url` still holds the token, so a driver written before 0.88 works unchanged. Since 0.104
+it has `csrfToken`, the request's CSRF token a driver sends with the call (below). `ActionOptions::driverOptions($name)` gives what a template put under the driver's own
 key (the escape hatch, below); `drivers()` names every key given, so a driver can warn about keys
 not its own.
 
@@ -153,6 +154,30 @@ endpoint answers "Missing component token", naming where the token is expected. 
 sends `ActionCall::$token` in the URL as `token` or in the body as `_component_token`; those are the two
 places the endpoint reads.
 
+**The CSRF token (0.104).** Component calls are checked for CSRF like every other post (preflow/core,
+"CSRF"). Every `ActionCall` carries `csrfToken`: the token of the request that renders the call
+(the session's, or the stateless one on a page without a session), or null when that request has
+none. A driver sends it as the `X-CSRF-Token` header (`ActionCall::CSRF_HEADER`) with the call's
+request, every time it is set. Without it, a call from a page with a session is refused with a 403.
+
+htmx writes it into each call element's `hx-headers`:
+
+```html
+<button hx-post="/--component/action" hx-headers='{"X-CSRF-Token":"…"}' …>Add</button>
+```
+
+htmx merges `hx-headers` from the element up through its ancestors, the element's own keys first,
+so headers an app sets on `<body>` (a tenant header, say) still go with the call. An `hx-headers`
+given under the `htmx` key (a map, or JSON text) keeps its other headers and gets the token added;
+one that is no JSON object (a `js:` value) can't take it, and fails in debug (otherwise it stays as
+given and is logged). The old form (`hd.post('save', componentClass, componentId, props)`) adds the
+same header to its attributes. Because the token sits on the elements, an action's answer carries
+the token of its own request for the next call, and a page from the page cache gets the token of
+each hit: the stored page holds the placeholder of the per-request value `csrf`.
+
+The token is read when the call is written: `HtmxExtensionProvider`'s `csrfToken` closure, which
+core gives it. A driver of your own gets it in `ActionCall` and needs nothing else.
+
 **The busy class.** While a request runs, the element that sent it carries the class
 `preflow-busy` (`BUSY_CLASS`), so CSS for "loading" names no client library. A driver adds and
 removes it in its client (htmx: a few lines of script that `HtmxAssets` adds to a page with a
@@ -160,7 +185,8 @@ short call).
 
 `HypermediaDriverContract` checks a driver that implements the interface (and skips those tests
 for one that doesn't): every neutral option and the values change the call's attributes, the
-listen attributes name the event, the carrier and the update hold the state string.
+listen attributes name the event, the carrier and the update hold the state string, and a call
+sends the CSRF token it is given (0.104).
 
 ### `ComponentToken`
 
@@ -501,7 +527,7 @@ old-style call's element inherits that element's htmx attributes the short call 
 
 #### Locale prefix
 
-Since 0.46, `HtmxExtensionProvider` takes an optional `pathPrefix` closure (`\Closure(): string`) that is put before every URL it builds (`actionUrl`, `post`, `get`, `on`). Preflow's core passes the locale prefix the current request's URL carried (`Contexts::current()->request->localePrefix`; `LocaleMiddleware::urlPrefix()` before 0.83), so on a `/de/…` page component URLs are `/de/--component/…` and the action runs in German; the locale middleware strips `/de` again before the endpoint. Pages without a prefix, and apps without the i18n URL prefix strategy, keep `/--component/…`. A hand-written `hx-post="/--component/…"` loses the locale, so use `hd.actionUrl()`. `HtmxExtensionProvider` (the `hd.*` helpers in core apps) applies the prefix. Folio's admin preview under `/folio` carries no locale prefix, so it renders components without it. Error pages are rendered after the pipeline (the kernel catches the exception once the locale middleware has returned), so a component on a 404 or 500 page under `/de/…` gets an unprefixed `/--component/…` URL and its action runs in the default locale.
+Since 0.46, `HtmxExtensionProvider` takes an optional `pathPrefix` closure (`\Closure(): string`) that is put before every URL it builds (`actionUrl`, `post`, `get`, `on`). Preflow's core passes the locale prefix the current request's URL carried (`Contexts::current()->request->localePrefix`; `LocaleMiddleware::urlPrefix()` before 0.83), so on a `/de/…` page component URLs are `/de/--component/…` and the action runs in German; the locale middleware strips `/de` again before the endpoint. Pages without a prefix, and apps without the i18n URL prefix strategy, keep `/--component/…`. A hand-written `hx-post="/--component/…"` loses the locale, so use `hd.actionUrl()`. Since 0.104 a post to that URL is checked for CSRF: a plain form gets `{{ csrf_field() }}`, a hand-written `hx-post` an `X-CSRF-Token` header (`hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'`). `HtmxExtensionProvider` (the `hd.*` helpers in core apps) applies the prefix. Folio's admin preview under `/folio` carries no locale prefix, so it renders components without it. Error pages are rendered after the pipeline (the kernel catches the exception once the locale middleware has returned), so a component on a 404 or 500 page under `/de/…` gets an unprefixed `/--component/…` URL and its action runs in the default locale.
 
 ```php
 new HtmxExtensionProvider($driver, $token, pathPrefix: fn (): string => Contexts::peek()?->request?->localePrefix ?? '');

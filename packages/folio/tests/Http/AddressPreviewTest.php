@@ -177,14 +177,16 @@ final class AddressPreviewTest extends TestCase
         $visitorLazy = $this->url((string) $this->send('GET', '/folio/preview/address/page?path=%2Faccount')->getBody(), 'lazy', 'hx-get');
         $this->assertSame(200, $this->send('GET', $visitorLazy, ['HX-Request' => 'true'])->getStatusCode(), 'a visitor view\'s lazy part');
 
-        $answer = $this->send('POST', $members, ['HX-Request' => 'true']);
+        // As htmx sends a call: with the headers the driver wrote on it (the CSRF token, 0.104).
+        $headers = ['HX-Request' => 'true'] + $this->headersOf($gold, 'members');
+        $answer = $this->send('POST', $members, $headers);
         $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
         $this->assertStringContainsString('welcome, member', (string) $answer->getBody(), 'the action runs as the gold member');
-        $this->assertSame(403, $this->send('POST', $this->url($pending, 'members', 'hx-post'), ['HX-Request' => 'true'])->getStatusCode(), 'a pending member may not');
+        $this->assertSame(403, $this->send('POST', $this->url($pending, 'members', 'hx-post'), ['HX-Request' => 'true'] + $this->headersOf($pending, 'members'))->getStatusCode(), 'a pending member may not');
 
         // Taking site.view_as_address away ends the address preview at its next request.
         $this->session->container()->get(RoleStore::class)->put('staff', 'lead', null, [], ['site.view_as_address']);
-        $this->assertSame(403, $this->send('POST', $members, ['HX-Request' => 'true'])->getStatusCode(), 'the token requires site.view_as_address too');
+        $this->assertSame(403, $this->send('POST', $members, $headers)->getStatusCode(), 'the token requires site.view_as_address too');
         $this->assertSame(403, $this->send('GET', $visitorLazy, ['HX-Request' => 'true'])->getStatusCode(), 'also a visitor view\'s');
 
         // So does taking site.view_as away, also from a visitor's view.
@@ -228,6 +230,18 @@ final class AddressPreviewTest extends TestCase
     }
 
     /** The URL of $attribute on $html's element of class $class. */
+    /**
+     * The headers the driver wrote on the element with class $class (hx-headers), as htmx sends them.
+     *
+     * @return array<string, string>
+     */
+    private function headersOf(string $html, string $class): array
+    {
+        $this->assertSame(1, preg_match('#class="' . $class . '"[^>]*hx-headers="([^"]+)"#', $html, $m), "{$class} hx-headers in: {$html}");
+
+        return (array) json_decode(html_entity_decode($m[1], ENT_QUOTES), true);
+    }
+
     private function url(string $html, string $class, string $attribute): string
     {
         $this->assertSame(1, preg_match('#class="' . $class . '"[^>]*' . $attribute . '="([^"]+)"#', $html, $m), "{$class} {$attribute} in: {$html}");
