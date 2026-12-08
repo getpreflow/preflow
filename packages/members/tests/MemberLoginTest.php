@@ -347,7 +347,7 @@ final class MemberLoginTest extends TestCase
     {
         $this->makeMember();
         $this->post('/members/login', ['email' => 'ada@example.com', 'password' => self::PASSWORD]);
-        $other = $this->useSession([]); // the browser that resets the password has nobody signed in
+        $other = $this->useSession(null); // the browser that resets the password has nobody signed in
         $token = $this->resetToken();
 
         $this->assertSame(303, $this->resetWith($token, 'a brand new password')->getStatusCode());

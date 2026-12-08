@@ -13,7 +13,6 @@ use Preflow\Core\Context\Purpose;
 use Preflow\Core\Context\RenderContext;
 use Preflow\Core\Context\RoleView;
 use Preflow\Core\Context\SystemClock;
-use Preflow\Core\Http\Session\SessionInterface;
 use Preflow\Publishing\PreviewLinks;
 use Preflow\Folio\Tests\Support\PublishingScaffold;
 use Psr\Http\Message\ResponseInterface;
@@ -26,6 +25,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class FrontendGateTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -118,16 +119,19 @@ final class FrontendGateTest extends TestCase
     /** Signs in through the session key a guard reads (members have no login route here). */
     private function signIn(string $key, string $email): void
     {
-        $this->app()->container()->get(SessionInterface::class)->set($key, $email);
+        // A browser whose stored session has that key set: signed in on its next request.
+        $this->app();
+        $this->cookieJar()->clear();
+        $this->cookieJar()->storeSession('folio_gate_test', [$key => $email]);
     }
 
     private function loginStaff(): void
     {
         $f = new Psr17Factory();
-        $page = (string) $this->app()->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->app(), $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->app()->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -144,7 +148,7 @@ final class FrontendGateTest extends TestCase
         $request = (new Psr17Factory())->createServerRequest('GET', $uri);
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
 
-        return $this->app()->handle($request->withQueryParams($query));
+        return $this->cookieJar()->send($this->app(), $request->withQueryParams($query));
     }
 
     /** A share-preview token for a record's working copy, as PublishingController::share makes it. */
@@ -268,7 +272,7 @@ final class FrontendGateTest extends TestCase
         $this->assertSame('private, no-store', $res->getHeaderLine('Cache-Control'));
 
         // Folio's live preview renders gated types too (admin route, not the frontend gate).
-        $preview = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/resource/r1/preview')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $preview = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', '/folio/resource/r1/preview')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'title' => 'Draft guide', 'slug' => 'guide', '_locale' => 'en',
         ]));
         $this->assertSame(200, $preview->getStatusCode());
@@ -353,7 +357,9 @@ final class FrontendGateTest extends TestCase
         $res = $this->fetch('/hello');
         $this->assertSame(200, $res->getStatusCode());
         $this->assertStringContainsString('Public post', (string) $res->getBody());
-        $this->assertSame('', $res->getHeaderLine('Cache-Control'));
+        // No gate's private header: only the session's cache limiter (this app starts a session on
+        // every request; since 0.105 its headers are on the response, PHP sent them before).
+        $this->assertSame('no-store, no-cache, must-revalidate', $res->getHeaderLine('Cache-Control'));
     }
 
     #[RunInSeparateProcess]

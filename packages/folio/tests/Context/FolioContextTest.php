@@ -46,6 +46,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class FolioContextTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -111,7 +113,7 @@ final class FolioContextTest extends TestCase
         $this->assertSame(0, Contexts::depth());
 
         // Another browser: no session, nothing of the admin request.
-        $_SESSION = ['_flash' => ['current' => [], 'previous' => []]];
+        $this->cookieJar()->clear();
         $home = (string) $this->send('GET', '/')->getBody();
 
         $this->assertStringContainsString('<p class="home">de|public|published|nobody|visit|en|Speichern|/hallo</p>', $home, 'nobody signed in, the visitor\'s locale, the default interface locale, no overrides');
@@ -162,7 +164,7 @@ final class FolioContextTest extends TestCase
             return null;
         }, 'folio-context-test');
 
-        $shared = $this->session->handle((new Psr17Factory())->createServerRequest('GET', 'https://site.test/hallo?folio_preview=' . $m[1])
+        $shared = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('GET', 'https://site.test/hallo?folio_preview=' . $m[1])
             ->withHeader('Accept-Language', 'de')->withQueryParams(['folio_preview' => $m[1]]));
         $this->assertStringContainsString('<h1>Entwurf</h1>', (string) $shared->getBody());
         // A real visit of the shared draft (since 0.81.0 no internal Preview: the site's own error page, the debug toolbar).
@@ -226,7 +228,7 @@ final class FolioContextTest extends TestCase
         $this->signIn();
         $share = (string) $this->send('POST', '/folio/post/p1/share', ['_locale' => 'de'])->getBody();
         $this->assertSame(1, preg_match('/folio_preview=([A-Za-z0-9_.\-]+)/', $share, $m), $share);
-        $shared = fn (): ResponseInterface => $this->session->handle((new Psr17Factory())->createServerRequest('GET', 'https://site.test/hallo?folio_preview=' . $m[1])
+        $shared = fn (): ResponseInterface => $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('GET', 'https://site.test/hallo?folio_preview=' . $m[1])
             ->withHeader('Accept-Language', 'de')->withQueryParams(['folio_preview' => $m[1]]));
         $notes = fn (): int => count($this->session->container()->get(\Preflow\Data\DataManager::class)->queryType('note')->get()->items());
         $before = $notes();
@@ -258,7 +260,7 @@ final class FolioContextTest extends TestCase
         $sent = fn (): array => $this->session->container()->get(\Preflow\Notify\TransportFactory::class)->get('mail')->sent();
         ContextProbeProvider::$mail = true;
 
-        $shared = $this->session->handle((new Psr17Factory())->createServerRequest('GET', 'https://site.test/hallo?folio_preview=' . $m[1])
+        $shared = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('GET', 'https://site.test/hallo?folio_preview=' . $m[1])
             ->withHeader('Accept-Language', 'de')->withQueryParams(['folio_preview' => $m[1]]));
 
         $this->assertStringContainsString('<h1>Entwurf</h1>', (string) $shared->getBody());
@@ -345,9 +347,9 @@ final class FolioContextTest extends TestCase
 
         // A real htmx POST (an audit step) and the sign-in page (no AdminAuthMiddleware), handled inside a role view's frame
         // (view as role): refused, and nothing ran.
-        $step = Contexts::run($asRole, static fn (): ResponseInterface => $app->handle($f->createServerRequest('POST', '/folio/seo-audit/step')
+        $step = Contexts::run($asRole, fn (): ResponseInterface => $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/seo-audit/step')
             ->withHeader('HX-Request', 'true')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([])));
-        $login = Contexts::run($asRole, static fn (): ResponseInterface => $app->handle($f->createServerRequest('GET', '/folio/login')));
+        $login = Contexts::run($asRole, fn (): ResponseInterface => $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login')));
 
         $this->assertSame(403, $step->getStatusCode());
         $this->assertSame(403, $login->getStatusCode());
@@ -380,10 +382,10 @@ final class FolioContextTest extends TestCase
         $app = $this->app(); // no config/auth.php: no AdminAuthMiddleware on the admin routes
         $asRole = RenderContext::console($app->site(), new \Preflow\Core\Context\SystemClock())->asRole(new RoleView('staff', ['admin']));
 
-        $response = Contexts::run($asRole, static fn (): ResponseInterface => $app->handle((new Psr17Factory())->createServerRequest('GET', '/folio')));
+        $response = Contexts::run($asRole, fn (): ResponseInterface => $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', '/folio')));
 
         $this->assertSame(403, $response->getStatusCode());
-        $this->assertSame(200, $app->handle((new Psr17Factory())->createServerRequest('GET', '/folio'))->getStatusCode(), 'a real request gets in');
+        $this->assertSame(200, $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', '/folio'))->getStatusCode(), 'a real request gets in');
     }
 
     #[RunInSeparateProcess]
@@ -411,7 +413,7 @@ final class FolioContextTest extends TestCase
             }
             PHP);
         $app = $this->app();
-        $app->handle((new Psr17Factory())->createServerRequest('GET', '/folio/login')); // the admin's routes are set up
+        $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', '/folio/login')); // the admin's routes are set up
         $router = $app->container()->get(\Preflow\Core\Routing\RouterInterface::class);
         $static = ['Preflow\\Folio\\Http\\AssetController', 'Preflow\\Folio\\Http\\UploadController', 'Preflow\\Folio\\Http\\ExtensionAssetController'];
         $signedOut = ['Preflow\\Folio\\Http\\AuthController', 'Preflow\\Folio\\Http\\PasswordController'];
@@ -541,12 +543,14 @@ final class FolioContextTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class, \\Preflow\\Folio\\Tests\\Fixtures\\Context\\ContextProbeProvider::class];\n");
 
         $this->session = $this->app();
+
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->session->container()->get(UserPreferences::class)->setLocale('admin@site.test', 'fr');
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -558,15 +562,12 @@ final class FolioContextTest extends TestCase
         $req = (new Psr17Factory())->createServerRequest($method, $uri)->withHeader('Accept-Language', 'de');
         if ($method !== 'GET') {
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
             $req = $req->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
         if ($htmx) {
             $req = $req->withHeader('HX-Request', 'true');
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 }

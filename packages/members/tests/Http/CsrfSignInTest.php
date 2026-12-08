@@ -21,6 +21,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class CsrfSignInTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use MemberFlows;
@@ -40,7 +42,7 @@ final class CsrfSignInTest extends TestCase
         $this->assertMatchesRegularExpression('~^[0-9a-f]{64}$~', $token, 'a session token');
 
         // The session ran out while the form was open: same cookie, a new session without a token.
-        $this->useSession([]);
+        $this->useSession(null);
         $response = $this->browserPost('/de/konto/login', ['_csrf_token' => $token, 'email' => 'ada@example.com', 'password' => self::PASSWORD]);
 
         $this->assertSame(303, $response->getStatusCode());
@@ -55,7 +57,8 @@ final class CsrfSignInTest extends TestCase
         $this->makeMember();
         $token = $this->formToken($this->html('/de/konto/forgot'));
 
-        $this->useSession([]);
+        // The session ran out on the server: the browser still sends its cookie, the store has nothing for it.
+        $this->cookieJar()->set('members_app_test', 'gone-' . bin2hex(random_bytes(12)));
         $response = $this->browserPost('/de/konto/forgot', ['_csrf_token' => $token, 'email' => 'ada@example.com'], referer: 'https://site.test/de/konto/forgot');
 
         $this->assertSame(303, $response->getStatusCode(), 'not a sign-in path: not applied');
@@ -116,19 +119,18 @@ final class CsrfSignInTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest('POST', $uri, ['REMOTE_ADDR' => $this->remoteAddr])
             ->withHeader('Origin', 'https://site.test')
-            ->withCookieParams([session_name() => session_id()])
             ->withParsedBody($body);
         if ($referer !== '') {
             $request = $request->withHeader('Referer', $referer);
         }
 
-        return $this->flow->handle($request);
+        return $this->cookieJar()->send($this->flow, $request);
     }
 
     /** The form token of a page outside the session paths, as a browser gets it: that request starts no session. */
     private function publicFormToken(string $uri): string
     {
-        $session = $this->useSession([]);
+        $session = $this->useSession(null);
         $token = $this->formToken($this->html($uri));
         $this->useSession($session);
 

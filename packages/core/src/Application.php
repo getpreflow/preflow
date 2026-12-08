@@ -3727,14 +3727,12 @@ final class Application
 
         // session.paths limits new sessions (and their cookie) to these path prefixes; a visitor
         // who brings the session cookie resumes it on every path. Without it the session starts
-        // on every request.
+        // on every request, in SessionMiddleware (since 0.105.0, never at boot: its id comes from
+        // the request's cookie).
         $paths = isset($sessionConfig['paths']) ? array_values((array) $sessionConfig['paths']) : null;
         unset($sessionConfig['paths']);
 
         $session = new \Preflow\Core\Http\Session\NativeSession($sessionConfig);
-        if ($paths === null) {
-            $session->start();
-        }
         // The container's session follows the render: a role view or a preview token's render gets an
         // empty one of its own, never the editor's. The middleware keeps the real one.
         $this->container->instance(\Preflow\Core\Http\Session\SessionInterface::class, new \Preflow\Core\Http\Session\RenderSession($session));

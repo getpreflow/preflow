@@ -129,12 +129,17 @@ return [
     ],
     'core/src/Http/Session/NativeSession.php' => [
         'superglobal' => 'PHP\'s native session lives in $_SESSION; this class is the one adapter over it',
+        'clock' => 'the session cookie\'s expiry and the cache limiter\'s Expires are wall-clock times, as PHP writes them; a frozen render clock must not apply',
     ],
     'core/src/PageCache/AnonymousGlobals.php' => [
         'superglobal' => 'the superglobal adapter: internal renders swap the superglobals for site code that still reads them',
     ],
     'devtools/src/router.php' => [
         'superglobal' => 'the router script of PHP\'s built-in development server, which runs before any app',
+    ],
+    'testing/src/CookieJar.php' => [
+        'superglobal' => 'test setup: storeSession() writes a stored session through PHP\'s own session ($_SESSION), as NativeSession reads it',
+        'clock' => 'a cookie\'s expiry is a wall-clock time, as a browser compares it',
     ],
     'testing/src/WebApplication.php' => [
         'superglobal' => 'test process setup: clears a $_SESSION left over by earlier tests before an app boots',

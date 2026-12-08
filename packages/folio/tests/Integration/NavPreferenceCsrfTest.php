@@ -14,6 +14,8 @@ use Preflow\Testing\ChecksFrameBalance;
 /** The sidebar save endpoint runs behind the CSRF middleware of the full app. */
 final class NavPreferenceCsrfTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use StaffScaffold;
@@ -56,9 +58,8 @@ final class NavPreferenceCsrfTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest('POST', $uri, ['REMOTE_ADDR' => $this->remoteAddr])
             ->withHeader('Origin', 'https://site.test')
-            ->withCookieParams([session_name() => session_id()])
             ->withParsedBody($body);
 
-        return $this->flow->handle($request);
+        return $this->cookieJar()->send($this->flow, $request);
     }
 }

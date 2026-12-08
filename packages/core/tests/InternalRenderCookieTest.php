@@ -68,11 +68,11 @@ final class InternalRenderCookieTest extends TestCase
     {
         $app = Application::create($this->dir);
         $app->boot();
-        $this->assertSame(PHP_SESSION_ACTIVE, session_status());
-        $_SESSION['_auth_user_id'] = (string) (new \Preflow\Auth\ConfigUserProvider([['email' => 'admin@site.test', 'password_hash' => '']]))
-            ->findByCredentials(['email' => 'admin@site.test'])?->getAuthId();
-        $request = (new Psr17Factory())->createServerRequest('GET', 'https://site.test/step')
-            ->withHeader('Cookie', 'cookie_test=' . session_id());
+        // A signed-in visitor's stored session, its cookie in the jar.
+        $jar = new \Preflow\Testing\CookieJar();
+        $jar->storeSession('cookie_test', ['_auth_user_id' => (string) (new \Preflow\Auth\ConfigUserProvider([['email' => 'admin@site.test', 'password_hash' => '']]))
+            ->findByCredentials(['email' => 'admin@site.test'])?->getAuthId()]);
+        $request = $jar->withCookies((new Psr17Factory())->createServerRequest('GET', 'https://site.test/step'));
 
         // Proof: signed in without the marker cookie, a page's response sets it.
         $page = $app->handle($request->withUri($request->getUri()->withPath('/about')));

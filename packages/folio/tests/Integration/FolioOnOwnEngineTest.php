@@ -26,6 +26,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class FolioOnOwnEngineTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     private string $dir;
@@ -96,21 +98,21 @@ final class FolioOnOwnEngineTest extends TestCase
         $this->assertNotSame($engine->app(), $engine->twig(), 'an engine of its own beside the app\'s');
         $this->assertSame($app->container()->get(TemplateEngineInterface::class), $engine->app(), 'the app keeps its engine');
 
-        $login = $app->handle($f->createServerRequest('GET', '/folio/login'));
+        $login = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'));
         $page = (string) $login->getBody();
         $this->assertSame(200, $login->getStatusCode(), $page);
         $this->assertStringContainsString('name="email"', $page);
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->assertNotEmpty($m[1] ?? '', 'csrf_field() from the app engine\'s functions');
 
-        $signIn = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $signIn = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1], 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame('/folio', $signIn->getHeaderLine('Location'));
-        $dashboard = $app->handle($f->createServerRequest('GET', '/folio'));
+        $dashboard = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'));
         $this->assertSame(200, $dashboard->getStatusCode(), (string) $dashboard->getBody());
         $this->assertStringContainsString('folio-sidebar', (string) $dashboard->getBody());
-        $list = $app->handle($f->createServerRequest('GET', '/folio/job'));
+        $list = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/job'));
         $this->assertSame(200, $list->getStatusCode(), (string) $list->getBody());
     }
 
@@ -125,7 +127,7 @@ final class FolioOnOwnEngineTest extends TestCase
         $app = $this->app();
         $this->save($app, 'page', ['title' => 'About us', 'slug' => 'about', 'status' => 'published']);
 
-        $about = $app->handle((new Psr17Factory())->createServerRequest('GET', '/about'));
+        $about = $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', '/about'));
 
         $this->assertSame(200, $about->getStatusCode(), (string) $about->getBody());
         $this->assertStringContainsString('<div class="blocks">[]</div>', (string) $about->getBody(), 'blocks() in Folio\'s Twig on a non-Twig app');
@@ -139,17 +141,17 @@ final class FolioOnOwnEngineTest extends TestCase
         $this->save($app, 'job', ['title' => 'Platform Wrangler', 'slug' => 'wrangler', 'status' => 'published']);
         $f = new Psr17Factory();
 
-        $about = $app->handle($f->createServerRequest('GET', '/about'));
+        $about = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/about'));
         $this->assertSame(200, $about->getStatusCode(), (string) $about->getBody());
         $this->assertStringContainsString('<h1>About us</h1>', (string) $about->getBody(), '@folio/frontend/page.twig');
 
-        $job = $app->handle($f->createServerRequest('GET', '/jobs/wrangler'));
+        $job = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/jobs/wrangler'));
         $html = (string) $job->getBody();
         $this->assertSame(200, $job->getStatusCode(), $html);
         $this->assertStringContainsString('<h1 class="php">Platform Wrangler</h1>', $html, 'the app\'s .phtml template');
         $this->assertStringContainsString('<p class="pages">1 pages</p>', $html, 'folio_list() on the app engine');
 
-        $home = $app->handle($f->createServerRequest('GET', '/'));
+        $home = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/'));
         $this->assertStringContainsString('HOME', (string) $home->getBody(), 'the app\'s own pages are the app engine\'s');
     }
 }

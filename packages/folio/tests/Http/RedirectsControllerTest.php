@@ -24,6 +24,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class RedirectsControllerTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -71,7 +73,7 @@ final class RedirectsControllerTest extends TestCase
     {
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
 
-        return $this->app()->handle((new Psr17Factory())->createServerRequest('GET', $uri)->withQueryParams($query));
+        return $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', $uri)->withQueryParams($query));
     }
 
     /** @param array<string, mixed> $body */
@@ -80,11 +82,8 @@ final class RedirectsControllerTest extends TestCase
         $request = (new Psr17Factory())->createServerRequest('POST', $uri)
             ->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody($body + ($this->token !== '' ? ['_csrf_token' => $this->token] : []));
-        if ($this->token !== '' && session_id() !== '') {
-            $request = $request->withCookieParams([session_name() => session_id()]);
-        }
 
-        return $this->app()->handle($request);
+        return $this->cookieJar()->send($this->app(), $request);
     }
 
     private function entries(): RedirectEntries
@@ -858,10 +857,11 @@ final class RedirectsControllerTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
 
         $f = new Psr17Factory();
-        $page = (string) $this->app()->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $this->cookieJar()->clear(); // another person: another browser
+        $page = (string) $this->cookieJar()->send($this->app(), $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->app()->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => $role . '@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());

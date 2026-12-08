@@ -20,6 +20,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class ImportConfigStaffTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use RbacAppScaffold;
@@ -179,15 +181,15 @@ final class ImportConfigStaffTest extends TestCase
         $this->site();
         $this->import();
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
 
-        $res = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $res = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
 
         $this->assertSame('/folio', $res->getHeaderLine('Location'));
-        $this->assertSame(200, $this->session->handle($f->createServerRequest('GET', '/folio'))->getStatusCode());
+        $this->assertSame(200, $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio'))->getStatusCode());
     }
 
     #[RunInSeparateProcess]

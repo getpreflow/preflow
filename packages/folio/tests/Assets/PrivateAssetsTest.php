@@ -9,7 +9,6 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Preflow\Core\Application;
-use Preflow\Core\Http\Session\SessionInterface;
 use Preflow\Media\Asset;
 use Preflow\Media\ImageTag;
 use Preflow\Media\MediaLibrary;
@@ -32,6 +31,8 @@ use Preflow\Testing\ChecksFrameBalance;
 #[RequiresPhpExtension('fileinfo')]
 final class PrivateAssetsTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -123,12 +124,15 @@ final class PrivateAssetsTest extends TestCase
 
     private function signIn(string $key, string $email): void
     {
-        $this->app()->container()->get(SessionInterface::class)->set($key, $email);
+        // A browser whose stored session has that key set: signed in on its next request.
+        $this->app();
+        $this->cookieJar()->clear();
+        $this->cookieJar()->storeSession('folio_private_test', [$key => $email]);
     }
 
     private function fetch(string $uri): ResponseInterface
     {
-        return $this->app()->handle((new Psr17Factory())->createServerRequest('GET', $uri));
+        return $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', $uri));
     }
 
     private function file(string $bytes, string $name): UploadedFileInterface
@@ -364,7 +368,7 @@ final class PrivateAssetsTest extends TestCase
         // An upload from the private picker is private.
         preg_match('/name="_csrf_token" value="([^"]+)"/', $onlyPrivate, $m);
         $f = new Psr17Factory();
-        $res = $this->app()->handle($f->createServerRequest('POST', '/folio/assets')->withHeader('Sec-Fetch-Site', 'same-origin')
+        $res = $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', '/folio/assets')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['_csrf_token' => $m[1] ?? '', 'picker' => '1', 'multiple' => '0', 'private' => '1'])
             ->withUploadedFiles(['files' => [$this->file($this->pdf(), 'New.pdf')]]));
         $this->assertSame(302, $res->getStatusCode());

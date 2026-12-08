@@ -90,7 +90,7 @@ final class MemberAccountTest extends TestCase
     {
         $this->makeMember();
         $this->post('/members/login', ['email' => 'ada@example.com', 'password' => self::PASSWORD]);
-        $first = $this->useSession([]); // a second browser
+        $first = $this->useSession(null); // a second browser
         $second = $this->post('/members/login', ['email' => 'ada@example.com', 'password' => self::PASSWORD]);
         $secondCookie = $this->cookieValue($second, 'site_member');
         $this->assertSame(200, $this->send('GET', '/members/account')->getStatusCode(), 'the second browser is in');

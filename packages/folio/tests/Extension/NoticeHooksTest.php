@@ -20,6 +20,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class NoticeHooksTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -197,10 +199,11 @@ final class NoticeHooksTest extends TestCase
     private function as(string $role): void
     {
         $this->session = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -211,6 +214,6 @@ final class NoticeHooksTest extends TestCase
         $request = (new Psr17Factory())->createServerRequest($method, $uri);
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
 
-        return $this->session->handle($request->withQueryParams($query));
+        return $this->cookieJar()->send($this->session, $request->withQueryParams($query));
     }
 }

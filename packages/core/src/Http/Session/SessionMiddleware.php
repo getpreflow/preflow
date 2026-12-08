@@ -6,6 +6,7 @@ namespace Preflow\Core\Http\Session;
 
 use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\RenderContext;
+use Preflow\Core\Http\CookieQueue;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -31,7 +32,9 @@ final class SessionMiddleware implements MiddlewareInterface
      *                                 the session cookie (it resumes: a signed-in visitor keeps
      *                                 their session on public pages); a visitor without one gets
      *                                 none: no session start, no cookie.
-     * @param string|null $cookie the session cookie's name; session_name() when null
+     * @param string|null $cookie the session cookie's name; session_name() when null. A
+     *                            RequestSession (since 0.105.0) is started with this cookie's
+     *                            value, so it must be the name the session sets its cookie under.
      */
     public function __construct(
         private readonly SessionInterface $session,
@@ -59,7 +62,14 @@ final class SessionMiddleware implements MiddlewareInterface
             return $handler->handle($request);
         }
 
-        $this->session->start();
+        // A RequestSession (since 0.105.0) takes its id from the request's cookie and answers with
+        // headers; any other session starts and sends its cookie its own way, as before.
+        $requestSession = $this->session instanceof RequestSession ? $this->session : null;
+        if ($requestSession !== null) {
+            $requestSession->startWithCookie($this->cookieValue($request));
+        } else {
+            $this->session->start();
+        }
         // A previewed page's follow-up (it carries a preview token) does not use up the editor's
         // flash: it is meant for the editor's next own page (since 0.81.0).
         if (\Preflow\Core\Context\Preview\PreviewToken::strip($request) === $request) {
@@ -75,8 +85,28 @@ final class SessionMiddleware implements MiddlewareInterface
             Contexts::narrow(static fn (RenderContext $ctx): RenderContext => $ctx->for($request));
         }
 
-        $response = $handler->handle($request);
+        if ($requestSession === null) {
+            $response = $handler->handle($request);
 
+            $this->session->close();
+
+            return $response;
+        }
+
+        try {
+            $response = $handler->handle($request);
+        } catch (\Throwable $e) {
+            // The error page the kernel answers with sets the frame's queued cookies: a new
+            // session's cookie reaches the browser on it, as header() did.
+            $queue = CookieQueue::ofCurrentFrame();
+            foreach ($requestSession->responseHeaders()['Set-Cookie'] ?? [] as $cookie) {
+                $queue->queue($cookie);
+            }
+            $this->session->close();
+
+            throw $e;
+        }
+        $response = self::withSessionHeaders($response, $requestSession->responseHeaders());
         $this->session->close();
 
         return $response;
@@ -104,10 +134,37 @@ final class SessionMiddleware implements MiddlewareInterface
 
     private function carriesCookie(ServerRequestInterface $request): bool
     {
+        return $this->cookieValue($request) !== null;
+    }
+
+    /** The session cookie's value on $request, null without one (or an empty one). */
+    private function cookieValue(ServerRequestInterface $request): ?string
+    {
         $name = $this->cookie ?? session_name();
         $value = is_string($name) && $name !== '' ? ($request->getCookieParams()[$name] ?? null) : null;
 
-        return is_string($value) && $value !== '';
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * $response with the session's headers: each one the response does not set itself (its own
+     * Cache-Control wins), and the session cookie next to the response's own cookies.
+     *
+     * @param array<string, list<string>> $headers
+     */
+    private static function withSessionHeaders(ResponseInterface $response, array $headers): ResponseInterface
+    {
+        foreach ($headers as $name => $values) {
+            if (strcasecmp($name, 'Set-Cookie') === 0) {
+                foreach ($values as $value) {
+                    $response = $response->withAddedHeader($name, $value);
+                }
+            } elseif (!$response->hasHeader($name)) {
+                $response = $response->withHeader($name, $values);
+            }
+        }
+
+        return $response;
     }
 
     private function applies(string $path): bool

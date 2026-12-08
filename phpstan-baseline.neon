@@ -769,12 +769,6 @@ parameters:
 			path: packages/core/src/Http/Session/NativeSession.php
 
 		-
-			message: '#^Offset ''cookie'' on array\{lifetime\?\: int, path\?\: string, domain\?\: string, secure\?\: bool, httponly\?\: bool, samesite\?\: string\} in isset\(\) does not exist\.$#'
-			identifier: isset.offset
-			count: 1
-			path: packages/core/src/Http/Session/NativeSession.php
-
-		-
 			message: '#^Parameter \#1 \$options of function session_set_cookie_params expects array\{lifetime\?\: int, path\?\: string\|null, domain\?\: string\|null, secure\?\: bool\|null, httponly\?\: bool\|null, samesite\?\: ''Lax''\|''lax''\|''None''\|''none''\|''Strict''\|''strict''\}, array\{lifetime\: int, path\: string, domain\: string, secure\: bool, httponly\: bool, samesite\: string\} given\.$#'
 			identifier: argument.type
 			count: 1
@@ -4363,6 +4357,12 @@ parameters:
 			path: packages/testing/src/AuthTestHelpers.php
 
 		-
+			message: '#^Trait Preflow\\Testing\\CarriesCookies is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: packages/testing/src/CarriesCookies.php
+
+		-
 			message: '#^Trait Preflow\\Testing\\MatchesHtmlSnapshots is used zero times and is not analysed\.$#'
 			identifier: trait.unused
 			count: 1
@@ -4798,18 +4798,6 @@ parameters:
 			message: '#^Call to an undefined method object\:\:report\(\)\.$#'
 			identifier: method.notFound
 			count: 2
-			path: packages/view/src/Console/SeoAuditCommand.php
-
-		-
-			message: '#^Method SessionHandlerInterface@anonymous/view/src/Console/SeoAuditCommand\.php\:281\:\:gc\(\) never returns false so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
-			path: packages/view/src/Console/SeoAuditCommand.php
-
-		-
-			message: '#^Method SessionHandlerInterface@anonymous/view/src/Console/SeoAuditCommand\.php\:281\:\:read\(\) never returns false so it can be removed from the return type\.$#'
-			identifier: return.unusedType
-			count: 1
 			path: packages/view/src/Console/SeoAuditCommand.php
 
 		-

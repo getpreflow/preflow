@@ -336,6 +336,59 @@ final class PageCacheMiddlewareTest extends TestCase
         $this->assertFalse($this->cache->storing());
     }
 
+    /**
+     * Review Focus 4 (0.105): the session's cookie and cache headers now come on the response
+     * instead of through header(); the page cache decides as it did when PHP sent them natively
+     * (0.104: its native Set-Cookie gave `set-cookie`, a resumed session without one `session`,
+     * PHP's own Cache-Control was never seen). The session middleware runs inside the cache.
+     */
+    #[RunInSeparateProcess]
+    public function test_page_cache_decision_is_unchanged_for_session_pages(): void
+    {
+        $render = $this->handler(fn (): ResponseInterface => $this->html('page'));
+        $through = static fn (\Psr\Http\Server\MiddlewareInterface $session): RequestHandlerInterface => new class($session, $render) implements RequestHandlerInterface {
+            public function __construct(private readonly \Psr\Http\Server\MiddlewareInterface $session, private readonly RequestHandlerInterface $render) {}
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->session->process($request, $this->render);
+            }
+        };
+        $native = new \Preflow\Core\Http\Session\NativeSession(['cookie' => 'sess']);
+        $session = new \Preflow\Core\Http\Session\SessionMiddleware($native, ['/admin'], 'sess');
+        $mw = $this->middleware(sentHeaders: static fn (): array => [], sessionStarted: static fn (): bool => $native->isStarted());
+
+        // No session (a public page, no cookie): no session header, stored as before.
+        $public = $mw->process($this->get('/news'), $through($session));
+        $this->assertSame('', $public->getHeaderLine('X-Page-Cache-Skip'));
+        $this->assertFalse($public->hasHeader('Set-Cookie'));
+        $stored = $this->store->get($this->key('/news'));
+        $this->assertNotNull($stored);
+        $this->assertArrayNotHasKey('pragma', array_change_key_case($stored->headers), 'no session header stored');
+
+        // A new session: its cookie on the response, `set-cookie` (natively sent before).
+        $new = $mw->process($this->get('/admin/a'), $through($session));
+        $this->assertSame('set-cookie', $new->getHeaderLine('X-Page-Cache-Skip'));
+        $this->assertNull($this->store->get($this->key('/admin/a')));
+        $id = $native->getId();
+
+        // A resumed session (lifetime 0, no cookie sent), on its path and on a public page: `session`,
+        // not the session's no-store Cache-Control.
+        foreach (['/admin/b', '/other'] as $path) {
+            $resumed = $mw->process($this->get($path)->withCookieParams(['sess' => $id]), $through($session));
+            $this->assertFalse($resumed->hasHeader('Set-Cookie'), $path);
+            $this->assertSame('session', $resumed->getHeaderLine('X-Page-Cache-Skip'), $path);
+            $this->assertNull($this->store->get($this->key($path)), $path);
+        }
+
+        // With a lifetime the resumed session's cookie is refreshed on every response: `set-cookie`.
+        $lasting = new \Preflow\Core\Http\Session\NativeSession(['cookie' => 'sess', 'lifetime' => 7200]);
+        $mw = $this->middleware(sentHeaders: static fn (): array => [], sessionStarted: static fn (): bool => $lasting->isStarted());
+        $refreshed = $mw->process($this->get('/other2')->withCookieParams(['sess' => $id]), $through(new \Preflow\Core\Http\Session\SessionMiddleware($lasting, ['/admin'], 'sess')));
+        $this->assertSame('set-cookie', $refreshed->getHeaderLine('X-Page-Cache-Skip'));
+        $this->assertNull($this->store->get($this->key('/other2')));
+    }
+
     public function test_responses_setting_cookies_are_not_stored(): void
     {
         $mw = $this->middleware();
@@ -611,10 +664,11 @@ final class PageCacheMiddlewareTest extends TestCase
         $this->assertSame('bypass', $signedIn->getHeaderLine('X-Page-Cache'));
         $this->assertTrue($app->container()->get(SessionInterface::class)->isStarted());
 
-        // Where the session lives, nothing is stored.
+        // Where the session lives, nothing is stored: a new session's cookie is on the response
+        // (since 0.105; before, PHP sent it with header(), seen through headers_list() on a server).
         $this->write('app/pages/account.twig', '<p>account</p>');
         $this->web('/account');
-        $this->assertSame('session', $this->web('/account')->getHeaderLine('X-Page-Cache-Skip'));
+        $this->assertSame('set-cookie', $this->web('/account')->getHeaderLine('X-Page-Cache-Skip'));
     }
 
     #[RunInSeparateProcess]
@@ -1249,7 +1303,7 @@ final class PageCacheMiddlewareTest extends TestCase
      * frame of its own under the visitor's context (RenderContext::fromRequest()), or in the
      * current frame when one is open (a test's internal render).
      */
-    private function middleware(?PageCacheConfig $config = null, ?\Closure $clock = null, ?\Closure $nonPublic = null, ?\Closure $sentHeaders = null, ?\Preflow\Core\PageCache\LiveParts $live = null, bool|string|null $verify = null, bool $reportsStale = true, ?\Closure $applyPending = null, bool $rebuildOnly = false): \Psr\Http\Server\MiddlewareInterface
+    private function middleware(?PageCacheConfig $config = null, ?\Closure $clock = null, ?\Closure $nonPublic = null, ?\Closure $sentHeaders = null, ?\Preflow\Core\PageCache\LiveParts $live = null, bool|string|null $verify = null, bool $reportsStale = true, ?\Closure $applyPending = null, bool $rebuildOnly = false, ?\Closure $sessionStarted = null): \Psr\Http\Server\MiddlewareInterface
     {
         $config ??= $this->config;
         $source = new PageCacheSource($this->root, static fn (): string => 'aaaaaaaaaaaaaaaa');
@@ -1265,7 +1319,7 @@ final class PageCacheMiddlewareTest extends TestCase
                 $source->clear();
             },
             signedIn: fn (): bool => $this->signedIn,
-            sessionStarted: fn (): bool => $this->sessionStarted,
+            sessionStarted: $sessionStarted ?? fn (): bool => $this->sessionStarted,
             nonPublic: $nonPublic,
             onStale: $reportsStale ? function (PageKey $key): void {
                 $this->staleKeys[] = $key->url();

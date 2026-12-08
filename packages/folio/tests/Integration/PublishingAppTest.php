@@ -13,6 +13,8 @@ use Preflow\Testing\ChecksFrameBalance;
 
 final class PublishingAppTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -35,7 +37,7 @@ final class PublishingAppTest extends TestCase
         if ($htmx) {
             $request = $request->withHeader('HX-Request', 'true');
         }
-        $res = ($this->session ?? $this->aiApp())->handle($request);
+        $res = $this->cookieJar()->send($this->session ?? $this->aiApp(), $request);
         return (string) $res->getBody();
     }
 
@@ -584,7 +586,7 @@ final class PublishingAppTest extends TestCase
             ->withParsedBody(['title' => 'T', 'slug' => 'hello', '_locale' => 'en'])
             ->withUploadedFiles(['cover' => $f->createUploadedFile($f->createStream('PNGDATA'), 7, UPLOAD_ERR_OK, 'pic.png', 'image/png')]);
 
-        $this->assertSame(200, $this->app()->handle($request)->getStatusCode());
+        $this->assertSame(200, $this->cookieJar()->send($this->app(), $request)->getStatusCode());
         $this->assertDirectoryDoesNotExist($this->dir . '/storage/uploads');
     }
 
@@ -782,7 +784,7 @@ final class PublishingAppTest extends TestCase
 
     private function getWithPreview(string $path, string $token): \Psr\Http\Message\ResponseInterface
     {
-        return $this->app()->handle((new \Nyholm\Psr7\Factory\Psr17Factory())
+        return $this->cookieJar()->send($this->app(), (new \Nyholm\Psr7\Factory\Psr17Factory())
             ->createServerRequest('GET', $path . '?folio_preview=' . $token)
             ->withQueryParams(['folio_preview' => $token]));
     }

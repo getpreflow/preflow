@@ -27,6 +27,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class StaffLifecycleTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use \Preflow\Folio\Tests\Support\AdminTexts;
@@ -99,23 +101,21 @@ final class StaffLifecycleTest extends TestCase
     {
         $this->session ??= $this->app();
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
 
-        return $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        return $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => $email, 'password' => $password,
         ] + ($remember ? ['remember' => '1'] : [])));
     }
 
-    /** Switches the browser: the session of another one (an empty one for a new browser). @return array<string, mixed> the one left */
-    private function useSession(array $session): array
+    /** Switches the browser: another one's cookies (null: a new browser). Returns the one left. */
+    private function useSession(?\Preflow\Testing\CookieJar $browser): \Preflow\Testing\CookieJar
     {
-        $left = $_SESSION ?? [];
-        $_SESSION = $session + ['_flash' => ['current' => [], 'previous' => []]];
-        if (!isset($_SESSION['_csrf_token'])) {
-            $this->get('/folio/login'); // starts the session's CSRF token
-        }
+        $left = $this->cookieJar();
+        $this->cookieJar = $browser ?? new \Preflow\Testing\CookieJar();
+        $this->get('/folio/login'); // its session's CSRF token (it starts one for a new browser)
         $this->token = (string) ($_SESSION['_csrf_token'] ?? '');
 
         return $left;
@@ -124,7 +124,7 @@ final class StaffLifecycleTest extends TestCase
     /** @param array<string, string> $cookies */
     private function get(string $uri, array $cookies = []): ResponseInterface
     {
-        return $this->session->handle((new Psr17Factory())->createServerRequest('GET', $uri)->withCookieParams($cookies));
+        return $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('GET', $uri)->withCookieParams($cookies));
     }
 
     private function action(string $id, string $name): ResponseInterface
@@ -195,12 +195,12 @@ final class StaffLifecycleTest extends TestCase
         $this->assertStringContainsString('Hi Newbie', $mail->text);
         $this->assertStringContainsString('7 days', $mail->text);
 
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio/login', $this->signIn('new@site.test', '')->getHeaderLine('Location'));
         $this->assertSame('/folio/login', $this->signIn('new@site.test', 'secret')->getHeaderLine('Location'));
 
         $this->assertSame('/folio', $this->setPassword($this->linkToken())->getHeaderLine('Location'));
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio', $this->signIn('new@site.test', self::NEW_PASSWORD)->getHeaderLine('Location'));
     }
 
@@ -255,7 +255,7 @@ final class StaffLifecycleTest extends TestCase
         $this->assertSame(1, $this->flush());
         $this->assertSame(['help@site.test'], $this->mails()[0]->to);
 
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio', $this->setPassword($this->linkToken())->getHeaderLine('Location'));
         $this->assertSame(200, $this->get('/folio/page')->getStatusCode());
     }
@@ -268,7 +268,7 @@ final class StaffLifecycleTest extends TestCase
         preg_match('~folio_remember=([^;]+);~', $login->getHeaderLine('Set-Cookie') . ';' . implode(';', $login->getHeader('Set-Cookie')), $m);
         $cookie = $m[1] ?? $this->fail('no remember cookie');
         $this->assertSame(200, $this->get('/folio/page')->getStatusCode());
-        $helper = $this->useSession([]);
+        $helper = $this->useSession(null);
 
         $this->as('ed');
         $this->action('s-help', 'reset');
@@ -284,7 +284,7 @@ final class StaffLifecycleTest extends TestCase
 
         $editor = $this->useSession($helper);
         $this->assertSame('/folio/login', $this->get('/folio/page')->getHeaderLine('Location'), 'the live session ended');
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio/login', $this->get('/folio/page', ['folio_remember' => $cookie])->getHeaderLine('Location'), 'the remember cookie is dead');
         $this->assertNull($this->container()->get(RememberMe::class)->resolve('session', $cookie));
 
@@ -292,7 +292,7 @@ final class StaffLifecycleTest extends TestCase
         $this->useSession($editor);
         $this->action('s-help', 'enable');
         $this->assertTrue(\Preflow\Rbac\StaffManagers::active($this->stored('staff', 's-help')?->get('active')));
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame(410, $this->setPassword($reset)->getStatusCode());
         $this->assertSame(410, $this->setPassword($invite)->getStatusCode());
     }
@@ -304,7 +304,7 @@ final class StaffLifecycleTest extends TestCase
         $login = $this->signIn('help@site.test', remember: true);
         preg_match('~folio_remember=([^;]+);~', implode(';', $login->getHeader('Set-Cookie')), $m);
         $cookie = $m[1] ?? $this->fail('no remember cookie');
-        $this->useSession([]);
+        $this->useSession(null);
         $this->as('ed');
         $invite = $this->container()->get(Tokens::class)->issue(StaffPasswords::INVITE, 'staff:s-help', 3600);
 
@@ -316,7 +316,7 @@ final class StaffLifecycleTest extends TestCase
         // A later save of the disabled account (or enabling it) bumps nothing more and keeps the links void.
         $this->send('POST', '/folio/staff/s-help', ['email' => 'help@site.test', 'name' => 'Help', 'roles' => ['', 'helper'], 'active' => '1']);
         $this->assertSame('1', (string) $this->stored('staff', 's-help')?->get('auth_epoch'));
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame(410, $this->setPassword($invite)->getStatusCode());
     }
 
@@ -337,7 +337,7 @@ final class StaffLifecycleTest extends TestCase
         $this->assertTrue(\Preflow\Rbac\StaffManagers::active($stored?->get('active')));
         $this->assertSame('0', (string) $stored?->get('auth_epoch'), 'enabling changes nothing else');
 
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio', $this->signIn('off@site.test')->getHeaderLine('Location'));
     }
 
@@ -415,7 +415,7 @@ final class StaffLifecycleTest extends TestCase
         $this->signIn('both@site.test');
         $this->assertSame(200, $this->get('/folio/staff')->getStatusCode(), 'editor: may manage staff');
         $this->assertSame(200, $this->get('/folio/page/new')->getStatusCode(), 'editor: may create pages');
-        $both = $this->useSession([]);
+        $both = $this->useSession(null);
 
         $this->as('boss');
         $res = $this->send('POST', '/folio/staff/s-both', ['email' => 'both@site.test', 'name' => 'Both', 'roles' => ['', 'helper'], 'active' => '1']);
@@ -447,7 +447,7 @@ final class StaffLifecycleTest extends TestCase
         $this->assertSame(0, $this->flush());
 
         // Without staff.edit, no action at all.
-        $this->useSession([]);
+        $this->useSession(null);
         $this->as('help');
         $this->assertSame(403, $this->action('s-none', 'reset')->getStatusCode());
         $this->assertSame(403, $this->action('s-none', 'disable')->getStatusCode());
@@ -481,7 +481,7 @@ final class StaffLifecycleTest extends TestCase
     {
         $this->lifecycleSite();
         $this->signIn('help@site.test');
-        $other = $this->useSession([]);
+        $other = $this->useSession(null);
         $this->signIn('help@site.test');
 
         $page = (string) $this->get('/folio/_account')->getBody();
@@ -514,7 +514,7 @@ final class StaffLifecycleTest extends TestCase
         $this->assertSame(200, $this->get('/folio/page')->getStatusCode(), 'this browser stays signed in');
         $this->useSession($other);
         $this->assertSame('/folio/login', $this->get('/folio/page')->getHeaderLine('Location'), 'the other session ended');
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio/login', $this->signIn('help@site.test')->getHeaderLine('Location'), 'the old password is dead');
         $this->assertSame('/folio', $this->signIn('help@site.test', self::NEW_PASSWORD)->getHeaderLine('Location'));
     }
@@ -545,7 +545,7 @@ final class StaffLifecycleTest extends TestCase
         $this->assertStringContainsString('href="/folio/_account"', (string) $this->get('/folio/page')->getBody(), 'the menu on the no-access page too');
 
         // The config user has no account record: no page, no link.
-        $this->useSession([]);
+        $this->useSession(null);
         $this->as('admin');
         $this->assertSame(404, $this->get('/folio/_account')->getStatusCode());
         $this->assertStringNotContainsString('/folio/_account', (string) $this->get('/folio/page')->getBody());

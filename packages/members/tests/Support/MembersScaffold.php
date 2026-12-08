@@ -170,11 +170,8 @@ trait MembersScaffold
     {
         $request = (new Psr17Factory())->createServerRequest($method, $uri, ['REMOTE_ADDR' => '203.0.113.7']);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $request = $request->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $request = $request->withCookieParams([session_name() => session_id()]);
-            }
         }
 
         return $body === [] ? $request : $request->withParsedBody($body);

@@ -29,6 +29,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AiDraftRouteTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -79,7 +81,7 @@ final class AiDraftRouteTest extends TestCase
         $body += ['type' => 'article', 'id' => 'a1', 'field' => 'Body', 'brief' => 'Our opening hours', 'length' => 'short', 'language' => 'en', 'title' => 'Hello'];
         $request = (new Psr17Factory())->createServerRequest('POST', '/folio/_ai/draft')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body + ['_csrf_token' => $this->token]);
 
-        return ($this->session ?? $this->aiApp())->handle($request);
+        return $this->cookieJar()->send($this->session ?? $this->aiApp(), $request);
     }
 
     /** @return array<string, mixed> */
@@ -92,7 +94,7 @@ final class AiDraftRouteTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest('GET', $uri);
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-        $res = ($this->session ?? $this->aiApp())->handle($request->withQueryParams($query));
+        $res = $this->cookieJar()->send($this->session ?? $this->aiApp(), $request->withQueryParams($query));
         $this->assertSame(200, $res->getStatusCode());
 
         return (string) $res->getBody();
@@ -283,7 +285,7 @@ final class AiDraftRouteTest extends TestCase
         $this->aiConfig(false);
         putenv(self::aiKeyEnv());
 
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/_ai/draft')->withHeader('Sec-Fetch-Site', 'same-origin')
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', '/folio/_ai/draft')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['type' => 'article', 'field' => 'Body', 'brief' => 'x', 'length' => 'short', 'language' => 'en']));
         $this->assertSame(404, $res->getStatusCode());
     }
@@ -448,10 +450,9 @@ final class AiDraftRouteTest extends TestCase
     {
         $this->staff('drafter', ['drafter' => self::DRAFTER]);
         $request = (new Psr17Factory())->createServerRequest('POST', '/folio/_ai/draft')->withHeader('Sec-Fetch-Site', 'same-origin')
-            ->withCookieParams([session_name() => session_id()])
             ->withParsedBody(['type' => 'article', 'field' => 'Body', 'brief' => 'x', 'length' => 'short', 'language' => 'en']);
 
-        $this->assertSame(403, $this->session->handle($request)->getStatusCode());
+        $this->assertSame(403, $this->cookieJar()->send($this->session, $request)->getStatusCode());
         $this->assertCount(0, $this->fake->requests());
     }
 
@@ -467,7 +468,7 @@ final class AiDraftRouteTest extends TestCase
     {
         $html = self::json($this->draft(['language' => 'de']))['html'];
 
-        $save = $this->aiApp()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/article/a1')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $save = $this->cookieJar()->send($this->aiApp(), (new Psr17Factory())->createServerRequest('POST', '/folio/article/a1')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_locale' => 'de', 'title' => 'Hallo', 'body' => $html,
         ]));
         $this->assertContains($save->getStatusCode(), [200, 302, 303], (string) $save->getBody());

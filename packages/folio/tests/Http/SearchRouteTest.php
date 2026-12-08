@@ -20,6 +20,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class SearchRouteTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -69,7 +71,7 @@ final class SearchRouteTest extends TestCase
     /** @return array{groups: list<array{type: string, label: string, family: ?string, icon: string, items: list<array{id: string, title: string, url: string}>}>} */
     private function search(string $q): array
     {
-        $res = $this->session->handle((new Psr17Factory())->createServerRequest('GET', '/folio/_search?q=' . rawurlencode($q))->withHeader('Accept', 'application/json'));
+        $res = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('GET', '/folio/_search?q=' . rawurlencode($q))->withHeader('Accept', 'application/json'));
         $this->assertSame(200, $res->getStatusCode(), (string) $res->getBody());
         $this->assertStringStartsWith('application/json', $res->getHeaderLine('Content-Type'));
 
@@ -142,7 +144,7 @@ final class SearchRouteTest extends TestCase
     {
         $this->seed();
         $this->writeAuth(['post.view', 'assets.view']);
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/_search?q=spring')->withHeader('Accept', 'application/json'));
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', '/folio/_search?q=spring')->withHeader('Accept', 'application/json'));
 
         $this->assertNotSame(200, $res->getStatusCode());
         $this->assertContains($res->getStatusCode(), [302, 401, 403], 'to the login, or refused');
@@ -213,10 +215,11 @@ final class SearchRouteTest extends TestCase
     private function login(): void
     {
         $this->session = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());

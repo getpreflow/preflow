@@ -21,6 +21,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class NewPermissionsTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use RbacAppScaffold;
@@ -542,7 +544,7 @@ final class NewPermissionsTest extends TestCase
         $request = (new \Nyholm\Psr7\Factory\Psr17Factory())->createServerRequest('GET', '/folio?part=needs')
             ->withHeader('HX-Request', 'true')
             ->withQueryParams(['part' => 'needs']);
-        $response = $this->session->handle($request);
+        $response = $this->cookieJar()->send($this->session, $request);
         $this->assertSame(200, $response->getStatusCode());
 
         return (string) $response->getBody();

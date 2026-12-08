@@ -18,6 +18,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class ScreenOverrideAppTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -59,9 +61,9 @@ final class ScreenOverrideAppTest extends TestCase
 
     private function login(Application $app, Psr17Factory $f): void
     {
-        $page = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -123,8 +125,8 @@ final class ScreenOverrideAppTest extends TestCase
         $f = new Psr17Factory();
         $this->login($app, $f);
 
-        $screen = $app->handle($f->createServerRequest('GET', '/folio/board'));
-        $override = $app->handle($f->createServerRequest('GET', '/folio'));
+        $screen = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/board'));
+        $override = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'));
 
         $this->assertSame(200, $screen->getStatusCode());
         $this->assertSame(200, $override->getStatusCode());
@@ -162,7 +164,7 @@ final class ScreenOverrideAppTest extends TestCase
         $f = new Psr17Factory();
         $this->login($app, $f);
 
-        $res = $app->handle($f->createServerRequest('GET', '/folio'));
+        $res = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'));
         $this->assertSame('PLAIN', (string) $res->getBody());
         $this->assertSame('1', $res->getHeaderLine('X-Probe'));
     }
@@ -188,7 +190,7 @@ final class ScreenOverrideAppTest extends TestCase
         $f = new Psr17Factory();
         $this->login($app, $f);
 
-        $res = $app->handle($f->createServerRequest('GET', '/folio'));
+        $res = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'));
         $this->assertSame(500, $res->getStatusCode());
         $this->assertStringNotContainsString('class="probe"', (string) $res->getBody());
     }

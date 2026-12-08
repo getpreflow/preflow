@@ -24,6 +24,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class CodesInFolioTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     private string $dir;
@@ -146,10 +148,10 @@ final class CodesInFolioTest extends TestCase
     private function login(): void
     {
         $f = new Psr17Factory();
-        $page = (string) $this->app()->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->app(), $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->app()->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -160,17 +162,14 @@ final class CodesInFolioTest extends TestCase
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
 
-        return $this->app()->handle($req);
+        return $this->cookieJar()->send($this->app(), $req);
     }
 
     /** @return array<string, mixed> a create form post */
@@ -368,7 +367,7 @@ final class CodesInFolioTest extends TestCase
         $this->assertStringNotContainsString('EXAMPLECLUB2026', $rows('/folio/code?q=EXAMPLECLUB'), 'not by a part');
         $this->assertStringNotContainsString('EXAMPLECLUB2026', $rows('/folio/code?q=exampleclub2026'), 'not by a case variant');
 
-        $palette = fn (string $q): string => (string) $this->app()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/_search?q=' . rawurlencode($q))
+        $palette = fn (string $q): string => (string) $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', '/folio/_search?q=' . rawurlencode($q))
             ->withHeader('Accept', 'application/json'))->getBody();
         $this->assertStringContainsString($id, $palette('EXAMPLECLUB2026'));
         $this->assertStringNotContainsString($id, $palette('EXAMPLECLUB'));

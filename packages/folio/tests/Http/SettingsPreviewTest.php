@@ -29,6 +29,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class SettingsPreviewTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -260,18 +262,18 @@ final class SettingsPreviewTest extends TestCase
         $app = $this->webApp();
         $f = new Psr17Factory();
 
-        $preview = $app->handle($f->createServerRequest('POST', 'https://site.test/folio/site/site/preview')->withHeader('Sec-Fetch-Site', 'same-origin')
+        $preview = $this->cookieJar()->send($app, $f->createServerRequest('POST', 'https://site.test/folio/site/site/preview')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['_locale' => 'en', 'tagline' => 'Games every Saturday']));
         $this->assertStringContainsString('<p class="tagline">Games every Saturday</p>', (string) $preview->getBody());
 
         $c = $app->container();
         $this->assertSame('Games every Friday', $c->get(LiveContent::class)->find('site', 'site')?->get('tagline')['en'] ?? null, 'a read after the preview');
         $this->assertSame('Games every Friday', $c->get(DataManager::class)->findType('site', 'site')?->get('tagline')['en'] ?? null);
-        $front = $app->handle($f->createServerRequest('GET', 'https://site.test/'));
+        $front = $this->cookieJar()->send($app, $f->createServerRequest('GET', 'https://site.test/'));
         $this->assertSame('miss', $front->getHeaderLine('X-Page-Cache'), $front->getHeaderLine('X-Page-Cache-Skip'));
         $this->assertStringContainsString('<p class="tagline">Games every Friday</p>', (string) $front->getBody(), 'a page the same app renders after the preview');
 
-        $hit = $this->webApp()->handle($f->createServerRequest('GET', 'https://site.test/'));
+        $hit = $this->cookieJar()->send($this->webApp(), $f->createServerRequest('GET', 'https://site.test/'));
         $this->assertSame('hit', $hit->getHeaderLine('X-Page-Cache'), $hit->getHeaderLine('X-Page-Cache-Skip'));
         $this->assertStringContainsString('<p class="tagline">Games every Friday</p>', (string) $hit->getBody());
         $this->assertStringNotContainsString('Saturday', (string) $hit->getBody());
@@ -310,14 +312,14 @@ final class SettingsPreviewTest extends TestCase
     {
         $f = new Psr17Factory();
         if ($this->session !== null) {
-            $out = $this->session->handle($f->createServerRequest('POST', '/folio/logout')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody(['_csrf_token' => $this->token]));
+            $out = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/logout')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody(['_csrf_token' => $this->token]));
             $this->assertSame(302, $out->getStatusCode(), 'signed out first');
         }
         $this->session ??= $this->app();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => $email, 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -325,13 +327,13 @@ final class SettingsPreviewTest extends TestCase
 
     private function send(string $method, string $uri): ResponseInterface
     {
-        return $this->session->handle((new Psr17Factory())->createServerRequest($method, $uri));
+        return $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest($method, $uri));
     }
 
     /** @param array<string, mixed> $body the form as the live preview posts it */
     private function preview(string $uri, array $body): ResponseInterface
     {
-        return $this->session->handle((new Psr17Factory())->createServerRequest('POST', $uri)
+        return $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('POST', $uri)
             ->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody($body + ['_csrf_token' => $this->token]));
     }

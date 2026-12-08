@@ -48,7 +48,7 @@ final class FolioStaffLoginMysqlTest extends TestCase
         $this->assertSame('1', (string) MysqlTestDatabase::pdo()->query('SELECT auth_epoch FROM staff WHERE email = \'ada@site.test\'')->fetchColumn());
 
         $this->post('/folio/logout', []);
-        $this->useSession([]);
+        $this->useSession(null);
         $login = $this->post('/folio/login', ['email' => 'ada@site.test', 'password' => 'a brand new password', 'remember' => '1']);
         $this->assertSame('/folio', $login->getHeaderLine('Location'));
         $this->assertNotNull($this->cookie($login, 'folio_remember'));

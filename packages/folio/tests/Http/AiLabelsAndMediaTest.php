@@ -24,6 +24,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AiLabelsAndMediaTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -70,7 +72,7 @@ final class AiLabelsAndMediaTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body + ['_csrf_token' => $this->token]);
 
-        return ($this->session ?? $this->aiApp())->handle($request);
+        return $this->cookieJar()->send($this->session ?? $this->aiApp(), $request);
     }
 
     /** @return array<string, mixed> */
@@ -100,7 +102,7 @@ final class AiLabelsAndMediaTest extends TestCase
     {
         $this->overrides()->set('de', 'shop.hello', 'Hallo :name', null);
         $request = (new Psr17Factory())->createServerRequest('GET', '/folio/translations?group=shop&locale=de&changed=1');
-        $screen = (string) ($this->session ?? $this->aiApp())->handle($request)->getBody();
+        $screen = (string) $this->cookieJar()->send($this->session ?? $this->aiApp(), $request)->getBody();
         preg_match_all('~<input type="hidden" name="key" value="([^"]+)"~', $screen, $m);
         $rendered = array_values(array_unique($m[1]));
         $this->assertSame(['shop.hello', 'shop.thanks'], $rendered, 'only the overridden rows');
@@ -186,7 +188,7 @@ final class AiLabelsAndMediaTest extends TestCase
     {
         $asset = $this->asset();
         $app = $this->aiApp();
-        $get = static fn (string $uri): string => (string) $app->handle((new Psr17Factory())->createServerRequest('GET', $uri))->getBody();
+        $get = fn (string $uri): string => (string) $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', $uri))->getBody();
 
         $labels = $get('/folio/translations?group=shop&locale=de');
         $this->assertStringContainsString('data-ai-translate', $labels);
@@ -208,7 +210,7 @@ final class AiLabelsAndMediaTest extends TestCase
     public function test_source_language_says_choose_a_target(): void
     {
         $app = $this->aiApp();
-        $get = static fn (string $uri): string => (string) $app->handle((new Psr17Factory())->createServerRequest('GET', $uri))->getBody();
+        $get = fn (string $uri): string => (string) $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', $uri))->getBody();
 
         $this->assertStringContainsString('Choose another language', $get('/folio/translations?group=shop&locale=en'));
         $this->assertStringNotContainsString('Choose another language', $get('/folio/translations?group=shop&locale=de'));

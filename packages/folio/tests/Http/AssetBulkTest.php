@@ -23,6 +23,8 @@ use Preflow\Testing\ChecksFrameBalance;
 #[RequiresPhpExtension('gd')]
 final class AssetBulkTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -164,8 +166,8 @@ final class AssetBulkTest extends TestCase
         $asset = $lib->upload($this->file($this->png(), 'photo.png'), null);
 
         $req = (new Psr17Factory())->createServerRequest('POST', '/folio/assets/bulk')->withHeader('Sec-Fetch-Site', 'same-origin')
-            ->withCookieParams([session_name() => session_id()])->withParsedBody(['_action' => 'bin', 'ids' => [$asset->id]]);
-        $this->assertSame(403, $this->session->handle($req)->getStatusCode());
+            ->withParsedBody(['_action' => 'bin', 'ids' => [$asset->id]]);
+        $this->assertSame(403, $this->cookieJar()->send($this->session, $req)->getStatusCode());
         $this->assertNotNull($lib->find($asset->id));
 
         $this->assertSame(302, $this->send('POST', '/folio/assets/bulk', ['_action' => 'bin', 'ids' => [$asset->id]])->getStatusCode());
@@ -323,11 +325,13 @@ final class AssetBulkTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
 
         $this->session = $this->app();
+
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -339,11 +343,11 @@ final class AssetBulkTest extends TestCase
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
             // As a browser posts a form of the site: same origin, with the session cookie and the token.
-            $req = $req->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])
+            $req = $req->withHeader('Sec-Fetch-Site', 'same-origin')
                 ->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 
     /** @param array<string, mixed> $config */

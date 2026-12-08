@@ -23,6 +23,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AiTranslateFormTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -57,7 +59,7 @@ final class AiTranslateFormTest extends TestCase
     private function editForm(string $locale): string
     {
         $request = (new Psr17Factory())->createServerRequest('GET', '/folio/post/p1/edit?locale=' . $locale)->withQueryParams(['locale' => $locale]);
-        $res = ($this->session ?? $this->aiApp())->handle($request);
+        $res = $this->cookieJar()->send($this->session ?? $this->aiApp(), $request);
         $this->assertSame(200, $res->getStatusCode());
 
         return (string) $res->getBody();
@@ -108,7 +110,7 @@ final class AiTranslateFormTest extends TestCase
     public function test_no_button_on_create_form(): void
     {
         $this->aiConfig(true);
-        $res = $this->aiApp()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/post/new?locale=de')->withQueryParams(['locale' => 'de']));
+        $res = $this->cookieJar()->send($this->aiApp(), (new Psr17Factory())->createServerRequest('GET', '/folio/post/new?locale=de')->withQueryParams(['locale' => 'de']));
 
         $this->assertStringNotContainsString('data-ai-translate', (string) $res->getBody());
     }
@@ -180,7 +182,7 @@ final class AiTranslateFormTest extends TestCase
         $this->writeModel('faq', ['label' => 'FAQ', 'fields' => ['question' => ['type' => 'string', 'translatable' => true]]]);
         $this->working('faq', 'f1', ['question' => ['en' => 'Why?']]);
 
-        $res = $this->aiApp()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/faq/f1/edit?locale=de')->withQueryParams(['locale' => 'de']));
+        $res = $this->cookieJar()->send($this->aiApp(), (new Psr17Factory())->createServerRequest('GET', '/folio/faq/f1/edit?locale=de')->withQueryParams(['locale' => 'de']));
 
         $this->assertStringContainsString('name="confirm_live" value="1"', (string) $res->getBody());
     }

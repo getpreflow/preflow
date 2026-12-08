@@ -21,6 +21,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class LinkedRecordPreviewTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -289,10 +291,11 @@ final class LinkedRecordPreviewTest extends TestCase
     {
         $f = new Psr17Factory();
         $this->session = $this->app();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $this->cookieJar()->clear(); // a new app: a new browser
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -315,7 +318,7 @@ final class LinkedRecordPreviewTest extends TestCase
             $req = $req->withHeader($name, $value);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 
     /**
@@ -325,12 +328,7 @@ final class LinkedRecordPreviewTest extends TestCase
      */
     private function visitor(string $uri, array $query = []): ResponseInterface
     {
-        $session = $_SESSION;
-        $_SESSION = ['_flash' => ['current' => [], 'previous' => []]];
-        try {
-            return $this->session->handle((new Psr17Factory())->createServerRequest('GET', $uri)->withQueryParams($query));
-        } finally {
-            $_SESSION = $session;
-        }
+        // Another browser: no cookies of the editor's.
+        return (new \Preflow\Testing\CookieJar())->send($this->session, (new Psr17Factory())->createServerRequest('GET', $uri)->withQueryParams($query));
     }
 }

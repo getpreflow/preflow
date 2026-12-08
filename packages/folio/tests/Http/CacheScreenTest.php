@@ -24,6 +24,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class CacheScreenTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -219,7 +221,7 @@ final class CacheScreenTest extends TestCase
         });
 
         $app->container()->instance(OpcacheStatus::class, $this->opcache(true));
-        $body = (string) $app->handle((new Psr17Factory())->createServerRequest('GET', '/folio/cache'))->getBody();
+        $body = (string) $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', '/folio/cache'))->getBody();
 
         $this->assertStringContainsString('Dirs only', $body);
         $this->assertMatchesRegularExpression('#<input type="hidden" name="key" value="dirs-only">.*?<button type="submit" class="btn btn-ghost btn-sm" aria-label="Clear cache Dirs only">#s', $body);
@@ -339,7 +341,7 @@ final class CacheScreenTest extends TestCase
         $this->signIn();
         $this->write('storage/cache/blocks.cache', 'blocks');
 
-        $res = $this->session->handle((new Psr17Factory())->createServerRequest('POST', '/folio/cache/clear')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])->withParsedBody(['key' => 'blocks']));
+        $res = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('POST', '/folio/cache/clear')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody(['key' => 'blocks']));
 
         $this->assertSame(403, $res->getStatusCode());
         $this->assertFileExists($this->dir . '/storage/cache/blocks.cache');
@@ -373,7 +375,7 @@ final class CacheScreenTest extends TestCase
         $request = (new Psr17Factory())->createServerRequest($method, $uri);
 
         // As a browser posts a form of the site.
-        return $app->handle($method === 'GET' ? $request : $request->withHeader('Sec-Fetch-Site', 'same-origin'));
+        return $this->cookieJar()->send($app, $method === 'GET' ? $request : $request->withHeader('Sec-Fetch-Site', 'same-origin'));
     }
 
     private function opcache(bool $enabled, bool $resets = true): OpcacheStatus
@@ -418,11 +420,13 @@ final class CacheScreenTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
 
         $this->session = $this->app();
+
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -433,16 +437,13 @@ final class CacheScreenTest extends TestCase
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 }

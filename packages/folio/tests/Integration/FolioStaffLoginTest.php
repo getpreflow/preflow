@@ -104,7 +104,7 @@ final class FolioStaffLoginTest extends TestCase
         $this->makeStaff(self::CONFIG_EMAIL, active: false);
 
         $this->assertSame(302, $this->send('GET', '/folio')->getStatusCode(), 'the config-era session ends');
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame(302, $this->send('GET', '/folio', cookies: ['folio_remember' => $cookie])->getStatusCode(), 'the config-era remember cookie ends');
         $this->assertSame('/folio/login', $this->post('/folio/login', ['email' => self::CONFIG_EMAIL, 'password' => self::PASSWORD])->getHeaderLine('Location'), 'the disabled record decides');
     }
@@ -218,7 +218,7 @@ final class FolioStaffLoginTest extends TestCase
         }
         $this->assertSame('/folio', $this->post('/folio/login', ['email' => 'ada@site.test', 'password' => self::PASSWORD])->getHeaderLine('Location'));
         $this->post('/folio/logout', []);
-        $this->useSession([]);
+        $this->useSession(null);
 
         $this->remoteAddr = '198.51.100.99';
         for ($i = 1; $i <= 9; $i++) {
@@ -301,7 +301,7 @@ final class FolioStaffLoginTest extends TestCase
         $ada = $this->makeStaff();
         $id = (string) $ada->getId();
         $this->post('/folio/login', ['email' => 'ada@site.test', 'password' => self::PASSWORD]);
-        $other = $this->useSession([]); // the browser that sets the password has nobody signed in
+        $other = $this->useSession(null); // the browser that sets the password has nobody signed in
         $remember = $this->flow->container()->get(RememberMe::class)->issue('session', $id);
         $tokens = $this->flow->container()->get(Tokens::class);
         $invite = $tokens->issue(StaffPasswords::INVITE, 'staff:' . $id, 3600);
@@ -320,7 +320,7 @@ final class FolioStaffLoginTest extends TestCase
         $this->assertSame(200, $this->send('GET', '/folio')->getStatusCode(), 'this browser is signed in');
         $this->useSession($other);
         $this->assertSame(302, $this->send('GET', '/folio')->getStatusCode(), 'the other browser is signed out');
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio/login', $this->post('/folio/login', ['email' => 'ada@site.test', 'password' => self::PASSWORD])->getHeaderLine('Location'), 'the old password is dead');
         $this->assertSame('/folio', $this->post('/folio/login', ['email' => 'ada@site.test', 'password' => 'a brand new password'])->getHeaderLine('Location'));
     }
@@ -403,7 +403,7 @@ final class FolioStaffLoginTest extends TestCase
 
         $this->assertSame('/folio', $response->getHeaderLine('Location'));
         $this->post('/folio/logout', []);
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertSame('/folio', $this->post('/folio/login', ['email' => 'bob@site.test', 'password' => 'bobs first password'])->getHeaderLine('Location'));
     }
 
@@ -484,7 +484,7 @@ final class FolioStaffLoginTest extends TestCase
 
         // The config user has no account page.
         $this->post('/folio/logout', []);
-        $this->useSession([]);
+        $this->useSession(null);
         $this->post('/folio/login', ['email' => self::CONFIG_EMAIL, 'password' => self::PASSWORD]);
         $this->assertSame(404, $this->send('GET', '/folio/_account')->getStatusCode());
         $this->assertStringNotContainsString('/folio/_account', $this->html('/folio'));

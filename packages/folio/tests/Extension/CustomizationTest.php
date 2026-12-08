@@ -22,6 +22,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class CustomizationTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -264,7 +266,7 @@ final class CustomizationTest extends TestCase
         $this->as('admin');
         $this->seed('contact', 'c1', ['name' => 'Ada', 'status' => 'new']);
 
-        $res = $this->session->handle((new Psr17Factory())->createServerRequest('POST', '/folio/contact/c1/_action/approve')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])->withParsedBody([]));
+        $res = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('POST', '/folio/contact/c1/_action/approve')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([]));
         $this->assertSame(403, $res->getStatusCode());
         $this->assertSame('new', $this->stored('contact', 'c1')?->get('status'));
     }
@@ -792,7 +794,7 @@ final class CustomizationTest extends TestCase
 
         // CSRF like every POST.
         $this->seedAs('admin');
-        $res = $this->session->handle((new Psr17Factory())->createServerRequest('POST', '/folio/contact/_bulk/delete')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])->withParsedBody(['ids' => ['c1']]));
+        $res = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('POST', '/folio/contact/_bulk/delete')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody(['ids' => ['c1']]));
         $this->assertSame(403, $res->getStatusCode());
         $this->assertNotNull($this->stored('contact', 'c1'));
     }
@@ -1076,11 +1078,12 @@ final class CustomizationTest extends TestCase
     private function as(string $role): void
     {
         $this->session = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -1091,16 +1094,13 @@ final class CustomizationTest extends TestCase
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 }

@@ -50,9 +50,9 @@ final class CsrfExpiredSessionBootTest extends TestCase
     public function test_a_bound_handler_is_not_asked_for_a_forged_token_on_a_live_session(): void
     {
         $app = $this->booted(withProvider: true);
-        $app->container()->get(SessionInterface::class)->set('_csrf_token', 'the-live-token');
+        $live = (new \Preflow\Testing\CookieJar())->storeSession('csrf_expired_test', ['_csrf_token' => 'the-live-token']);
 
-        $response = $app->handle($this->post(['_csrf_token' => 'forged', 'title' => 'typed']));
+        $response = $app->handle($this->post(['_csrf_token' => 'forged', 'title' => 'typed'], $live));
 
         $this->assertSame(403, $response->getStatusCode());
         $this->assertNull($app->container()->get(SessionInterface::class)->get('pending_title'));
@@ -142,11 +142,12 @@ final class CsrfExpiredSessionBootTest extends TestCase
      *
      * @param array<string, string> $body
      */
-    private function post(array $body): ServerRequestInterface
+    private function post(array $body, ?string $sessionId = null): ServerRequestInterface
     {
+        // The old session's id: gone from the store (a fresh one per test, never one a run left behind).
         return (new Psr17Factory())->createServerRequest('POST', '/objects/1/edit')
             ->withHeader('Sec-Fetch-Site', 'same-origin')
-            ->withCookieParams(['csrf_expired_test' => 'id-of-the-old-session'])
+            ->withCookieParams(['csrf_expired_test' => $sessionId ?? 'old-' . bin2hex(random_bytes(12))])
             ->withParsedBody($body);
     }
 

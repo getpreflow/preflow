@@ -29,6 +29,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class MembersCoreInFolioTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use MemberFlows;
@@ -207,9 +209,10 @@ final class MembersCoreInFolioTest extends TestCase
         $this->signIn();
         $page = $this->admin('/folio/member/' . $m->getId() . '/edit');
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $t);
-        $this->flow->handle($this->request('POST', '/folio/member/' . $m->getId() . '/_action/decline', ['message' => 'Sorry.', '_csrf_token' => $t[1] ?? '']));
+        $this->cookieJar()->send($this->flow, $this->request('POST', '/folio/member/' . $m->getId() . '/_action/decline', ['message' => 'Sorry.', '_csrf_token' => $t[1] ?? '']));
         unset($_SESSION);
         $this->flow = $this->app(); // a fresh request: only the cookie
+        $this->cookieJar()->clear(); // a new app: a new browser
 
         $this->assertSame(303, $this->send('GET', '/members/account', cookies: ['site_member' => $cookie])->getStatusCode(), 'a declined member is out');
     }

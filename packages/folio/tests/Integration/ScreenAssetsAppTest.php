@@ -19,6 +19,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class ScreenAssetsAppTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -90,14 +92,14 @@ final class ScreenAssetsAppTest extends TestCase
         $app = Application::create($this->dir);
         $app->boot();
         $f = new Psr17Factory();
-        $page = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
 
-        $res = $app->handle($f->createServerRequest('GET', '/folio/orders'));
+        $res = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/orders'));
         $html = (string) $res->getBody();
         $this->assertSame(200, $res->getStatusCode());
         $this->assertStringContainsString('class="shop-orders"', $html);
@@ -105,14 +107,14 @@ final class ScreenAssetsAppTest extends TestCase
         $this->assertSame(1, preg_match('#<link rel="stylesheet" href="(/folio/_assets/x/shop/shop\.css\?v=[0-9a-f]{12})">#', $html, $css));
         $this->assertSame(1, preg_match('#<script src="(/folio/_assets/x/shop/shop\.js\?v=[0-9a-f]{12})" defer nonce="([^"]+)"></script>#', $html, $js));
 
-        $served = $app->handle($f->createServerRequest('GET', $css[1]));
+        $served = $this->cookieJar()->send($app, $f->createServerRequest('GET', $css[1]));
         $this->assertSame(200, $served->getStatusCode());
         $this->assertSame((string) file_get_contents($fixtures . '/shop.css'), (string) $served->getBody());
         $this->assertSame('text/css; charset=UTF-8', $served->getHeaderLine('Content-Type'));
         $this->assertSame('nosniff', $served->getHeaderLine('X-Content-Type-Options'));
         $this->assertStringContainsString('immutable', $served->getHeaderLine('Cache-Control'));
 
-        $script = $app->handle($f->createServerRequest('GET', $js[1]));
+        $script = $this->cookieJar()->send($app, $f->createServerRequest('GET', $js[1]));
         $this->assertSame(200, $script->getStatusCode());
         $this->assertSame((string) file_get_contents($fixtures . '/shop.js'), (string) $script->getBody());
 

@@ -28,6 +28,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class TranslationOverridesTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use StaffScaffold;
@@ -91,7 +93,7 @@ final class TranslationOverridesTest extends TestCase
         $this->assertStringNotContainsString('>Speichern</button>', $account);
         $this->assertMatchesRegularExpression('~value="Sichern"~', $this->html('/folio/translations?group=folio&locale=de&q=common.save'), 'the field shows the override');
 
-        $this->useSession([]);
+        $this->useSession(null);
         $this->signIn('bob@site.test');
         $account = $this->html('/folio/_account');
         $this->assertStringContainsString('>Enregistrer</button>', $account, 'French is unchanged');
@@ -270,6 +272,7 @@ final class TranslationOverridesTest extends TestCase
         $this->people();
         $this->write('lang/de/site.php', "<?php\nreturn ['types' => ['page' => ['label' => 'Webseiten']], 'greeting' => 'Hallo'];\n");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->signIn('ada@site.test');
 
         $page = $this->html('/folio/translations?group=folio&locale=de');
@@ -296,6 +299,7 @@ final class TranslationOverridesTest extends TestCase
     {
         $this->write('app/pages/hello.twig', "{{ t('members.form.name') }}|{{ t('folio.common.save') }}|{{ t('site.types.page.label') }}");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $translator = $this->flow->container()->get(Translator::class);
         $translator->addDefaultsIfMissing('members', dirname(__DIR__, 3) . '/members/lang', 'public');
         $this->people();
@@ -354,6 +358,7 @@ final class TranslationOverridesTest extends TestCase
         $this->write('config/roles.php', "<?php\nreturn " . var_export(['staff' => ['admin' => ['*'], 'editor' => ['folio.dashboard', 'page.*']]], true) . ";\n");
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->makeStaff('eve@site.test', data: ['roles' => 'editor']);
         $this->makeStaff();
 
@@ -365,11 +370,11 @@ final class TranslationOverridesTest extends TestCase
         $this->assertStringNotContainsString('href="/folio/translations"', $this->html('/folio'));
         $this->assertSame([], $this->overrides()->all('en'));
 
-        $this->useSession([]);
+        $this->useSession(null);
         $this->signIn('ada@site.test');
         $this->assertSame(200, $this->send('GET', '/folio/translations')->getStatusCode());
         $this->assertStringContainsString('href="/folio/translations"', $this->html('/folio'), 'Settings → Translations');
-        $noToken = $this->flow->handle((new Psr17Factory())->createServerRequest('POST', '/folio/translations', ['REMOTE_ADDR' => $this->remoteAddr])->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])
+        $noToken = $this->cookieJar()->send($this->flow, (new Psr17Factory())->createServerRequest('POST', '/folio/translations', ['REMOTE_ADDR' => $this->remoteAddr])->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['locale' => 'en', 'key' => 'folio.common.save', 'text' => 'x']));
         $this->assertSame(403, $noToken->getStatusCode(), 'CSRF');
         $this->assertSame([], $this->overrides()->all('en'));
@@ -496,6 +501,7 @@ final class TranslationOverridesTest extends TestCase
         $this->write('config/folio.php', "<?php\nreturn " . var_export(['path' => '/folio', 'translations' => ['editable' => $editable]], true) . ";\n");
         $this->write('app/pages/hello.twig', "{{ t('review-mail.approved.subject') }}|{{ t('folio.common.save') }}|{{ t('site.types.page.label') }}");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
     }
 
     /** The languages the language switch (segmented links) offers. @return list<string> */
@@ -555,6 +561,7 @@ final class TranslationOverridesTest extends TestCase
         $this->editableSite();
         $this->write('lang/de/review-mail.php', "<?php\nreturn " . var_export(['approved' => ['subject' => 'Ihr Objekt ist online', 'body' => 'Ansehen: :link'], 'reminder' => 'Bitte prüfen: :link'], true) . ";\n");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->people();
         $this->signIn('ada@site.test');
 

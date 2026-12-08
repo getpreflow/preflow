@@ -19,6 +19,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 trait PublishingScaffold
 {
+    use \Preflow\Testing\CarriesCookies;
+
     private string $dir;
 
     /** The storage the scaffold's models use: 'json', 'sqlite' or 'mysql' (tables via TableSync). */
@@ -129,13 +131,13 @@ trait PublishingScaffold
 
     private function get(string $uri): ResponseInterface
     {
-        return $this->app()->handle((new Psr17Factory())->createServerRequest('GET', $uri));
+        return $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', $uri));
     }
 
     /** @param array<string, mixed> $body */
     private function post(string $uri, array $body = []): ResponseInterface
     {
-        return $this->app()->handle((new Psr17Factory())->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body));
+        return $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body));
     }
 
     /**
@@ -161,7 +163,7 @@ trait PublishingScaffold
             $c->get(\Preflow\Folio\Content\RecordValidator::class),
         ));
 
-        return $app->handle((new \Nyholm\Psr7\Factory\Psr17Factory())->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body));
+        return $this->cookieJar()->send($app, (new \Nyholm\Psr7\Factory\Psr17Factory())->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body));
     }
 
     private function dm(): DataManager

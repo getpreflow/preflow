@@ -304,21 +304,22 @@ final class SeoAuditCommandTest extends TestCase
     }
 
     #[RunInSeparateProcess]
-    public function test_a_plain_boot_with_this_setup_writes_a_session_file(): void
+    public function test_a_plain_boot_with_this_setup_writes_no_session_file(): void
     {
-        // Proof for the test above: the same app, booted without the command, starts a file session.
+        // Since 0.105 the boot starts no session (SessionMiddleware starts it per request, from its
+        // cookie): the same app, booted without the command, leaves no file either.
         [$sessions] = $this->bootWithSessionAtBoot(function (): int {
             $this->app();
 
             return 0;
         });
 
-        $this->assertCount(1, $sessions);
+        $this->assertSame([], $sessions);
     }
 
     /**
-     * Boot the app from its directory with a session started at boot (no session.paths) and files
-     * kept in a directory of their own.
+     * Boot the app from its directory with a session on every request (no session.paths; before
+     * 0.105 it started at boot) and files kept in a directory of their own.
      *
      * @param \Closure(): int $boot
      * @return array{0: list<string>, 1: int} the session files, $boot's result

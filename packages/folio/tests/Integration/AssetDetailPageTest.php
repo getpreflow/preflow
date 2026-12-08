@@ -29,6 +29,8 @@ use Preflow\Testing\ChecksFrameBalance;
 #[RequiresFunction('imagewebp')]
 final class AssetDetailPageTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -91,7 +93,7 @@ final class AssetDetailPageTest extends TestCase
             ->withQueryParams(['back' => '/folio/assets?kind=image'])
             ->withHeader('HX-Request', 'true');
 
-        $res = $this->app()->handle($req);
+        $res = $this->cookieJar()->send($this->app(), $req);
 
         $this->assertSame(200, $res->getStatusCode());
         $body = (string) $res->getBody();
@@ -176,11 +178,11 @@ final class AssetDetailPageTest extends TestCase
         $png = $this->dir . '/new.png';
         imagepng(imagecreatetruecolor(40, 30), $png);
         $upload = $f->createUploadedFile($f->createStreamFromFile($png), (int) filesize($png), UPLOAD_ERR_OK, 'new.png', 'image/png');
-        $this->app()->handle($f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')
+        $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['_csrf_token' => $this->token])->withUploadedFiles(['file' => $upload]));
         $v1 = $this->lib()->versions($asset->id)[0];
 
-        $res = $this->app()->handle($f->createServerRequest('GET', '/folio/assets/' . $asset->id . '/versions')->withQueryParams(['back' => $back]));
+        $res = $this->cookieJar()->send($this->app(), $f->createServerRequest('GET', '/folio/assets/' . $asset->id . '/versions')->withQueryParams(['back' => $back]));
 
         $this->assertSame(200, $res->getStatusCode());
         $body = (string) $res->getBody();
@@ -254,13 +256,13 @@ final class AssetDetailPageTest extends TestCase
         $asset = $this->quadrant();
         $req = (new Psr17Factory())->createServerRequest('GET', '/folio/assets/' . $asset->id)->withQueryParams(['back' => $back]);
 
-        $body = (string) $this->app()->handle($req)->getBody();
+        $body = (string) $this->cookieJar()->send($this->app(), $req)->getBody();
 
         $this->assertBackTo('/folio/assets', $body);
         $this->assertStringNotContainsString('evil', $body);
         $this->assertStringNotContainsString('javascript', $body);
 
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id)->withHeader('Sec-Fetch-Site', 'same-origin')
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id)->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withQueryParams(['back' => $back])
             ->withParsedBody(['alt' => ['en' => 'x'], '_csrf_token' => $this->token]));
         $this->assertSame('/folio/assets/' . $asset->id . '?saved=1', $res->getHeaderLine('Location'));
@@ -273,7 +275,7 @@ final class AssetDetailPageTest extends TestCase
         $asset = $this->quadrant();
         $back = '/folio/assets?kind=image&page=2';
 
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '?back=' . rawurlencode($back))->withHeader('Sec-Fetch-Site', 'same-origin')
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '?back=' . rawurlencode($back))->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withQueryParams(['back' => $back])
             ->withParsedBody(['alt' => ['en' => 'Quadrants'], '_csrf_token' => $this->token]));
 
@@ -292,7 +294,7 @@ final class AssetDetailPageTest extends TestCase
         $asset = $this->quadrant();
         $req = (new Psr17Factory())->createServerRequest('GET', '/folio/assets/' . $asset->id)->withQueryParams(['back' => '/folio/assets?q=a']);
 
-        $body = (string) $this->app()->handle($req)->getBody();
+        $body = (string) $this->cookieJar()->send($this->app(), $req)->getBody();
 
         $enc = htmlspecialchars('?back=' . rawurlencode('/folio/assets?q=a'), ENT_QUOTES);
         foreach (['', '/replace', '/delete'] as $suffix) {
@@ -309,7 +311,7 @@ final class AssetDetailPageTest extends TestCase
         $asset = $this->quadrant();
         $back = '/folio/assets?kind=image';
 
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '/delete')->withHeader('Sec-Fetch-Site', 'same-origin')
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '/delete')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withQueryParams(['back' => $back])
             ->withParsedBody(['_csrf_token' => $this->token]));
 
@@ -318,7 +320,7 @@ final class AssetDetailPageTest extends TestCase
         $this->assertNull($this->lib()->find($asset->id));
 
         $other = $this->quadrant();
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $other->id . '/delete')->withHeader('Sec-Fetch-Site', 'same-origin')
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $other->id . '/delete')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withQueryParams(['back' => 'https://evil.example/'])
             ->withParsedBody(['_csrf_token' => $this->token]));
         $this->assertSame('/folio/assets', $res->getHeaderLine('Location'));
@@ -332,7 +334,7 @@ final class AssetDetailPageTest extends TestCase
         $back = '/folio/assets?kind=image';
         $suffix = '&back=' . rawurlencode($back);
         $f = new Psr17Factory();
-        $post = fn (string $uri, array $files = []) => $this->app()->handle($f->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')
+        $post = fn (string $uri, array $files = []) => $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withQueryParams(['back' => $back])
             ->withParsedBody(['_csrf_token' => $this->token])
             ->withUploadedFiles($files));
@@ -361,7 +363,7 @@ final class AssetDetailPageTest extends TestCase
         $back = '/folio/assets?kind=image';
         $req = (new Psr17Factory())->createServerRequest('GET', '/folio/assets/' . $asset->id . '/edit')->withQueryParams(['back' => $back]);
 
-        $body = (string) $this->app()->handle($req)->getBody();
+        $body = (string) $this->cookieJar()->send($this->app(), $req)->getBody();
 
         $this->assertStringContainsString('class="folio-tabs"', $body);
         $this->assertStringContainsString('class="folio-shell is-rail"', $body, 'the same shell on both tabs');
@@ -374,7 +376,7 @@ final class AssetDetailPageTest extends TestCase
         $this->assertStringContainsString('>Versions <span class="folio-tab-count">', $body, 'the third tab there too');
         $this->assertStringNotContainsString('form="folio-asset-form"', $body, 'no Save on the editor tab');
 
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '/edit')->withHeader('Sec-Fetch-Site', 'same-origin')
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '/edit')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withQueryParams(['back' => $back])
             ->withParsedBody(['op' => 'rotate-right', '_csrf_token' => $this->token]));
         $this->assertSame('/folio/assets/' . $asset->id . '/edit?done=rotated&back=' . rawurlencode($back), $res->getHeaderLine('Location'));
@@ -432,11 +434,12 @@ final class AssetDetailPageTest extends TestCase
 
     private function as(string $role): void
     {
+        $this->cookieJar()->clear(); // another person: another browser
         $f = new Psr17Factory();
-        $page = (string) $this->app()->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->app(), $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->app()->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -447,17 +450,14 @@ final class AssetDetailPageTest extends TestCase
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody($body + ['_csrf_token' => $this->token]);
         }
 
-        return $this->app()->handle($req);
+        return $this->cookieJar()->send($this->app(), $req);
     }
 
     /** @param array<string, string> $body */

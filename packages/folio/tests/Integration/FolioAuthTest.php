@@ -13,6 +13,8 @@ use Preflow\Testing\ChecksFrameBalance;
 
 final class FolioAuthTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     private string $dir;
@@ -45,7 +47,7 @@ final class FolioAuthTest extends TestCase
     #[RunInSeparateProcess]
     public function test_unauthenticated_admin_redirects_to_login(): void
     {
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('GET', '/folio'));
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', '/folio'));
         $this->assertSame(302, $res->getStatusCode());
         $this->assertSame('/folio/login', $res->getHeaderLine('Location'));
     }
@@ -53,7 +55,7 @@ final class FolioAuthTest extends TestCase
     #[RunInSeparateProcess]
     public function test_login_page_is_public_and_has_csrf_field(): void
     {
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/login'));
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', '/folio/login'));
         $body = (string) $res->getBody();
         $this->assertSame(200, $res->getStatusCode());
         $this->assertStringContainsString('name="_csrf_token"', $body);
@@ -63,7 +65,7 @@ final class FolioAuthTest extends TestCase
     #[RunInSeparateProcess]
     public function test_login_page_has_a_brand_scene_and_an_intact_form(): void
     {
-        $body = (string) $this->app()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/login'))->getBody();
+        $body = (string) $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', '/folio/login'))->getBody();
 
         $this->assertMatchesRegularExpression('#<aside class="folio-auth-art" aria-hidden="true">#', $body); // decorative only
         $this->assertStringContainsString('class="folio-auth-pattern"', $body);
@@ -82,7 +84,7 @@ final class FolioAuthTest extends TestCase
     #[RunInSeparateProcess]
     public function test_login_page_of_a_config_user_site_is_unchanged(): void
     {
-        $body = (string) $this->app()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/login'))->getBody();
+        $body = (string) $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', '/folio/login'))->getBody();
         $body = (string) preg_replace(
             ['~name="_csrf_token" value="[^"]*"~', '~nonce="[^"]*"~', '~(admin\.css|InterVariable\.woff2|icons\.svg)\?v=[^"#]*~', '~<div id="preflow-debug-toolbar">.*(?=</body>)~s'],
             ['name="_csrf_token" value=""', 'nonce=""', '$1?v=', ''],
@@ -100,11 +102,11 @@ final class FolioAuthTest extends TestCase
         $f = new Psr17Factory();
 
         // As before: /folio/forgot is an admin URL (a type list) behind the login, /folio/password/x matches nothing.
-        $forgot = $app->handle($f->createServerRequest('GET', '/folio/forgot'));
+        $forgot = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/forgot'));
         $this->assertSame(302, $forgot->getStatusCode());
         $this->assertSame('/folio/login', $forgot->getHeaderLine('Location'));
         // Since 0.79 a wrong method answers 405 even where the frontend catch-all matches: the unmatched GET is a 405 here (a POST-only admin route shares the path).
-        $this->assertSame(405, $app->handle($f->createServerRequest('GET', '/folio/password/some-token'))->getStatusCode());
+        $this->assertSame(405, $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/password/some-token'))->getStatusCode());
     }
 
     #[RunInSeparateProcess]
@@ -116,11 +118,11 @@ final class FolioAuthTest extends TestCase
         $app = $this->app();
         $f = new Psr17Factory();
 
-        $page = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         $this->assertStringContainsString('name="remember" value="1"', $page);
         $this->assertStringNotContainsString('/folio/forgot', $page, 'no record users: no forgot link');
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => 'admin@site.test', 'password' => 'secret', 'remember' => '1',
         ]));
 
@@ -135,15 +137,15 @@ final class FolioAuthTest extends TestCase
         file_put_contents($this->dir . '/config/geo.php', "<?php\nreturn ['enabled' => true, 'types' => ['page']];\n");
         $app = $this->app();
         $f = new Psr17Factory();
-        $loginPage = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $loginPage = (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $loginPage, $m);
-        $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
-        $this->assertStringContainsString('text/markdown', (string) $app->handle($f->createServerRequest('GET', '/'))->getHeaderLine('Link'), 'GEO is on for the site');
+        $this->assertStringContainsString('text/markdown', (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/'))->getHeaderLine('Link'), 'GEO is on for the site');
 
         foreach (['/folio', '/folio/page'] as $path) {
-            $res = $app->handle($f->createServerRequest('GET', $path));
+            $res = $this->cookieJar()->send($app, $f->createServerRequest('GET', $path));
             $this->assertSame(200, $res->getStatusCode(), $path);
             $this->assertStringNotContainsString('type="text/markdown"', (string) $res->getBody(), $path);
             $this->assertStringNotContainsString('text/markdown', $res->getHeaderLine('Link'), $path);
@@ -153,7 +155,7 @@ final class FolioAuthTest extends TestCase
     #[RunInSeparateProcess]
     public function test_assets_are_public_while_unauthenticated(): void
     {
-        $res = $this->app()->handle((new Psr17Factory())->createServerRequest('GET', '/folio/_assets/admin.css'));
+        $res = $this->cookieJar()->send($this->app(), (new Psr17Factory())->createServerRequest('GET', '/folio/_assets/admin.css'));
         $this->assertSame(200, $res->getStatusCode());
     }
 
@@ -164,24 +166,24 @@ final class FolioAuthTest extends TestCase
         $f = new Psr17Factory();
 
         // Fetch the login page to obtain the CSRF token.
-        $loginPage = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $loginPage = (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $loginPage, $m);
         $token = $m[1] ?? '';
         $this->assertNotSame('', $token);
 
         // Submit correct credentials.
-        $login = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
         $this->assertSame('/folio', $login->getHeaderLine('Location'));
 
         // Now the dashboard is reachable (session persists in-process).
-        $dash = $app->handle($f->createServerRequest('GET', '/folio'));
+        $dash = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'));
         $this->assertSame(200, $dash->getStatusCode());
 
         // Logout, then the admin redirects again.
-        $out = $app->handle($f->createServerRequest('POST', '/folio/logout')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody(['_csrf_token' => $token]));
+        $out = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/logout')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody(['_csrf_token' => $token]));
         $this->assertSame(302, $out->getStatusCode());
         $this->assertSame('/folio/login', $out->getHeaderLine('Location'));
     }

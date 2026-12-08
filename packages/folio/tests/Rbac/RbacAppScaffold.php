@@ -21,6 +21,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 trait RbacAppScaffold
 {
+    use \Preflow\Testing\CarriesCookies;
+
     private string $dir;
     private ?Application $session = null;
     private string $token = '';
@@ -150,11 +152,12 @@ trait RbacAppScaffold
     private function as(string $user): void
     {
         $this->session ??= $this->app();
+        $this->cookieJar()->clear(); // another person: another browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$user}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -165,12 +168,11 @@ trait RbacAppScaffold
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method === 'POST') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin')
-                ->withCookieParams(session_id() !== '' ? [session_name() => session_id()] : [])
                 ->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 }

@@ -230,9 +230,10 @@ final class ApplicationEdgesTest extends TestCase
             'session' => ['cookie' => 'edges', 'secure' => false],
         ], true) . ";\n");
         $app = $this->app();
-        $this->assertSame(PHP_SESSION_ACTIVE, session_status());
-        $_SESSION['_auth_user_id'] = (string) (new \Preflow\Auth\ConfigUserProvider([['email' => 'admin@site.test', 'password_hash' => '']]))
-            ->findByCredentials(['email' => 'admin@site.test'])?->getAuthId();
+        // A signed-in visitor's stored session, its cookie in the jar.
+        $jar = new \Preflow\Testing\CookieJar();
+        $jar->storeSession('edges', ['_auth_user_id' => (string) (new \Preflow\Auth\ConfigUserProvider([['email' => 'admin@site.test', 'password_hash' => '']]))
+            ->findByCredentials(['email' => 'admin@site.test'])?->getAuthId()]);
         $inner = null;
         EdgeRoutes::$routes['/about'] = static fn (): ResponseInterface => new Response(200, [], 'about');
         EdgeRoutes::$routes['/step'] = static function () use ($app, &$inner): ResponseInterface {
@@ -240,9 +241,9 @@ final class ApplicationEdgesTest extends TestCase
 
             return new Response(200, [], 'rendered ' . $inner->response->getStatusCode());
         };
-        $request = (new Psr17Factory())->createServerRequest('GET', 'https://site.test/step')->withHeader('Cookie', 'edges=' . session_id());
+        $request = (new Psr17Factory())->createServerRequest('GET', 'https://site.test/step');
 
-        $response = $app->handle($request);
+        $response = $jar->send($app, $request);
 
         $this->assertSame('rendered 200', (string) $response->getBody());
         $this->assertContains(SessionGuard::SIGNED_IN_COOKIE, self::cookieNames($response), 'the marker the request queued reaches its response; the render in its own frame could not pull it');
@@ -532,17 +533,18 @@ final class ApplicationEdgesTest extends TestCase
     {
         $this->auth(null);
         $app = $this->app();
-        $this->assertSame(PHP_SESSION_ACTIVE, session_status());
-        $_SESSION['_auth_user_id'] = (string) (new \Preflow\Auth\ConfigUserProvider([['email' => 'admin@site.test', 'password_hash' => '']]))
-            ->findByCredentials(['email' => 'admin@site.test'])?->getAuthId();
+        // A signed-in visitor's stored session, its cookie in the jar.
+        $jar = new \Preflow\Testing\CookieJar();
+        $jar->storeSession('edges', ['_auth_user_id' => (string) (new \Preflow\Auth\ConfigUserProvider([['email' => 'admin@site.test', 'password_hash' => '']]))
+            ->findByCredentials(['email' => 'admin@site.test'])?->getAuthId()]);
         EdgeRoutes::$routes['/about'] = static function (ServerRequestInterface $r, Container $c): ResponseInterface {
             $c->get(CookieQueue::class)->queue('consent=1; Path=/');
 
             return new Response(200, [], 'about');
         };
-        $request = (new Psr17Factory())->createServerRequest('GET', 'https://site.test/about')->withHeader('Cookie', 'edges=' . session_id());
+        $request = (new Psr17Factory())->createServerRequest('GET', 'https://site.test/about');
 
-        $response = $app->handle($request);
+        $response = $jar->send($app, $request);
 
         $names = self::cookieNames($response);
         sort($names);

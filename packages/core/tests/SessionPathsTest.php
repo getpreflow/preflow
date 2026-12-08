@@ -118,12 +118,16 @@ final class SessionPathsTest extends TestCase
     }
 
     #[RunInSeparateProcess]
-    public function test_boot_without_paths_still_starts_the_session(): void
+    public function test_without_paths_every_request_starts_the_session_never_the_boot(): void
     {
         $dir = $this->app('');
-        Application::create($dir)->boot();
+        $app = Application::create($dir);
+        $app->boot();
+        $this->assertSame(PHP_SESSION_NONE, session_status(), 'since 0.105 the boot starts none: its id comes from the request');
 
-        $this->assertSame(PHP_SESSION_ACTIVE, session_status());
+        $response = $app->handle((new Psr17Factory())->createServerRequest('GET', '/anything'));
+        $this->assertStringStartsWith('paths_test=', $response->getHeaderLine('Set-Cookie'), 'the request started it and sets its cookie');
+        $this->assertTrue($app->container()->get(SessionInterface::class)->isStarted());
     }
 
     /** @param list<string>|null $paths */

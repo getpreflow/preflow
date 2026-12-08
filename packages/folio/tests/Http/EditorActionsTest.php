@@ -21,6 +21,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class EditorActionsTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -214,10 +216,10 @@ final class EditorActionsTest extends TestCase
         $this->session = Application::create($this->dir);
         $this->session->boot();
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -225,6 +227,6 @@ final class EditorActionsTest extends TestCase
 
     private function send(string $method, string $uri): ResponseInterface
     {
-        return $this->session->handle((new Psr17Factory())->createServerRequest($method, $uri));
+        return $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest($method, $uri));
     }
 }

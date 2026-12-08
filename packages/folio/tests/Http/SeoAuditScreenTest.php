@@ -24,6 +24,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class SeoAuditScreenTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -46,7 +48,7 @@ final class SeoAuditScreenTest extends TestCase
     {
         $app = $this->booted ?? $this->app();
 
-        return $app->handle((new Psr17Factory())->createServerRequest('GET', $uri));
+        return $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', $uri));
     }
 
     private function file(): string
@@ -272,10 +274,12 @@ final class SeoAuditScreenTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
 
         $this->booted = $this->app();
+
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->booted->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->booted, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $this->booted->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->booted, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => $role . '@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());

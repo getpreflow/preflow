@@ -183,11 +183,8 @@ final class NotFoundPageTest extends TestCase
         foreach ($headers as $name => $value) {
             $request = $request->withHeader($name, $value);
         }
-        if (session_id() !== '') {
-            $request = $request->withCookieParams([session_name() => session_id()]);
-        }
 
-        return $this->booted()->handle($request);
+        return $this->cookieJar()->send($this->booted(), $request);
     }
 
     private function booted(): Application
@@ -215,9 +212,10 @@ final class NotFoundPageTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
 
         $f = new Psr17Factory();
-        $page = (string) $this->booted()->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $this->cookieJar()->clear(); // another person: another browser
+        $page = (string) $this->cookieJar()->send($this->booted(), $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $this->booted()->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->booted(), $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => $role . '@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());

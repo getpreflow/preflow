@@ -120,6 +120,11 @@ final class MarkdownViewTest extends TestCase
         $request = (new Psr17Factory())->createServerRequest($method, 'http://localhost' . $path);
         foreach ($headers as $name => $value) {
             $request = $request->withHeader($name, $value);
+            // As the server gives them ($_COOKIE): the session reads its cookie from the request (0.105).
+            if (strcasecmp($name, 'Cookie') === 0) {
+                parse_str(str_replace('; ', '&', $value), $cookies);
+                $request = $request->withCookieParams($cookies);
+            }
         }
 
         return $app->handle($request);
@@ -251,10 +256,9 @@ final class MarkdownViewTest extends TestCase
     {
         $userId = $this->memberSetup();
         $app = $this->app();
-        $this->assertSame(PHP_SESSION_ACTIVE, session_status());
-        $_SESSION['_auth_user_id'] = $userId;
-        $_SESSION['_flash'] = ['current' => ['success' => 'Welcome back, member'], 'previous' => []];
-        $cookie = ['Cookie' => 'geo_test=' . session_id(), 'Authorization' => 'Bearer secret'];
+        $jar = new \Preflow\Testing\CookieJar();
+        $sessionId = $jar->storeSession('geo_test', ['_auth_user_id' => $userId, '_flash' => ['current' => ['success' => 'Welcome back, member'], 'previous' => []]]);
+        $cookie = ['Cookie' => 'geo_test=' . $sessionId, 'Authorization' => 'Bearer secret'];
 
         $md = $this->get($app, '/member.md', $cookie);
         $body = (string) $md->getBody();
@@ -264,9 +268,8 @@ final class MarkdownViewTest extends TestCase
         $this->assertStringContainsString('Public text', $body);
         $this->assertStringNotContainsString('Signed in', $body);
         $this->assertStringNotContainsString('Welcome back', $body);
-        // The visitor's own session is untouched by the internal render.
-        $this->assertSame($userId, $_SESSION['_auth_user_id']);
-        $this->assertSame('Welcome back, member', $_SESSION['_flash']['current']['success']);
+        // The visitor's own session is untouched by the internal render: never started.
+        $this->assertSame(PHP_SESSION_NONE, session_status());
 
         // The same visitor's HTML page shows them signed in, and the pipeline sets cookies there.
         $html = $this->get($app, '/member', $cookie);

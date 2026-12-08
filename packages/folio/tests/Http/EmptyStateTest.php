@@ -129,10 +129,7 @@ final class EmptyStateTest extends TestCase
     {
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
         $request = (new Psr17Factory())->createServerRequest('GET', $uri)->withQueryParams($query);
-        if (session_id() !== '') {
-            $request = $request->withCookieParams([session_name() => session_id()]);
-        }
-        $res = $this->booted()->handle($request);
+        $res = $this->cookieJar()->send($this->booted(), $request);
         $this->assertSame(200, $res->getStatusCode(), $uri);
 
         return (string) $res->getBody();
@@ -158,9 +155,10 @@ final class EmptyStateTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
 
         $f = new Psr17Factory();
-        $page = (string) $this->booted()->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $this->cookieJar()->clear(); // another person: another browser
+        $page = (string) $this->cookieJar()->send($this->booted(), $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $this->booted()->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->booted(), $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => $role . '@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());

@@ -170,7 +170,6 @@ final class LandingTest extends TestCase
     /** Staff signed in with the default guard (config/auth.php's admin), as a staff login leaves the session. */
     private function signInStaff(): void
     {
-        $this->send('GET', '/members/forgot'); // starts the session
-        $_SESSION['_auth_user_id'] = self::ADMIN_EMAIL;
+        $this->cookieJar()->storeSession('members_app_test', ['_auth_user_id' => self::ADMIN_EMAIL]);
     }
 }

@@ -25,6 +25,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AiTranslateControllerTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -57,7 +59,7 @@ final class AiTranslateControllerTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body + ['_csrf_token' => $this->token]);
 
-        return ($this->session ?? $this->aiApp())->handle($request);
+        return $this->cookieJar()->send($this->session ?? $this->aiApp(), $request);
     }
 
     /** @return array<string, mixed> */
@@ -295,10 +297,10 @@ final class AiTranslateControllerTest extends TestCase
     public function test_post_without_csrf_token_refused(): void
     {
         $this->staff('translator');
-        $request = (new Psr17Factory())->createServerRequest('POST', '/folio/post/p1/_ai/suggest')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])->withParsedBody(['locale' => 'de', 'scope' => 'needed']);
+        $request = (new Psr17Factory())->createServerRequest('POST', '/folio/post/p1/_ai/suggest')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody(['locale' => 'de', 'scope' => 'needed']);
 
-        $this->assertSame(403, $this->session->handle($request)->getStatusCode());
-        $this->assertSame(403, $this->session->handle($request->withUri($request->getUri()->withPath('/folio/post/p1/_ai/estimate')))->getStatusCode());
+        $this->assertSame(403, $this->cookieJar()->send($this->session, $request)->getStatusCode());
+        $this->assertSame(403, $this->cookieJar()->send($this->session, $request->withUri($request->getUri()->withPath('/folio/post/p1/_ai/estimate')))->getStatusCode());
         $this->assertCount(0, $this->fake->requests());
         $this->assertSame(200, $this->call('/folio/post/p1/_ai/suggest', ['locale' => 'de', 'scope' => 'needed'])->getStatusCode(), 'with the token it passes');
     }
@@ -389,7 +391,7 @@ final class AiTranslateControllerTest extends TestCase
             $request = (new Psr17Factory())->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withHeader('HX-Request', 'true')
                 ->withParsedBody($body + ['_csrf_token' => $this->token]);
 
-            return $this->session->handle($request);
+            return $this->cookieJar()->send($this->session, $request);
         };
         $plan = $this->call('/folio/post/_ai/run', ['step' => 'estimate', 'locales' => ['de'], 'scope' => 'needed']);
         preg_match('#/folio/post/_ai/jobs/([0-9a-f]{16})/start#', (string) $plan->getBody(), $m);
@@ -461,7 +463,7 @@ final class AiTranslateControllerTest extends TestCase
             return $echo($r);
         }];
         $controller = $this->aiApp()->container()->get(AiTranslateController::class);
-        $request = (new Psr17Factory())->createServerRequest('POST', '/folio/post/p1/_ai/suggest')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])
+        $request = (new Psr17Factory())->createServerRequest('POST', '/folio/post/p1/_ai/suggest')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['locale' => 'de', 'scope' => 'needed'])
             ->withAttribute('type', 'post')
             ->withAttribute('id', 'p1')

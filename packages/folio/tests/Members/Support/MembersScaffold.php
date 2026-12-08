@@ -17,6 +17,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 trait MembersScaffold
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use \Preflow\Members\Tests\Support\MembersScaffold {
         scaffold as private coreScaffold;
     }
@@ -70,16 +72,16 @@ trait MembersScaffold
     private function signIn(): void
     {
         $this->flow ??= $this->app();
-        $login = (string) $this->flow->handle($this->request('GET', '/folio/login'))->getBody();
+        $login = (string) $this->cookieJar()->send($this->flow, $this->request('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $login, $t);
-        $response = $this->flow->handle($this->request('POST', '/folio/login', ['email' => self::ADMIN_EMAIL, 'password' => self::ADMIN_PASSWORD, '_csrf_token' => $t[1] ?? '']));
+        $response = $this->cookieJar()->send($this->flow, $this->request('POST', '/folio/login', ['email' => self::ADMIN_EMAIL, 'password' => self::ADMIN_PASSWORD, '_csrf_token' => $t[1] ?? '']));
         $this->assertSame(302, $response->getStatusCode());
     }
 
     /** GET on the session app (signed in after signIn()). */
     private function admin(string $uri): string
     {
-        return (string) ($this->flow ??= $this->app())->handle($this->request('GET', $uri))->getBody();
+        return (string) $this->cookieJar()->send($this->flow ??= $this->app(), $this->request('GET', $uri))->getBody();
     }
 
     /** @param array<string, string> $body POSTed with the CSRF token read from $page */
@@ -87,6 +89,6 @@ trait MembersScaffold
     {
         preg_match('/name="_csrf_token" value="([^"]+)"/', $this->admin($page), $t);
 
-        return $this->flow->handle($this->request('POST', $uri, $body + ['_csrf_token' => $t[1] ?? '']));
+        return $this->cookieJar()->send($this->flow, $this->request('POST', $uri, $body + ['_csrf_token' => $t[1] ?? '']));
     }
 }

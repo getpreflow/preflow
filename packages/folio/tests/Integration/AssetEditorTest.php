@@ -27,6 +27,8 @@ use Preflow\Testing\ChecksFrameBalance;
 #[RequiresFunction('imagewebp')]
 final class AssetEditorTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -251,7 +253,7 @@ final class AssetEditorTest extends TestCase
         $this->as('editor');
         $asset = $this->quadrant();
 
-        $res = $this->session->handle((new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '/edit')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])
+        $res = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('POST', '/folio/assets/' . $asset->id . '/edit')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['op' => 'rotate-right']));
 
         $this->assertSame(403, $res->getStatusCode());
@@ -300,10 +302,10 @@ final class AssetEditorTest extends TestCase
     private function as(string $role): void
     {
         $f = new Psr17Factory();
-        $page = (string) $this->app()->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->app(), $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->app()->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->app(), $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -314,17 +316,14 @@ final class AssetEditorTest extends TestCase
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody($body + ['_csrf_token' => $this->token]);
         }
 
-        return $this->app()->handle($req);
+        return $this->cookieJar()->send($this->app(), $req);
     }
 
     /** @param array<string, string> $body */

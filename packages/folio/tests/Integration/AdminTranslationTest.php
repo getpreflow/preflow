@@ -26,6 +26,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AdminTranslationTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use \Preflow\Folio\Tests\Support\AdminTexts;
@@ -47,6 +49,7 @@ final class AdminTranslationTest extends TestCase
             'list' => ['filters' => ['kind', 'featured'], 'bulk' => ['featured']],
         ]));
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
     }
 
     protected function tearDown(): void
@@ -71,7 +74,7 @@ final class AdminTranslationTest extends TestCase
             $request = $request->withHeader($name, $value);
         }
 
-        return (string) $this->flow->handle($request)->getBody();
+        return (string) $this->cookieJar()->send($this->flow, $request)->getBody();
     }
 
     private function seed(): void
@@ -257,6 +260,7 @@ final class AdminTranslationTest extends TestCase
         require_once $this->dir . '/app/Folio/Hello/Extension.php'; // the test runner's autoloader doesn't know the site's app/
         $this->write('config/folio.php', "<?php\nreturn ['path' => '/folio', 'extensions' => ['allow_admin_changes' => false]];\n");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->signInAs($locale);
         $ada = $this->staff('ada@site.test');
 

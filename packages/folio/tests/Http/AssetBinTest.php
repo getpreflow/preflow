@@ -13,6 +13,7 @@ use Preflow\Folio\Tests\Support\PublishingScaffold;
 use Preflow\Media\MediaLibrary;
 use Psr\Http\Message\UploadedFileInterface;
 use Preflow\Testing\ChecksFrameBalance;
+use Preflow\Testing\CookieJar;
 
 /**
  * The library's bin: delete moves a file into it (with bin_dir), the bin page lists and
@@ -297,39 +298,37 @@ final class AssetBinTest extends TestCase
         $this->assertSame(302, $this->as($deleter, 'POST', '/folio/assets/bin/' . $asset->id . '/restore')->getStatusCode());
     }
 
-    /** @return array{Application, string} an app with the user signed in, and its CSRF token */
+    /** @return array{Application, string, CookieJar} an app with the user signed in, its CSRF token, and the user's browser */
     private function signedIn(string $role): array
     {
         $app = Application::create($this->dir);
         $app->boot();
+        $jar = new CookieJar();
         $f = new Psr17Factory();
-        $page = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $jar->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $token = $m[1] ?? '';
-        $login = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $jar->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
 
-        return [$app, $token];
+        return [$app, $token, $jar];
     }
 
-    /** @param array{Application, string} $session */
+    /** @param array{Application, string, CookieJar} $session */
     private function as(array $session, string $method, string $uri): \Psr\Http\Message\ResponseInterface
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody(['_csrf_token' => $session[1]]);
         }
 
-        return $session[0]->handle($req);
+        return $session[2]->send($session[0], $req);
     }
 
     /** @param array<string, mixed> $config */

@@ -21,6 +21,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class InstallCommandTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
     use InstallTestApp;
 
@@ -113,14 +115,11 @@ final class InstallCommandTest extends TestCase
     private function send(Application $app, string $method, string $uri, array $body = []): ResponseInterface
     {
         $request = (new Psr17Factory())->createServerRequest($method, $uri, ['REMOTE_ADDR' => '203.0.113.7']);
-        if (session_id() !== '') {
-            $request = $request->withCookieParams([session_name() => session_id()]);
-        }
         if ($method !== 'GET') {
             $request = $request->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body);
         }
 
-        return $app->handle($request);
+        return $this->cookieJar()->send($app, $request);
     }
 
     public function test_starter_keeps_default_guard(): void

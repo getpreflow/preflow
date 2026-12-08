@@ -31,6 +31,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AllScreensTranslatedTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     private const string ADMIN_EMAIL = 'admin@site.test';
@@ -347,6 +349,7 @@ final class AllScreensTranslatedTest extends TestCase
             $this->assertSame(0, $code, $out);
         }
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
     }
 
     /** One record of every type, a published post with a revision, an asset. @return array<string, string> type → id */
@@ -427,11 +430,8 @@ final class AllScreensTranslatedTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest($method, $uri, ['REMOTE_ADDR' => '203.0.113.7']);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $request = $request->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $request = $request->withCookieParams([session_name() => session_id()]);
-            }
         }
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
         $request = $request->withQueryParams($query);
@@ -439,13 +439,13 @@ final class AllScreensTranslatedTest extends TestCase
             $request = $request->withHeader($name, $value);
         }
 
-        return $this->flow->handle($method === 'POST' ? $request->withParsedBody($body) : $request);
+        return $this->cookieJar()->send($this->flow, $method === 'POST' ? $request->withParsedBody($body) : $request);
     }
 
     /** @param array<string, string> $body */
     private function post(string $uri, array $body): ResponseInterface
     {
-        if (!isset($_SESSION['_csrf_token'])) {
+        if (!isset($_SESSION['_csrf_token']) || $this->cookieJar()->value('all_screens_test') === null) { // this browser's session
             $this->request('GET', '/folio/login');
         }
 

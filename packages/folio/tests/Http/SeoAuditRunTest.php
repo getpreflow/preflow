@@ -33,6 +33,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class SeoAuditRunTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -410,7 +412,7 @@ final class SeoAuditRunTest extends TestCase
         $f = new Psr17Factory();
 
         foreach (['/folio/seo-audit/run', '/folio/seo-audit/step'] as $uri) {
-            $res = $this->session->handle($f->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withHeader('HX-Request', 'true')->withCookieParams([session_name() => session_id()])->withParsedBody([]));
+            $res = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withHeader('HX-Request', 'true')->withParsedBody([]));
             $this->assertSame(403, $res->getStatusCode(), $uri);
         }
         $this->assertFileDoesNotExist($this->file());
@@ -512,11 +514,13 @@ final class SeoAuditRunTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class, \\Preflow\\Folio\\Tests\\Fixtures\\Audit\\GlobalsProbeProvider::class];\n");
 
         $this->session = $this->app();
+
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -528,15 +532,12 @@ final class SeoAuditRunTest extends TestCase
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
             $req = $req->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
         if ($htmx) {
             $req = $req->withHeader('HX-Request', 'true');
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 }

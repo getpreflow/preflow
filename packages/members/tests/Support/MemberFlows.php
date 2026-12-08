@@ -19,6 +19,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 trait MemberFlows
 {
+    use \Preflow\Testing\CarriesCookies;
+
 
     private const string PASSWORD = 'correct horse battery';
 
@@ -55,6 +57,7 @@ TWIG);
         }
         $this->migrate();
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
     }
 
     /**
@@ -76,6 +79,7 @@ TWIG);
         $this->flowMembers = $more + $this->flowMembers;
         $this->write('config/members.php', "<?php\nreturn " . var_export($this->flowMembers, true) . ";\n");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
     }
 
     /** @param array<string, string> $body */
@@ -83,17 +87,14 @@ TWIG);
     {
         $request = (new Psr17Factory())->createServerRequest($method, $uri, ['REMOTE_ADDR' => $this->remoteAddr]);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $request = $request->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $request = $request->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($cookies !== []) {
             $request = $request->withCookieParams($cookies + $request->getCookieParams());
         }
 
-        return $this->flow->handle($body === [] ? $request : $request->withParsedBody($body));
+        return $this->cookieJar()->send($this->flow, $body === [] ? $request : $request->withParsedBody($body));
     }
 
     /** POST with the session's CSRF token (a GET of a member page starts the session first). @param array<string, string> $body */
@@ -182,11 +183,12 @@ TWIG);
         return str_replace([$email, htmlspecialchars($email)], '', $inner);
     }
 
-    /** Switches the browser: the session of another one (an empty one for a new browser). @return array<string, mixed> the one left */
-    private function useSession(array $session): array
+    /** Switches the browser: another one's cookies (null: a new browser). Returns the one left. */
+    private function useSession(?\Preflow\Testing\CookieJar $browser): \Preflow\Testing\CookieJar
     {
-        $left = $_SESSION ?? [];
-        $_SESSION = $session + ['_flash' => ['current' => [], 'previous' => []]];
+        $left = $this->cookieJar();
+        $this->cookieJar = $browser ?? new \Preflow\Testing\CookieJar();
+        $_SESSION = []; // the last request's session was the other browser's: the next POST reads this one's token first
 
         return $left;
     }

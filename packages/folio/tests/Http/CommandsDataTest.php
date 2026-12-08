@@ -18,6 +18,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class CommandsDataTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -41,7 +43,7 @@ final class CommandsDataTest extends TestCase
     /** @return array{0: string, 1: array<string, mixed>} the page and its commands */
     private function page(string $uri): array
     {
-        $res = $this->session->handle((new Psr17Factory())->createServerRequest('GET', $uri));
+        $res = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('GET', $uri));
         $this->assertSame(200, $res->getStatusCode());
         $html = (string) $res->getBody();
         $this->assertSame(1, preg_match_all('#<script type="application/json" id="folio-commands" nonce="([^"]+)">(.*?)</script>#s', $html, $m), 'one commands block');
@@ -98,10 +100,12 @@ final class CommandsDataTest extends TestCase
         $this->write('config/providers.php', "<?php\nreturn [\\Preflow\\Folio\\FolioServiceProvider::class, \\Preflow\\Roles\\RolesServiceProvider::class];\n");
 
         $this->session = $this->app();
+
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());

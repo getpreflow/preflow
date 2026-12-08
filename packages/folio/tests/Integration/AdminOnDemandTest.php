@@ -28,6 +28,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AdminOnDemandTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     private const string ADMIN_EMAIL = 'admin@site.test';
@@ -65,6 +67,7 @@ final class AdminOnDemandTest extends TestCase
     {
         $this->site();
         $this->flow = $this->app(console: false);
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->assertNotAdmin('after boot');
 
         $this->assertSame(200, $this->request('GET', '/')->getStatusCode());
@@ -77,6 +80,7 @@ final class AdminOnDemandTest extends TestCase
     {
         $this->site();
         $this->flow = $this->app(console: false);
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->assertSame(200, $this->request('GET', '/')->getStatusCode());
 
         $access = $this->flow->container()->get(Access::class);
@@ -98,6 +102,8 @@ final class AdminOnDemandTest extends TestCase
         $this->assertContains('GET /folio/rbac/new-permissions', $this->patterns($console), 'the rbac screen');
 
         $this->flow = $this->app(console: false);
+
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->assertSame(200, $this->request('GET', '/')->getStatusCode());
         $this->assertSame(200, $this->request('GET', '/folio/login')->getStatusCode());
 
@@ -118,6 +124,7 @@ final class AdminOnDemandTest extends TestCase
     {
         $this->site();
         $this->flow = $this->app(console: false);
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->assertSame(200, $this->request('GET', '/')->getStatusCode());
         $this->signIn();
 
@@ -149,6 +156,7 @@ final class AdminOnDemandTest extends TestCase
     {
         $this->site('folio');
         $this->flow = $this->app(console: false);
+        $this->cookieJar()->clear(); // a new app: a new browser
         $this->assertSame(200, $this->request('GET', '/')->getStatusCode());
         $this->assertNotAdmin('after a public request');
 
@@ -167,6 +175,7 @@ final class AdminOnDemandTest extends TestCase
     {
         $this->site();
         $this->flow = $this->app(console: false);
+        $this->cookieJar()->clear(); // a new app: a new browser
         $container = $this->flow->container();
         $bindings = (new \ReflectionProperty($container, 'bindings'))->getValue($container);
         $real = $bindings[ScreenRegistry::class];
@@ -212,6 +221,7 @@ final class AdminOnDemandTest extends TestCase
         $this->site();
         $console = $this->app(console: true);
         $this->flow = $this->app(console: false);
+        $this->cookieJar()->clear(); // a new app: a new browser
 
         $this->assertLessThan(500, $this->request('GET', '/--component/action?token=nope')->getStatusCode());
         $this->assertNotAdmin('after a component request');
@@ -342,19 +352,16 @@ final class AdminOnDemandTest extends TestCase
         $request = (new Psr17Factory())->createServerRequest($method, $uri, ['REMOTE_ADDR' => '203.0.113.7']);
         if ($method !== 'GET') {
             $request = $request->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $request = $request->withCookieParams([session_name() => session_id()]);
-            }
         }
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
         $request = $request->withQueryParams($query);
 
-        return $this->flow->handle($method === 'POST' ? $request->withParsedBody($body) : $request);
+        return $this->cookieJar()->send($this->flow, $method === 'POST' ? $request->withParsedBody($body) : $request);
     }
 
     private function signIn(): void
     {
-        if (!isset($_SESSION['_csrf_token'])) {
+        if (!isset($_SESSION['_csrf_token']) || $this->cookieJar()->value('on_demand_test') === null) { // this browser's session
             $this->request('GET', '/folio/login');
         }
         $response = $this->request('POST', '/folio/login', ['email' => self::ADMIN_EMAIL, 'password' => self::PASSWORD, '_csrf_token' => (string) ($_SESSION['_csrf_token'] ?? '')]);

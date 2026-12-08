@@ -24,6 +24,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class StaysPublishedInFolioTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -116,6 +118,7 @@ final class StaysPublishedInFolioTest extends TestCase
     public function test_the_list_asks_once_for_all_its_rows_not_once_per_row(): void
     {
         $this->session = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $spy = new class implements \Preflow\Publishing\StaysPublished, \Preflow\Publishing\StaysPublishedInBulk {
             public int $single = 0;
             /** @var list<list<string>> */
@@ -174,12 +177,13 @@ final class StaysPublishedInFolioTest extends TestCase
     {
         if ($fresh || $this->session === null) {
             $this->session = $this->app();
+            $this->cookieJar()->clear(); // a new app: a new browser
         }
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -191,15 +195,12 @@ final class StaysPublishedInFolioTest extends TestCase
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody(['_csrf_token' => $this->token] + $body);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 
     private function publisher(): Publisher

@@ -20,6 +20,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class FolioStaffGuardTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     private string $dir;
@@ -124,18 +126,18 @@ final class FolioStaffGuardTest extends TestCase
     {
         $app = $this->site(['population' => 'employers'], ['guard' => 'staff']);
         $f = new Psr17Factory();
-        $page = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $token = $m[1] ?? '';
 
         // An employer's credentials don't open the admin: the staff guard doesn't know them.
-        $refused = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $refused = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $token, 'email' => 'boss@company.test', 'password' => 'secret',
         ]));
         $this->assertSame('/folio/login', $refused->getHeaderLine('Location'));
-        $this->assertSame(302, $app->handle($f->createServerRequest('GET', '/folio'))->getStatusCode());
+        $this->assertSame(302, $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'))->getStatusCode());
 
-        $login = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $token, 'email' => 'admin@site.test', 'password' => 'secret',
         ]));
         $this->assertSame('/folio', $login->getHeaderLine('Location'));
@@ -151,7 +153,7 @@ final class FolioStaffGuardTest extends TestCase
                 $guard = $auth->guardName();
             };
         }, 'folio-staff-guard-test');
-        $dash = $app->handle($f->createServerRequest('GET', '/folio'));
+        $dash = $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'));
         $this->assertSame(200, $dash->getStatusCode());
         $this->assertSame('staff', $guard);
         $this->assertSame('staff', $app->container()->get(Access::class)->populationOf('staff'));
@@ -165,7 +167,7 @@ final class FolioStaffGuardTest extends TestCase
         $employer = $app->container()->get(AuthManager::class)->provider('employers')?->findByCredentials(['email' => 'boss@company.test']);
         $this->assertInstanceOf(Authenticatable::class, $employer);
 
-        $res = $app->handle((new Psr17Factory())->createServerRequest('GET', '/folio')
+        $res = $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', '/folio')
             ->withAttribute(Authenticatable::class, $employer)
             ->withAttribute(AuthManager::GUARD_ATTRIBUTE, 'employers'));
 
@@ -178,7 +180,7 @@ final class FolioStaffGuardTest extends TestCase
     {
         $app = $this->site(['population' => 'staff']);
 
-        $this->assertSame(302, $app->handle((new Psr17Factory())->createServerRequest('GET', '/folio'))->getStatusCode());
+        $this->assertSame(302, $this->cookieJar()->send($app, (new Psr17Factory())->createServerRequest('GET', '/folio'))->getStatusCode());
         $this->assertSame('staff', $app->container()->get(Access::class)->populationOf('employers'));
     }
 }

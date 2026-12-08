@@ -18,6 +18,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class CsrfSignInTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use StaffScaffold;
@@ -41,7 +43,7 @@ final class CsrfSignInTest extends TestCase
         $this->assertMatchesRegularExpression('~^[0-9a-f]{64}$~', $token, 'a session token');
 
         // The session ran out while the form was open: same cookie, a new session without a token.
-        $this->useSession([]);
+        $this->useSession(null);
         $response = $this->browserPost('/folio/login', ['_csrf_token' => $token, 'email' => 'ada@site.test', 'password' => self::PASSWORD]);
 
         $this->assertSame(302, $response->getStatusCode());
@@ -86,10 +88,9 @@ final class CsrfSignInTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest('POST', $uri, ['REMOTE_ADDR' => $this->remoteAddr])
             ->withHeader('Origin', 'https://site.test')
-            ->withCookieParams([session_name() => session_id()])
             ->withParsedBody($body);
 
-        return $this->flow->handle($request);
+        return $this->cookieJar()->send($this->flow, $request);
     }
 
     private function formToken(string $html): string

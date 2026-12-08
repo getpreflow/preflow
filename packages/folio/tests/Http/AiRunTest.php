@@ -22,6 +22,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class AiRunTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -47,11 +49,8 @@ final class AiRunTest extends TestCase
     {
         $request = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $request = $request->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $request = $request->withCookieParams([session_name() => session_id()]);
-            }
         }
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
         $request = $request->withQueryParams($query);
@@ -62,7 +61,7 @@ final class AiRunTest extends TestCase
             $request = $request->withHeader('HX-Request', 'true');
         }
 
-        return ($this->session ?? $this->aiApp())->handle($request);
+        return $this->cookieJar()->send($this->session ?? $this->aiApp(), $request);
     }
 
     /** @param array<string, mixed> $body */
@@ -454,8 +453,8 @@ final class AiRunTest extends TestCase
         $this->assertSame(200, $res->getStatusCode(), (string) $res->getBody());
         $id = self::jobId($res);
 
-        $start = (new Psr17Factory())->createServerRequest('POST', "/folio/post/_ai/jobs/{$id}/start")->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])->withHeader('HX-Request', 'true');
-        $this->assertSame(403, $this->session->handle($start)->getStatusCode(), 'no token, no start');
+        $start = (new Psr17Factory())->createServerRequest('POST', "/folio/post/_ai/jobs/{$id}/start")->withHeader('Sec-Fetch-Site', 'same-origin')->withHeader('HX-Request', 'true');
+        $this->assertSame(403, $this->cookieJar()->send($this->session, $start)->getStatusCode(), 'no token, no start');
 
         $started = $this->request('POST', "/folio/post/_ai/jobs/{$id}/start", [], true);
         $this->assertSame(200, $started->getStatusCode());

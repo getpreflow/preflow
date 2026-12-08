@@ -23,6 +23,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class InterfaceLocaleTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use StaffScaffold;
@@ -40,16 +42,13 @@ final class InterfaceLocaleTest extends TestCase
     /** @param array<string, string> $body @param array<string, string> $headers */
     private function request(string $method, string $uri, array $body = [], array $headers = []): ResponseInterface
     {
-        if ($method === 'POST' && !isset($_SESSION['_csrf_token'])) {
+        if ($method === 'POST' && (!isset($_SESSION['_csrf_token']) || $this->cookieJar()->value('folio_staff_test') === null)) { // this browser's session
             $this->send('GET', '/folio/login');
         }
         $request = (new Psr17Factory())->createServerRequest($method, $uri, ['REMOTE_ADDR' => $this->remoteAddr]);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $request = $request->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $request = $request->withCookieParams([session_name() => session_id()]);
-            }
         }
         foreach ($headers as $name => $value) {
             $request = $request->withHeader($name, $value);
@@ -58,7 +57,7 @@ final class InterfaceLocaleTest extends TestCase
             $request = $request->withParsedBody($body + ['_csrf_token' => (string) ($_SESSION['_csrf_token'] ?? '')]);
         }
 
-        return $this->flow->handle($request);
+        return $this->cookieJar()->send($this->flow, $request);
     }
 
     private function prefs(): UserPreferences
@@ -104,7 +103,7 @@ final class InterfaceLocaleTest extends TestCase
         $this->assertSame('/folio', $this->request('POST', 'https://site.test/folio/_locale', ['locale' => 'fr'])->getHeaderLine('Location'));
 
         // A second user in another browser still gets the default.
-        $this->useSession([]);
+        $this->useSession(null);
         $this->signIn('bob@site.test');
         $page = $this->html('/folio');
         $this->assertStringContainsString('<html lang="en">', $page);
@@ -120,7 +119,7 @@ final class InterfaceLocaleTest extends TestCase
         $this->assertStringContainsString('<html lang="de">', $this->html('/folio'));
 
         $this->post('/folio/logout', []);
-        $this->useSession([]);
+        $this->useSession(null);
         $this->signIn(self::CONFIG_EMAIL);
 
         $page = $this->html('/folio');
@@ -173,7 +172,7 @@ final class InterfaceLocaleTest extends TestCase
         $this->signIn('ada@site.test');
 
         $this->assertStringContainsString('<html lang="de">', $this->html('/folio'));
-        $this->useSession([]);
+        $this->useSession(null);
         $this->assertStringContainsString('<html lang="de">', $this->html('/folio/login'), 'and for signed-out pages without a browser match');
     }
 
@@ -184,6 +183,7 @@ final class InterfaceLocaleTest extends TestCase
         $this->write('lang/fr/site.php', "<?php\nreturn ['greeting' => 'Bonjour'];\n");
         $this->write('app/pages/hello.twig', "{{ current_locale() }}|{{ t('site.greeting') }}|{{ t('folio.layout.log_out') }}");
         $this->flow = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $ada = $this->makeStaff();
 
         $before = (string) $this->send('GET', '/hello')->getBody();

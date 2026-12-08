@@ -27,6 +27,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class ScreenTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -114,7 +116,7 @@ final class ScreenTest extends TestCase
         $this->members();
         $this->as('admin');
 
-        $without = $this->session->handle((new Psr17Factory())->createServerRequest('POST', '/folio/approvals/m1/approve')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])->withParsedBody([]));
+        $without = $this->cookieJar()->send($this->session, (new Psr17Factory())->createServerRequest('POST', '/folio/approvals/m1/approve')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([]));
         $this->assertSame(403, $without->getStatusCode());
 
         $with = $this->send('POST', '/folio/approvals/m1/approve');
@@ -435,11 +437,12 @@ final class ScreenTest extends TestCase
     private function as(string $role): void
     {
         $this->session = $this->app();
+        $this->cookieJar()->clear(); // a new app: a new browser
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -449,17 +452,14 @@ final class ScreenTest extends TestCase
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         if ($method === 'POST') {
             $req = $req->withParsedBody(['_csrf_token' => $this->token]);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 
     private function copy(string $from, string $to): void

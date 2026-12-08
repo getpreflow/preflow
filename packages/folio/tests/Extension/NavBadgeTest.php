@@ -18,6 +18,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class NavBadgeTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -342,13 +344,13 @@ final class NavBadgeTest extends TestCase
     {
         $app = $this->app();
         $f = new Psr17Factory();
-        $page = (string) $app->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
-        $login = $app->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($app, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $m[1] ?? '', 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
 
-        return (string) $app->handle($f->createServerRequest('GET', '/folio'))->getBody();
+        return (string) $this->cookieJar()->send($app, $f->createServerRequest('GET', '/folio'))->getBody();
     }
 }

@@ -256,7 +256,6 @@ final class SeoAuditCommand implements CommandInterface
 
     private function app(): Application
     {
-        self::withoutSessionStorage();
         if ($this->appFactory !== null) {
             return ($this->appFactory)();
         }
@@ -265,26 +264,5 @@ final class SeoAuditCommand implements CommandInterface
         $app->boot();
 
         return $app;
-    }
-
-    /**
-     * A site without session.paths starts its session at boot, which in the CLI would leave a
-     * session file behind each run. Before the boot, this process's sessions get a store that
-     * keeps nothing. (Audit renders run without a session anyway.)
-     */
-    private static function withoutSessionStorage(): void
-    {
-        if (session_status() !== PHP_SESSION_NONE || headers_sent()) {
-            return;
-        }
-
-        session_set_save_handler(new class implements \SessionHandlerInterface {
-            public function open(string $path, string $name): bool { return true; }
-            public function close(): bool { return true; }
-            public function read(string $id): string|false { return ''; }
-            public function write(string $id, string $data): bool { return true; }
-            public function destroy(string $id): bool { return true; }
-            public function gc(int $max_lifetime): int|false { return 0; }
-        }, false);
     }
 }

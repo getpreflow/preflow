@@ -19,6 +19,8 @@ use Preflow\Testing\ChecksFrameBalance;
  */
 final class FolioPermissionsTest extends TestCase
 {
+    use \Preflow\Testing\CarriesCookies;
+
     use ChecksFrameBalance;
 
     use PublishingScaffold;
@@ -87,10 +89,10 @@ final class FolioPermissionsTest extends TestCase
     {
         $this->working('post', 'p1', ['title' => ['en' => 'Draft'], 'slug' => ['en' => 'hello']]);
         $f = new Psr17Factory();
-        $page = (string) $this->session->handle($f->createServerRequest('GET', '/folio/login'))->getBody();
+        $page = (string) $this->cookieJar()->send($this->session, $f->createServerRequest('GET', '/folio/login'))->getBody();
         preg_match('/name="_csrf_token" value="([^"]+)"/', $page, $m);
         $this->token = $m[1] ?? '';
-        $login = $this->session->handle($f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
+        $login = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/login')->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody([
             '_csrf_token' => $this->token, 'email' => "{$role}@site.test", 'password' => 'secret',
         ]));
         $this->assertSame(302, $login->getStatusCode());
@@ -101,11 +103,8 @@ final class FolioPermissionsTest extends TestCase
     {
         $req = (new Psr17Factory())->createServerRequest($method, $uri);
         if ($method !== 'GET') {
-            // As a browser posts a form of the site: same origin, with the session cookie.
+            // As a browser posts a form of the site: same origin (the jar brings the session cookie).
             $req = $req->withHeader('Sec-Fetch-Site', 'same-origin');
-            if (session_id() !== '') {
-                $req = $req->withCookieParams([session_name() => session_id()]);
-            }
         }
         foreach ($headers as $k => $v) {
             $req = $req->withHeader($k, $v);
@@ -114,7 +113,7 @@ final class FolioPermissionsTest extends TestCase
             $req = $req->withParsedBody($body + ['_csrf_token' => $this->token]);
         }
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 
     #[RunInSeparateProcess]
@@ -219,7 +218,7 @@ final class FolioPermissionsTest extends TestCase
 
         $f = new Psr17Factory();
         $png = (string) file_get_contents($this->pngFile(40, 10));
-        $replace = $this->session->handle($f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])
+        $replace = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['_csrf_token' => $this->token])
             ->withUploadedFiles(['file' => $f->createUploadedFile($f->createStream($png), strlen($png), UPLOAD_ERR_OK, 'new.png')]));
         $this->assertSame(403, $replace->getStatusCode());
@@ -245,7 +244,7 @@ final class FolioPermissionsTest extends TestCase
 
         $f = new Psr17Factory();
         $png = (string) file_get_contents($this->pngFile(40, 10));
-        $res = $this->session->handle($f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])
+        $res = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody([])
             ->withUploadedFiles(['file' => $f->createUploadedFile($f->createStream($png), strlen($png), UPLOAD_ERR_OK, 'new.png')]));
 
@@ -253,7 +252,7 @@ final class FolioPermissionsTest extends TestCase
         $this->assertSame([1, 20], [$lib->find($asset->id)?->version, $lib->find($asset->id)?->width]);
 
         // With the token, the same request replaces.
-        $ok = $this->session->handle($f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')->withCookieParams([session_name() => session_id()])
+        $ok = $this->cookieJar()->send($this->session, $f->createServerRequest('POST', '/folio/assets/' . $asset->id . '/replace')->withHeader('Sec-Fetch-Site', 'same-origin')
             ->withParsedBody(['_csrf_token' => $this->token])
             ->withUploadedFiles(['file' => $f->createUploadedFile($f->createStream($png), strlen($png), UPLOAD_ERR_OK, 'new.png')]));
         $this->assertSame(302, $ok->getStatusCode());
@@ -414,7 +413,7 @@ final class FolioPermissionsTest extends TestCase
         $file = $f->createUploadedFile($f->createStream($png), strlen($png), UPLOAD_ERR_OK, 'cover.png', 'image/png');
         $req = $f->createServerRequest('POST', $uri)->withHeader('Sec-Fetch-Site', 'same-origin')->withParsedBody($body + ['_csrf_token' => $this->token])->withUploadedFiles(['cover' => $file]);
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 
     private function libraryFiles(): int
@@ -433,7 +432,7 @@ final class FolioPermissionsTest extends TestCase
         $req = $f->createServerRequest('POST', '/folio/assets')->withHeader('Sec-Fetch-Site', 'same-origin')->withHeader('Accept', 'application/json')
             ->withParsedBody(['picker' => '1'] + ($token !== null ? ['_csrf_token' => $token] : []))->withUploadedFiles(['files' => [$file]]);
 
-        return $this->session->handle($req);
+        return $this->cookieJar()->send($this->session, $req);
     }
 
     #[RunInSeparateProcess]
