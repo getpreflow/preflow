@@ -111,6 +111,43 @@ $page = str_replace((string) WebApplication::stateFrom($page, $componentId), (st
 `stateFrom($html, $componentId)` returns the state string a page, or an answer's state update,
 carries for the component, or null.
 
+### A session across requests (0.105)
+
+A browser keeps the session cookie a response sets and sends it with the next request. A test can do
+the same with a `CookieJar`: send each request through it, and the cookies the responses set (the
+session's among them) come back with the next request. The test sets nothing by hand: no
+`ini_set()`, no `session_id()`.
+
+```php
+use Preflow\Testing\CarriesCookies; // trait: one jar per test, $this->cookieJar()
+
+$app = WebApplication::boot($basePath);
+
+// sign in: the response sets the session cookie, the jar keeps it
+$this->cookieJar()->send($app, (new ServerRequest('POST', 'https://example.com/login'))->withParsedBody($form));
+
+// the next request carries it, so the app knows the visitor
+$page = $this->cookieJar()->send($app, new ServerRequest('GET', 'https://example.com/account'));
+
+// a component action is not sent through the jar: hand it the jar's cookies for its path
+$answer = WebApplication::componentAction(
+    $app,
+    (string) $page->getBody(),
+    Cart::class,
+    'add',
+    cookies: $this->cookieJar()->for('/--component/action'),
+);
+```
+
+The jar knows what a browser knows: a cookie goes only to the paths it was set for, a response that
+expires a cookie removes it, and a request's own cookie wins over the jar's. Other methods:
+`keep($response, $path)` takes the cookies of a response you got without `send()`; `set($name, $value)`
+and `clear()` put a cookie in or empty the jar; `value($name)` reads one;
+`storeSession($cookieName, $data)` writes a session straight into the session store and returns its id,
+for a test that starts already signed in.
+
+A request without the jar is another visitor: it carries no cookie, so it gets no session.
+
 ## Frame balance (0.81)
 
 `Preflow\Testing\FrameBalanceExtension` checks after every test that no render frame was left

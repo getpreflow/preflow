@@ -125,7 +125,8 @@ final class WebApplication
      * @param array<string, mixed> $props the props of a component without state (its token carries them,
      *        as the page's token does); a component with state carries its key only, so props fail there
      * @param array<string, string> $cookies the request's cookies, as the browser would send them (the
-     *        request's cookie params and its Cookie header), e.g. a visitor token the action reads
+     *        request's cookie params and its Cookie header), e.g. a visitor token the action reads, or
+     *        the session's cookie from a CookieJar (`$jar->for('/--component/action')`, since 0.105.0)
      * @param string $scopePrefix the prefix of the app path scope the page is under ('/t/acme'), after the
      *        locale prefix: the call goes through that scope's middleware, as the page's own URL does
      * @since 0.86.0 ($cookies 0.87.0, $scopePrefix 0.104.0)
