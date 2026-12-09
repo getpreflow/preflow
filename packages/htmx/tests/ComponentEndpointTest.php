@@ -155,6 +155,7 @@ class EndpointFakeEngineWithPageAssets implements TemplateEngineInterface
     {
         $this->assetCollector->addJs('console.log("morph extension");', JsPosition::Body, 'preflow-htmx-morph');
         $this->assetCollector->addJs('console.log("site own");', JsPosition::Body, 'site-own');
+        $this->assetCollector->addJs('console.log("busy marker");', JsPosition::Body, 'preflow-htmx-busy');
         $this->assetCollector->addJs('console.log("component");', JsPosition::Body);
         return '<p>' . ($context['title'] ?? 'no title') . '</p>';
     }
@@ -438,7 +439,7 @@ final class ComponentEndpointTest extends TestCase
 
     /**
      * An answer leaves out the scripts the page says it has set up already (PAGE_ASSETS_HEADER,
-     * 0.105): preflow's own keys only, so a page that has the morph extension doesn't get it again
+     * 0.105): only the scripts a page sets up once (the morph script), so a page that has the morph extension doesn't get it again
      * with every answer.
      */
     public function test_an_answer_leaves_out_the_scripts_the_page_has(): void
@@ -466,8 +467,9 @@ final class ComponentEndpointTest extends TestCase
         $this->assertStringContainsString('console.log("component")', $again);
         $this->assertStringContainsString('site own', $again);
 
-        $other = $answer([ComponentEndpoint::PAGE_ASSETS_HEADER => 'site-own, preflow-htmx-morph']);
-        $this->assertStringContainsString('site own', $other, "only preflow's own scripts can be left out");
+        $other = $answer([ComponentEndpoint::PAGE_ASSETS_HEADER => 'site-own, preflow-htmx-busy, preflow-htmx-morph']);
+        $this->assertStringContainsString('site own', $other, 'only the scripts a page sets up once can be left out');
+        $this->assertStringContainsString('busy marker', $other, "preflow's other scripts come with every answer");
         $this->assertStringNotContainsString('morph extension', $other);
     }
 

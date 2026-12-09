@@ -36,7 +36,7 @@ const HEADER = 'X-Preflow-Page-Assets';
 function morphScript(call = true) {
     // '</' written '<\/' (the same string in JS), so nothing looking for </body> finds one inside.
     const script = phpScript('MORPH').replace('/*idiomorph-ext*/', () => EXTENSION.replaceAll('</', '<\\/'));
-    return call ? script + `\npreflowMorph('${HEADER}', 'preflow-htmx-morph');` : script;
+    return call ? script + `\npreflowMorph('${HEADER}', 'preflow-htmx-morph', '--component');` : script;
 }
 
 /**
@@ -125,7 +125,7 @@ test('nonce guard still runs before a morph swap', () => {
 function page() {
     const defined = [];
     const listeners = {};
-    const document = { addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); } };
+    const document = { fields: [], addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); }, querySelectorAll() { return this.fields; } };
     const context = vm.createContext({ document, htmx: { defineExtension: (name, ext) => defined.push([name, ext]) } }, { codeGeneration: { strings: false } });
     context.window = context;
     return { context, defined, listeners };
@@ -157,16 +157,24 @@ test('the inlined extension has no closing-tag text and still works', () => {
     assert.equal(vm.runInNewContext('"<template>"+"x"+"<\\/template><\\/body>"'), '<template>x</template></body>');
 });
 
-test('once set up, the page tells every request that it has the morph script', () => {
+test('once set up, the page tells its component calls that it has the morph script', () => {
     const { context, listeners } = page();
     vm.runInContext(morphScript(), context);
-    const detail = { headers: { 'HX-Request': 'true' } };
-    listeners['htmx:configRequest'][0]({ detail });
-    assert.deepEqual(detail.headers, { 'HX-Request': 'true', [HEADER]: 'preflow-htmx-morph' });
-    const own = { headers: { [HEADER]: 'preflow-other' } };
-    listeners['htmx:configRequest'][0]({ detail: own });
+    const configure = listeners['htmx:configRequest'][0];
+    for (const path of ['/--component/action', '/de/--component/action?x=1', 'https://example.com/t/acme/--component/render']) {
+        const detail = { path, headers: { 'HX-Request': 'true' } };
+        configure({ detail });
+        assert.deepEqual(detail.headers, { 'HX-Request': 'true', [HEADER]: 'preflow-htmx-morph' }, path);
+    }
+    const own = { path: '/--component/action', headers: { [HEADER]: 'preflow-other' } };
+    configure({ detail: own });
     assert.equal(own.headers[HEADER], 'preflow-other, preflow-htmx-morph', 'added to what is there');
-    listeners['htmx:configRequest'][0]({ detail: {} }); // no headers: nothing to do
+    for (const path of ['/search', '/--components/x', '/a--component/x', '/?q=/--component/x']) {
+        const detail = { path, headers: {} };
+        configure({ detail });
+        assert.deepEqual(detail.headers, {}, `not a component call: ${path}`);
+    }
+    configure({ detail: {} }); // no headers: nothing to do
 });
 
 test("the morph script gives preflow's idiomorph its defaults", () => {
@@ -175,7 +183,7 @@ test("the morph script gives preflow's idiomorph its defaults", () => {
     const seen = [];
     const own = context.preflowMorphDefaults;
     context.preflowMorphDefaults = (defaults, doc) => { seen.push([defaults, doc]); own(defaults, doc); };
-    vm.runInContext(`preflowMorph('${HEADER}', 'preflow-htmx-morph');`, context);
+    vm.runInContext(`preflowMorph('${HEADER}', 'preflow-htmx-morph', '--component');`, context);
     assert.equal(seen.length, 1);
     const [defaults, doc] = seen[0];
     assert.equal(doc, context.document);
@@ -287,4 +295,51 @@ test('an edited field keeps its typed value until an answer has it; a waiting sa
     assert.equal(keep('value', field('INPUT', { type: 'hidden', value: 'a', defaultValue: 'a' })), false);
     assert.equal(keep('value', field('INPUT', { type: 'file', value: 'C:\\\\f', defaultValue: '' })), false);
     listeners['htmx:beforeSend'][0]({ detail: {} }); // no element: nothing to do
+});
+
+/** FormData as htmx's requestConfig.formData: forEach(value, name). */
+function formData(pairs) {
+    return { forEach: (fn) => pairs.forEach(([name, value]) => fn(value, name)) };
+}
+
+test('fields a request carried without being its element take their answer too', () => {
+    const { context, listeners } = page();
+    vm.runInContext(morphScript(), context);
+    const { defaults } = defaultsIn(context);
+    const keep = (attr, el) => defaults.callbacks.beforeAttributeUpdated(attr, el, 'update') === false;
+    const sent = (detail) => listeners['htmx:beforeSend'][0]({ detail });
+
+    // A button inside a form posts: htmx sends the form's fields. "milk" typed, Add clicked, the
+    // answer renders the input empty: it must be cleared.
+    const item = field('INPUT', { type: 'text', name: 'item', value: 'milk', defaultValue: '' });
+    const note = field('INPUT', { type: 'text', name: 'note', value: 'x', defaultValue: '' });
+    const button = field('BUTTON', { form: { elements: [item, note] } });
+    sent({ elt: button, requestConfig: { verb: 'post', formData: formData([['item', 'milk'], ['note', 'x']]) } });
+    assert.equal(keep('value', item), false, 'sent with the form: the answer wins');
+    assert.equal(keep('value', note), false);
+
+    // A get from a button in a form sends no form fields: they stay kept.
+    const typed = field('INPUT', { type: 'text', name: 'q', value: 'typed', defaultValue: '' });
+    sent({ elt: field('BUTTON', { form: { elements: [typed] } }), requestConfig: { verb: 'get', formData: formData([]) } });
+    assert.equal(keep('value', typed), true);
+
+    // A button with hx-include of a field (include: 'item'): htmx sends it by name.
+    const included = field('INPUT', { type: 'text', name: 'row', value: 'eggs', defaultValue: '' });
+    const other = field('INPUT', { type: 'text', name: 'row', value: 'not sent', defaultValue: '' });
+    const unnamed = field('INPUT', { type: 'text', name: 'free', value: 'mine', defaultValue: '' });
+    const box = field('INPUT', { type: 'checkbox', name: 'done', value: 'on', checked: true, defaultChecked: false });
+    const off = field('INPUT', { type: 'checkbox', name: 'done', value: 'later', checked: false, defaultChecked: true });
+    context.document.fields = [included, other, unnamed, box, off];
+    sent({ elt: field('BUTTON', {}), requestConfig: { verb: 'post', formData: formData([['row', 'eggs'], ['done', 'on']]) } });
+    assert.equal(keep('value', included), false, 'sent by name with its value: the answer wins');
+    assert.equal(keep('value', other), true, 'same name, a value that was not sent: still kept');
+    assert.equal(keep('value', unnamed), true, 'not sent: kept');
+    assert.equal(keep('checked', box), false, 'a checked box whose value went');
+    assert.equal(keep('checked', off), false, 'an unchecked box of a sent name: its state went too (by absence)');
+
+    // The reported flow still works: B typed, left, its save waiting, not sent.
+    const b = field('INPUT', { type: 'text', name: 'h_b', value: '22', defaultValue: '' });
+    context.document.fields = [b];
+    sent({ elt: field('INPUT', { type: 'text', name: 'h_a', value: '11', defaultValue: '' }), requestConfig: { verb: 'post', formData: formData([['h_a', '11']]) } });
+    assert.equal(keep('value', b), true);
 });

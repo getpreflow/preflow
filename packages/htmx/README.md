@@ -432,8 +432,9 @@ A small, fixed set of words that every driver translates (`Preflow\Core\Http\Hyp
   is in both stays the same element: the field being typed in keeps its value, caret, selection
   and focus (the answer's value for it is not applied). A field the visitor has edited and left
   keeps what was typed until an answer has it, so B's waiting save, which reads B when it leaves
-  the queue, sends what the visitor typed. Once a field's save has left, its own answer wins (the
-  server may have tidied the value). Give repeated fields a stable `id` (as above) so each
+  the queue, sends what the visitor typed. Once a request has carried a field (as its element, in
+  the form it sends, or through `include`), the answers win for it: the server may have tidied the
+  value, or cleared the "new row" input after adding the row. Give repeated fields a stable `id` (as above) so each
   answer's field is matched to the same one on the page.
 
   - On `self` the whole component is morphed into its answer; on a region, the region's contents.
@@ -446,8 +447,8 @@ A small, fixed set of words that every driver translates (`Preflow\Core\Http\Hyp
   - The htmx driver uses idiomorph (by the htmx authors, 0BSD), through its htmx extension. The
     extension (`assets/idiomorph-ext.min.js`, version in `assets/VERSION`) is inlined under the page
     nonce, after htmx, only on pages with a morph call, or in an answer when the page doesn't have
-    it yet (the page names it in the `X-Preflow-Page-Assets` header of its requests once it is set
-    up, so it comes once per page). It needs no `'unsafe-eval'` in the CSP. With the include mode
+    it yet (once it is set up, the page names it in the `X-Preflow-Page-Assets` header of its
+    component calls, so it comes once per page). It needs no `'unsafe-eval'` in the CSP. With the include mode
     `never` (a site brings its own htmx) the driver still writes `morph:…` and `hx-ext="morph"`:
     such a site loads idiomorph's htmx extension itself, with `ignoreActiveValue` on.
   - A driver that cannot morph does the plain swap of the target (`outer` for `self`, `inner` for

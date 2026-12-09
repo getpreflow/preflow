@@ -43,15 +43,16 @@ final class ComponentEndpoint
     /**
      * The request header in which a page names the scripts it has set up for good (asset keys,
      * comma-separated), so an answer leaves them out: the morph script (HtmxAssets::requireMorph())
-     * names itself here once it runs, so it comes once per page, not with every answer. Only
-     * preflow's own keys (`preflow-…`) are left out; a component's own JS always comes.
+     * names itself here once it runs (on component calls only), so it comes once per page, not with
+     * every answer. Only the scripts a page sets up once are left out (PAGE_ONCE_ASSETS); every
+     * other script, a component's own JS and preflow's per-answer ones, always comes.
      *
      * @since 0.105.0
      */
     public const string PAGE_ASSETS_HEADER = 'X-Preflow-Page-Assets';
 
-    /** A key PAGE_ASSETS_HEADER may name: one of preflow's own. */
-    private const string PAGE_ASSET_KEY = '/^preflow-[a-z0-9-]+$/';
+    /** The asset keys PAGE_ASSETS_HEADER may leave out: the scripts a page sets up once. */
+    private const array PAGE_ONCE_ASSETS = [HtmxAssets::MORPH_KEY];
 
     /** @var callable(string, array): Component */
     private $componentFactory;
@@ -187,7 +188,7 @@ final class ComponentEndpoint
         if ($this->assetCollector !== null) {
             $onPage = array_filter(
                 array_map('trim', explode(',', $request->getHeaderLine(self::PAGE_ASSETS_HEADER))),
-                static fn (string $key): bool => preg_match(self::PAGE_ASSET_KEY, $key) === 1,
+                static fn (string $key): bool => in_array($key, self::PAGE_ONCE_ASSETS, true),
             );
             if ($onPage !== []) {
                 $this->assetCollector->forgetJs(...$onPage);

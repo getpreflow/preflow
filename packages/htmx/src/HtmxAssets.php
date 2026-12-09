@@ -6,6 +6,7 @@ namespace Preflow\Htmx;
 
 use Preflow\Core\Http\Hypermedia\ActionCall;
 use Preflow\Core\Context\Contexts;
+use Preflow\Core\Http\ComponentPath;
 use Preflow\Core\Http\Hypermedia\DrivesComponentActions;
 use Preflow\View\AssetCollector;
 use Preflow\View\JsPosition;
@@ -469,7 +470,7 @@ JS;
      * Asked for by every call with `swap: 'morph'`, so other pages are unchanged. Like the busy
      * marker it goes with the render's component JS (JsPosition::Body, under the page nonce, after
      * htmx in the head), so a page whose first morph call arrives in an answer has it too. Once it
-     * is set up, every htmx request of the page names it in ComponentEndpoint::PAGE_ASSETS_HEADER,
+     * is set up, every component call of the page names it in ComponentEndpoint::PAGE_ASSETS_HEADER,
      * so answers leave it out: it comes once per page. The extension stays inside a named function
      * that sets it up once per page (its `var Idiomorph` stays local), with every `</` written
      * `<\/` (the same in JS): an answer has no `</body>` of its own, so whatever inserts before the
@@ -488,34 +489,43 @@ JS;
         $extension = self::$scripts[self::MORPH_PATH] ??= str_replace('</', '<\/', (string) file_get_contents(self::MORPH_PATH));
         $this->assets->addJs(
             str_replace('/*idiomorph-ext*/', $extension, self::MORPH)
-                . "\npreflowMorph('" . ComponentEndpoint::PAGE_ASSETS_HEADER . "', '" . self::MORPH_KEY . "');",
+                . "\npreflowMorph('" . ComponentEndpoint::PAGE_ASSETS_HEADER . "', '" . self::MORPH_KEY . "', '" . ComponentPath::SEGMENT . "');",
             JsPosition::Body,
             self::MORPH_KEY,
         );
     }
 
-    /** The morph script's asset key, which a page that has it names in its requests. */
-    private const string MORPH_KEY = 'preflow-htmx-morph';
+    /**
+     * The morph script's asset key: a page that has it names it in its component calls
+     * (ComponentEndpoint::PAGE_ASSETS_HEADER), and the endpoint then leaves it out of the answer.
+     *
+     * @since 0.105.0
+     */
+    public const string MORPH_KEY = 'preflow-htmx-morph';
 
     /**
      * The extension goes where the marker is, inside preflowMorph(). preflowMorphDefaults() gets
      * idiomorph's defaults object, which every morph merges its own config over (the extension
      * passes only the morph style); idiomorph asks beforeAttributeUpdated before it changes a
-     * field's value, checked or selected (attribute and property). preflowMorphSent() notes what a
-     * request's element (and a form's fields) held when the request left.
+     * field's value, checked or selected (attribute and property). preflowMorphSent() notes, when a
+     * request leaves, what its fields held: the request's element, a form it sends (the element, or
+     * the element's form for a request other than a get), and every field of the page whose name and
+     * value the request carries (hx-include; an unchecked box of a name that went counts as sent).
+     * The header goes only on component calls (a path with the ComponentPath::SEGMENT segment).
      */
     private const string MORPH = <<<'JS'
-function preflowMorph(header, key) {
+function preflowMorph(header, key, segment) {
     if (window.preflowMorphOn) { return; }
     window.preflowMorphOn = true;
 /*idiomorph-ext*/
     preflowMorphDefaults(Idiomorph.defaults, document);
+    var call = new RegExp('^(?:[A-Za-z][A-Za-z0-9+.-]*://[^/]*)?(?:/[^/?#]*)*?/' + segment + '(?:[/?#]|$)');
     document.addEventListener('htmx:configRequest', function (e) {
-        var h = e.detail && e.detail.headers;
-        if (!h) { return; }
+        var d = e.detail, h = d && d.headers;
+        if (!h || typeof d.path !== 'string' || !call.test(d.path)) { return; }
         h[header] = h[header] ? h[header] + ', ' + key : key;
     });
-    document.addEventListener('htmx:beforeSend', function (e) { preflowMorphSent(e.detail && e.detail.elt); });
+    document.addEventListener('htmx:beforeSend', function (e) { preflowMorphSent(e.detail, document); });
 }
 function preflowMorphKind(el) {
     if (!el) { return null; }
@@ -537,9 +547,31 @@ function preflowMorphEdited(el, attr) {
     var now = preflowMorphNow(el, kind);
     return now !== preflowMorphDefault(el, kind) && !(el.preflowMorphSent && el.preflowMorphSent.value === now);
 }
-function preflowMorphSent(el) {
-    if (!el) { return; }
-    var fields = el.nodeName === 'FORM' ? Array.prototype.slice.call(el.elements || []) : [el];
+function preflowMorphCarried(f, values) {
+    var kind = preflowMorphKind(f);
+    if (kind === 'checked') { return f.checked === (values.indexOf(String(f.value)) >= 0); }
+    if (kind === 'value') { return values.indexOf(String(f.value)) >= 0; }
+    return f.nodeName === 'SELECT';
+}
+function preflowMorphSent(d, doc) {
+    var el = d && d.elt, config = (d && d.requestConfig) || {}, sent = {}, any = false;
+    if (config.formData && typeof config.formData.forEach === 'function') {
+        config.formData.forEach(function (value, name) {
+            (sent[name] = sent[name] || []).push(String(value));
+            any = true;
+        });
+    }
+    var fields = [];
+    if (el) {
+        fields.push(el);
+        if (el.nodeName === 'FORM') { fields = fields.concat(Array.prototype.slice.call(el.elements || [])); }
+        else if (el.form && config.verb && config.verb !== 'get') { fields = fields.concat(Array.prototype.slice.call(el.form.elements || [])); }
+    }
+    if (any && doc && doc.querySelectorAll) {
+        Array.prototype.forEach.call(doc.querySelectorAll('input[name], textarea[name], select[name]'), function (f) {
+            if (Object.prototype.hasOwnProperty.call(sent, f.name) && preflowMorphCarried(f, sent[f.name])) { fields.push(f); }
+        });
+    }
     fields.forEach(function (f) {
         var own = f.nodeName === 'SELECT' ? Array.prototype.slice.call(f.options || []) : [f];
         own.forEach(function (o) {
