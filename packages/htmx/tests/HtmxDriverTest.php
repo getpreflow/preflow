@@ -290,6 +290,55 @@ final class HtmxDriverTest extends TestCase
         $this->assertArrayNotHasKey('hx-trigger', $default, "no on: htmx's default event for the element");
     }
 
+    /** `swap: 'morph'` on self (0.105): idiomorph's htmx extension morphs the component into its answer. */
+    public function test_morph_on_self_is_morph_outer_html_with_the_extension(): void
+    {
+        $morph = $this->call(['swap' => 'morph']);
+        $this->assertSame('morph:outerHTML', $morph['hx-swap']);
+        $this->assertSame('morph', $morph['hx-ext'], 'the extension runs the swap of this element');
+        $this->assertSame('#Box-1:queue all', $morph['hx-sync'], 'actions of the component still wait their turn');
+        $this->assertSame('morph:outerHTML show:#Box-1:top', $this->call(['swap' => 'morph', 'scroll' => 'top'])['hx-swap']);
+        $this->assertArrayNotHasKey('hx-ext', $this->call([]), 'only a morph call names the extension');
+    }
+
+    /** `swap: 'morph'` on a region (0.105): the region's contents are morphed, the region stays. */
+    public function test_morph_on_a_region_is_morph_inner_html(): void
+    {
+        $morph = $this->call(['target' => 'rows', 'swap' => 'morph'], targetId: 'Box-1-rows');
+        $this->assertSame('morph:innerHTML', $morph['hx-swap']);
+        $this->assertSame('morph', $morph['hx-ext']);
+        $this->assertSame('#Box-1-rows', $morph['hx-target']);
+        $this->assertSame(['_values' => '{}', '_region' => 'rows'], json_decode($morph['hx-vals'], true));
+        $this->assertArrayNotHasKey('hx-ext', $this->call(['target' => 'rows'], targetId: 'Box-1-rows'));
+    }
+
+    /**
+     * The focused field keeps its value, caret and selection: idiomorph's ignoreActiveValue, set as
+     * the default of preflow's idiomorph (the morph script), because the extension reads a config
+     * object in hx-swap only through Function(), which a CSP without 'unsafe-eval' (preflow's
+     * default) refuses. So the swap names only the morph style.
+     */
+    public function test_morph_keeps_the_focused_value(): void
+    {
+        $collector = new \Preflow\View\AssetCollector(new \Preflow\View\NonceGenerator());
+        $this->driver->useAssets(new \Preflow\Htmx\HtmxAssets($collector, 'on-demand'));
+
+        foreach ([$this->call(['swap' => 'morph']), $this->call(['target' => 'rows', 'swap' => 'morph'], targetId: 'Box-1-rows')] as $morph) {
+            $this->assertMatchesRegularExpression('/^morph:(outer|inner)HTML$/', $morph['hx-swap'], 'no config object: the extension would need eval to read it');
+        }
+        $body = $collector->renderJsBody();
+        $this->assertStringContainsString('defaults.ignoreActiveValue = true;', $body);
+        $this->assertStringContainsString('preflowMorphDefaults(Idiomorph.defaults, document);', $body);
+    }
+
+    /** An hx-ext given under the htmx key keeps the morph extension beside it. */
+    public function test_morph_joins_an_hx_ext_given_under_the_htmx_key(): void
+    {
+        $this->assertSame('morph, json-enc', $this->call(['swap' => 'morph', 'htmx' => ['hx-ext' => 'json-enc']])['hx-ext']);
+        $this->assertSame('json-enc, morph', $this->call(['swap' => 'morph', 'htmx' => ['hx-ext' => 'json-enc, morph']])['hx-ext'], 'named once');
+        $this->assertSame('json-enc', $this->call(['htmx' => ['hx-ext' => 'json-enc']])['hx-ext'], 'other swaps: as given');
+    }
+
     public function test_values_travel_as_one_json_object(): void
     {
         $attributes = $this->call([], ['page' => 2, 'q' => 'a"b', 'rows' => [['name' => 'x']], 'all' => true, 'none' => null]);

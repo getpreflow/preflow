@@ -106,7 +106,7 @@ the driver, so state is never lost silently.
 
 | Method | What it returns | htmx |
 |---|---|---|
-| `callAttributes(ActionCall $call): array` | The attributes (name => unescaped value) of an element that runs `$call`: method and URL, target and swap, trigger, the call's values, the target region, and what makes it send the component's state (when `$call->carriesState`, 0.87: a component without state has no carrier on the page, so none is named). One request per component at a time: a second waits for the first, or with `latest` replaces it. | `hx-post`, `hx-target`, `hx-swap`, `hx-trigger`, `hx-include` (the state carrier first; `unset` when there is nothing to include, so an ancestor's `hx-include` doesn't reach the call), `hx-sync`, `hx-vals`, `hx-disabled-elt`, `hx-disinherit` |
+| `callAttributes(ActionCall $call): array` | The attributes (name => unescaped value) of an element that runs `$call`: method and URL, target and swap, trigger, the call's values, the target region, and what makes it send the component's state (when `$call->carriesState`, 0.87: a component without state has no carrier on the page, so none is named). One request per component at a time: a second waits for the first, or with `latest` replaces it. The swap `morph` (0.105) keeps the elements that stay (the focused field's value); a driver that cannot morph does the plain swap of the target (`outer` for `self`, `inner` for a region). | `hx-post`, `hx-target`, `hx-swap`, `hx-trigger`, `hx-include` (the state carrier first; `unset` when there is nothing to include, so an ancestor's `hx-include` doesn't reach the call), `hx-sync`, `hx-vals`, `hx-disabled-elt`, `hx-disinherit`; for `morph` also `hx-ext="morph"` |
 | `listenAttributes(ActionCall $call, string $event): array` | `callAttributes()` with `$event` (fired anywhere on the page by an action's answer) as the only trigger. `$call` is the component's `render` call, with its state. | `hx-trigger="{event} from:body"` |
 | `stateCarrier(string $componentId, string $carried): string` | The markup that carries a component's state on the page. The renderer puts it first inside the component's wrapper. It belongs to no form of the page. | a hidden input `preflow-state--{componentId}` with `form="preflow-no-form"` |
 | `stateUpdate(string $componentId, string $carried): string` | The markup appended to an action's answer so the page's carrier holds the new state, also when the answer replaced only a region. | the carrier with `hx-swap-oob="true"` |
@@ -338,7 +338,7 @@ A small, fixed set of words that every driver translates (`Preflow\Core\Http\Hyp
 | Option | Values | Meaning | htmx |
 |---|---|---|---|
 | `target` | `'self'` (default), a region name | where the answer goes | `hx-target` |
-| `swap` | for `self`: `'outer'` (default), `'delete'`, `'none'`; for a region: `'inner'` (default), `'append'`, `'prepend'`, `'none'` | how it goes in | `hx-swap` |
+| `swap` | for `self`: `'outer'` (default), `'delete'`, `'none'`, `'morph'` (0.105); for a region: `'inner'` (default), `'append'`, `'prepend'`, `'none'`, `'morph'` (0.105) | how it goes in. `morph`: only what changed is changed, the elements that stay keep their state (see below) | `hx-swap` (`morph`: `morph:outerHTML` or `morph:innerHTML` with `hx-ext="morph"`) |
 | `on` | `'click'`, `'submit'`, `'change'`, `'input'`, `'load'`, `'visible'`, `'blur'` (0.87), or a list | the events that send the request; none: the element's usual one. `visible`: the element scrolls into view; `blur`: the field is left (check a field once the visitor moves on) | `hx-trigger` (`visible` is `revealed`) |
 | `debounce` | milliseconds | wait this long after the last typing (`input`) event; clicks and changes go at once. Only with `input` in `on` | `delay:300ms` |
 | `latest` | `true` | a newer request replaces one still running (for searches) | `hx-sync` `replace` |
@@ -409,7 +409,46 @@ A small, fixed set of words that every driver translates (`Preflow\Core\Http\Hyp
 
 - **One action at a time per component.** Requests of one component wait for each other, so two
   quick clicks on "Add another" give two rows. `latest: true` opts into "a newer request cancels
-  the older one".
+  the older one". You never need a raw `hx-sync` for this: the call writes it (and refuses one
+  under the `htmx` key).
+- **Typing in a grid of fields that save themselves: `swap: 'morph'` (0.105).** Say a component
+  shows a grid of inputs, and each saves on `change` into the region around the grid:
+
+  ```twig
+  {% region 'grid' %}
+      {% for row in rows %}
+          <input id="row-{{ row.id }}-hours" name="hours" value="{{ row.hours }}"
+              {{ hd.post('saveHours', { row: row.id }, { target: 'grid', on: 'change', swap: 'morph' }) }}>
+      {% endfor %}
+  {% endregion %}
+  ```
+
+  The visitor types in field A and tabs to field B. A's save leaves; B starts typing. With the
+  plain swap (`inner`) A's answer replaces the whole grid, B included: what the visitor typed in B,
+  the caret and the focus are gone. Worse, if B's save was waiting for A's (one action at a time),
+  htmx drops it without a word, because the B it belonged to has left the page.
+
+  `swap: 'morph'` changes only what is different between the page and the answer. An element that
+  is in both stays the same element: the field being typed in keeps its value, caret, selection
+  and focus (the answer's value for it is not applied), and B's waiting save is still sent. Give
+  repeated fields a stable `id` (as above) so each answer's field is matched to the same one on
+  the page.
+
+  - On `self` the whole component is morphed into its answer; on a region, the region's contents.
+    `prepend` and `append` have no morph.
+  - The swap waits its turn like any other: actions of one component still run one after another.
+  - A script in the answer runs again, as with a plain swap (htmx adds it anew). A script or style
+    the page's nonce guard drops never reaches the morph: the guard cleans the answer before htmx
+    swaps it.
+  - The htmx driver uses idiomorph (by the htmx authors, 0BSD), through its htmx extension. The
+    extension (`assets/idiomorph-ext.min.js`, version in `assets/VERSION`) is inlined under the page
+    nonce, after htmx, only on pages and in answers with a morph call; it sets itself up once per
+    page. It needs no `'unsafe-eval'` in the CSP. With the include mode `never` (a site brings its
+    own htmx) the driver still writes `morph:…` and `hx-ext="morph"`: such a site loads idiomorph's
+    htmx extension itself, with `ignoreActiveValue` on.
+  - A driver that cannot morph does the plain swap of the target (`outer` for `self`, `inner` for
+    a region): the page still gets the answer, only the typing is not kept. The driver contract
+    checks that a morph is never taken for `none`, `delete`, `append` or `prepend`.
 - **Calling the parent.** `component: 'parent'` runs the parent's action with the parent's state;
   `target` then names a region of the parent. The starter's `Pager` sits inside `JobSearch`'s
   `results` region and calls its `page` action:

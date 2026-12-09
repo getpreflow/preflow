@@ -47,6 +47,12 @@ interface DrivesComponentActions
      * any) in REGION_FIELD, and what makes it send the state its component carries. One request
      * per component at a time: a second one waits for the first, or, with `latest`, replaces it.
      *
+     * The swap `morph` (0.105) keeps the elements that are on the page and in the answer: the
+     * focused field keeps its value, caret and selection, and a waiting request whose element stays
+     * is still sent. A driver whose client cannot morph does the plain swap of the target instead
+     * (`outer` for `self`, `inner` for a region); HypermediaDriverContract checks that a morph is
+     * never taken for a swap that keeps or drops what is there.
+     *
      * @return array<string, string>
      */
     public function callAttributes(ActionCall $call): array;

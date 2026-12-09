@@ -24,21 +24,29 @@ final class ActionOptions
     /** The neutral option names. */
     public const array KNOWN = ['target', 'swap', 'on', 'debounce', 'latest', 'include', 'disable', 'scroll', 'component'];
 
-    /** Where the answer goes in, relative to the target. */
-    public const array SWAPS = ['outer', 'inner', 'prepend', 'append', 'delete', 'none'];
+    /**
+     * Where the answer goes in, relative to the target. `morph` (0.105): like `outer` for `self` and
+     * `inner` for a region, but only what differs is changed: an element on the page and in the
+     * answer stays the same element, so the field being typed in keeps its value, caret, selection
+     * and focus, and a request waiting for its turn whose element stays is still sent. A driver that
+     * cannot morph does the plain swap of the target (`outer` for `self`, `inner` for a region).
+     */
+    public const array SWAPS = ['outer', 'inner', 'prepend', 'append', 'delete', 'none', 'morph'];
 
     /**
      * The swaps for target `self`: the answer is the whole component (its wrapper), so it replaces
-     * the component (`outer`, the default), removes it (`delete`) or is dropped (`none`).
+     * the component (`outer`, the default), removes it (`delete`), is dropped (`none`) or is morphed
+     * into it (`morph`, 0.105).
      */
-    public const array SELF_SWAPS = ['outer', 'none', 'delete'];
+    public const array SELF_SWAPS = ['outer', 'none', 'delete', 'morph'];
 
     /**
      * The swaps for a region target: the answer is the region's contents, so it replaces them
      * (`inner`, the default), goes before or after them (`prepend`, `append`: a region that renders
-     * only the new items, e.g. "load more") or is dropped (`none`).
+     * only the new items, e.g. "load more"), is dropped (`none`) or is morphed into them (`morph`,
+     * 0.105).
      */
-    public const array REGION_SWAPS = ['inner', 'append', 'prepend', 'none'];
+    public const array REGION_SWAPS = ['inner', 'append', 'prepend', 'none', 'morph'];
 
     /**
      * The events that send the request. `visible`: when the element scrolls into view; `blur`
@@ -58,7 +66,8 @@ final class ActionOptions
      * @param string $swap one of SELF_SWAPS for `self`, of REGION_SWAPS for a region
      * @param list<string> $on events of EVENTS; empty: the client's default for the element
      * @param int|null $debounce milliseconds after the last typing (`input`) event; other events send at once
-     * @param bool $latest a newer request replaces one still running (instead of waiting its turn)
+     * @param bool $latest a newer request replaces one still running (instead of waiting its turn:
+     *        without it, actions of one component already run one after another)
      * @param list<string> $include region or field names whose fields go with the request
      * @param string|null $disable `self` (the element and the submit controls inside it: a form
      *        can't be sent twice), or a region name, disabled while the request runs

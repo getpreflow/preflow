@@ -19,11 +19,22 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
     /** The escape hatch's key in action options: htmx attributes passed through as they are. */
     public const string OPTIONS_KEY = 'htmx';
 
-    /** The neutral swaps (ActionOptions::SWAPS) as hx-swap styles. */
+    /** The neutral swaps (ActionOptions::SWAPS) as hx-swap styles; `morph` see MORPH_SWAPS. */
     private const array SWAPS = [
         'outer' => 'outerHTML', 'inner' => 'innerHTML',
         'prepend' => 'afterbegin', 'append' => 'beforeend', 'delete' => 'delete', 'none' => 'none',
     ];
+
+    /**
+     * `morph` as idiomorph's htmx extension reads it: the component itself for `self`, the
+     * region's contents for a region. Only the style: the extension reads a config object in
+     * hx-swap through Function(), which a CSP without 'unsafe-eval' refuses, so the focused
+     * field's value is kept by the morph script's defaults (HtmxAssets::requireMorph()).
+     */
+    private const array MORPH_SWAPS = ['self' => 'morph:outerHTML', 'region' => 'morph:innerHTML'];
+
+    /** The htmx extension that runs a morph swap. */
+    private const string MORPH_EXTENSION = 'morph';
 
     /** The neutral events (ActionOptions::EVENTS) as hx-trigger events. */
     private const array EVENTS = [
@@ -91,6 +102,11 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
      * key: a list gets it added, a `not` list never names it; `none` fails in debug and otherwise
      * sends the token in the URL instead.
      *
+     * `swap: 'morph'` (0.105): hx-swap `morph:outerHTML` for `self` and `morph:innerHTML` for a
+     * region, with hx-ext="morph" (idiomorph's htmx extension, which HtmxAssets::requireMorph()
+     * puts on the page; an hx-ext under the `htmx` key keeps it beside its own). Elements that stay
+     * keep their state: the focused field its value, caret and selection.
+     *
      * Both fields are always written, so a call inside another call's element (a button in a form
      * that calls an action) never sends the outer call's values or region: htmx merges hx-vals of
      * every ancestor, the element's own keys first. hx-disinherit names the attributes the call set
@@ -136,7 +152,11 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
         $options = $call->options;
         $component = '#' . self::selector($call->componentId);
 
-        $swap = self::SWAPS[$options->swap];
+        $morph = $options->swap === 'morph';
+        $swap = $morph ? self::MORPH_SWAPS[$options->region() === null ? 'self' : 'region'] : self::SWAPS[$options->swap];
+        if ($morph) {
+            $this->assets?->requireMorph();
+        }
         if ($options->scroll === 'top') {
             $swap .= ' show:#' . self::selector($call->targetId) . ':top';
         }
@@ -190,6 +210,9 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
                 self::REGION_FIELD => $options->region() ?? '',
             ] + ($tokenInBody ? [ActionCall::TOKEN_FIELD => $call->token] : []), self::JSON),
         ];
+        if ($morph) {
+            $attributes['hx-ext'] = self::MORPH_EXTENSION;
+        }
         if ($listen !== null) {
             $attributes['hx-trigger'] = $listen . ' from:body';
         } elseif ($options->on !== []) {
@@ -222,6 +245,13 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
                 continue;
             }
             $attributes[$name] = self::attributeValue($value);
+            if ($morph && strtolower((string) preg_replace('/^data-/i', '', $name)) === 'hx-ext') {
+                // The template's extensions, and the morph extension beside them (named once).
+                unset($attributes['hx-ext']);
+                $given = self::attributeValue($value);
+                $named = array_map('trim', explode(',', $given));
+                $attributes[$name] = in_array(self::MORPH_EXTENSION, $named, true) ? $given : self::MORPH_EXTENSION . ', ' . $given;
+            }
             if ($tokenInBody && self::isParams($name)) {
                 $attributes[$name] = self::keepToken($attributes[$name]);
             }

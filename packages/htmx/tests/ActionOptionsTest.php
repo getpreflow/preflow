@@ -99,6 +99,18 @@ final class ActionOptionsTest extends TestCase
         $this->assertSame([], array_diff(ActionOptions::SWAPS, ActionOptions::SELF_SWAPS, ActionOptions::REGION_SWAPS), 'no swap fits no target');
     }
 
+    /** `morph` (0.105) fits both targets: the component morphed into its answer, or a region's contents. */
+    public function test_morph_fits_self_and_regions(): void
+    {
+        $this->assertContains('morph', ActionOptions::SWAPS);
+        $this->assertSame(['outer', 'none', 'delete', 'morph'], ActionOptions::SELF_SWAPS, 'the default stays first');
+        $this->assertSame(['inner', 'append', 'prepend', 'none', 'morph'], ActionOptions::REGION_SWAPS, 'the default stays first');
+        $this->assertSame('morph', ActionOptions::from(['swap' => 'morph'], true)->swap);
+        $region = ActionOptions::from(['target' => 'rows', 'swap' => 'morph'], true);
+        $this->assertSame('morph', $region->swap);
+        $this->assertSame('rows', $region->region());
+    }
+
     public function test_every_option_reads_back(): void
     {
         $options = ActionOptions::from([

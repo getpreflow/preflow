@@ -95,6 +95,10 @@ use Psr\Http\Message\ServerRequestInterface;
  *   or is refused (InvalidArgumentException, like any event the driver can't send), and a call
  *   whose component carries no state (ActionCall::$carriesState false) gives other attributes than
  *   one that does (no state carrier to send).
+ * - since 0.105, for such a driver: `swap: 'morph'` is the driver's morph (elements that stay keep
+ *   their state: the focused field its value) or, for a driver that cannot morph, the plain swap
+ *   of the target (`outer` for `self`, `inner` for a region); never a swap that keeps or drops
+ *   what is there.
  */
 abstract class HypermediaDriverContract extends TestCase
 {
@@ -490,6 +494,31 @@ abstract class HypermediaDriverContract extends TestCase
         ];
         foreach ($changes as $option => [$with, $without]) {
             $this->assertNotSame($without, $with, "the option {$option} changes the attributes");
+        }
+    }
+
+    /**
+     * `swap: 'morph'` (@since 0.105.0) is either mapped to the driver's own morph, or it falls back
+     * to the plain swap of the target: `outer` for `self`, `inner` for a region (the same
+     * attributes). Either way it replaces what is there: never taken for a swap that keeps or drops
+     * it (`none`, `delete`, `append`, `prepend`).
+     */
+    public function test_morph_is_mapped_or_the_plain_swap_of_the_target(): void
+    {
+        $driver = $this->driver;
+        if (!$driver instanceof DrivesComponentActions) {
+            $this->markTestSkipped('The driver does not drive component actions (DrivesComponentActions is optional).');
+        }
+        $attributes = static fn (array $options, string $target = 'Box-1'): array
+            => $driver->callAttributes(new ActionCall('post', '/--component/action?token=abc', 'Box-1', $target, ActionOptions::from($options, true)));
+
+        foreach (['self' => [[], 'Box-1'], 'region' => [['target' => 'rows'], 'Box-1-rows']] as $what => [$options, $target]) {
+            $morph = $attributes($options + ['swap' => 'morph'], $target);
+            $this->assertNotSame([], $morph, "a morph call on {$what} has attributes");
+            $others = $what === 'self' ? ['none', 'delete'] : ['none', 'append', 'prepend'];
+            foreach ($others as $other) {
+                $this->assertNotSame($attributes($options + ['swap' => $other], $target), $morph, "morph on {$what} replaces what is there: it is not '{$other}'");
+            }
         }
     }
 

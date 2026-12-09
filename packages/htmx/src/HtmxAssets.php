@@ -438,6 +438,75 @@ function preflowBodyToken(field) {
 }
 JS;
 
+    /** idiomorph's htmx extension, vendored unchanged from the npm package (assets/VERSION). */
+    private const string MORPH_PATH = __DIR__ . '/../assets/idiomorph-ext.min.js';
+
+    /**
+     * htmx, and the morph script for the swap `morph` (DrivesComponentActions, 0.105): idiomorph's
+     * htmx extension (`hx-ext="morph"`, by the htmx authors, 0BSD; assets/idiomorph-ext.min.js,
+     * unchanged) with preflow's defaults for it:
+     *
+     * - the focused field keeps its value (idiomorph's `ignoreActiveValue`), and so its caret and
+     *   selection; idiomorph puts the focus back if the field had to move. Set as idiomorph's
+     *   default, not in hx-swap: the extension reads a config object there through Function(),
+     *   which a CSP without 'unsafe-eval' (preflow's default) refuses;
+     * - an executable script in the answer runs, as with a plain swap: idiomorph would only update
+     *   an old script's text (which never runs it), so a copy of the answer's script (htmx's copy,
+     *   with the page nonce) goes in after the old one.
+     *
+     * The nonce guard cleans the answer on htmx:beforeSwap, before htmx swaps it, so a script or
+     * style it drops never reaches the morph.
+     *
+     * Asked for by every call with `swap: 'morph'`, so other pages are unchanged. Like the busy
+     * marker it goes with the render's component JS (JsPosition::Body, under the page nonce, after
+     * htmx in the head), so a page whose first morph call arrives in an answer has it too. The
+     * extension stays inside a named function that sets it up once per page (an answer carries it
+     * again; its `var Idiomorph` stays local). In mode `never` nothing is added: such a site loads
+     * idiomorph's extension itself.
+     *
+     * @since 0.105.0
+     */
+    public function requireMorph(): void
+    {
+        if ($this->mode === 'never') {
+            return;
+        }
+        $this->require();
+        $this->assets->addJs(
+            str_replace('/*idiomorph-ext*/', self::$scripts[self::MORPH_PATH] ??= (string) file_get_contents(self::MORPH_PATH), self::MORPH) . "\npreflowMorph();",
+            JsPosition::Body,
+            'preflow-htmx-morph',
+        );
+    }
+
+    /**
+     * The extension goes where the marker is, inside preflowMorph(). preflowMorphDefaults() gets
+     * idiomorph's defaults object, which every morph merges its own config over (the extension
+     * passes only the morph style). A script is executable when htmx would run it: no type,
+     * text/javascript or module.
+     */
+    private const string MORPH = <<<'JS'
+function preflowMorph() {
+    if (window.preflowMorphOn) { return; }
+    window.preflowMorphOn = true;
+/*idiomorph-ext*/
+    preflowMorphDefaults(Idiomorph.defaults, document);
+}
+function preflowMorphDefaults(defaults, doc) {
+    function runs(node) {
+        if (node.nodeName !== 'SCRIPT') { return false; }
+        var type = (node.getAttribute('type') || '').toLowerCase();
+        return type === '' || type === 'text/javascript' || type === 'module';
+    }
+    defaults.ignoreActiveValue = true;
+    defaults.callbacks.beforeNodeMorphed = function (oldNode, newNode) {
+        if (!runs(oldNode) || !runs(newNode)) { return true; }
+        oldNode.parentNode.insertBefore(doc.importNode(newNode, true), oldNode.nextSibling);
+        return false;
+    };
+}
+JS;
+
     public function isRequired(): bool
     {
         return $this->requirement()->required;

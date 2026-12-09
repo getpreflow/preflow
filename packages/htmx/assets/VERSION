@@ -1,1 +1,3 @@
 htmx.org 2.0.11 (dist/htmx.min.js from the npm package, 0BSD)
+idiomorph 0.8.0 (dist/idiomorph-ext.min.js from the npm package, 0BSD)
+Both are under the 0BSD text in LICENSE (the same text in both packages).

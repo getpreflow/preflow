@@ -126,6 +126,51 @@ final class HtmxAssetsTest extends TestCase
         $this->assertStringNotContainsString('preflowBodyToken', $never->renderHead() . $never->renderJsBody());
     }
 
+    /**
+     * The morph script (0.105): idiomorph's htmx extension, vendored unchanged, inside a named
+     * function that sets it up once per page, under the page nonce, after htmx. Only on pages
+     * (and answers) with a morph call.
+     */
+    public function test_morph_script_only_on_pages_that_morph(): void
+    {
+        $plain = new AssetCollector(new NonceGenerator());
+        $driver = new \Preflow\Htmx\HtmxDriver(new \Preflow\Htmx\ResponseHeaders());
+        $driver->useAssets(new HtmxAssets($plain, 'on-demand'));
+        $call = static fn (array $options): array => $driver->callAttributes(new \Preflow\Core\Http\Hypermedia\ActionCall('post', '/a?token=t', 'Box-1', 'Box-1', \Preflow\Core\Http\Hypermedia\ActionOptions::from($options, true)));
+        $call([]);
+        $call(['target' => 'rows', 'swap' => 'inner']);
+        $this->assertStringNotContainsString('Idiomorph', $plain->renderHead() . $plain->renderJsBody(), 'no morph call, no morph script');
+
+        $collector = new AssetCollector(new NonceGenerator());
+        $assets = new HtmxAssets($collector, 'on-demand');
+        $assets->requireMorph();
+        $assets->requireMorph();
+        $this->assertTrue($assets->isRequired(), 'it needs htmx');
+        $head = $collector->renderHead();
+        $this->assertStringNotContainsString('Idiomorph', $head, 'not in the head: an answer carries it too');
+        $body = $collector->renderJsBody();
+        $vendored = (string) file_get_contents(__DIR__ . '/../assets/idiomorph-ext.min.js');
+        $this->assertSame(1, substr_count($body, $vendored), 'the vendored extension, unchanged, once');
+        $this->assertSame(1, substr_count($body, "\npreflowMorph();"), 'called once, on its own line');
+        $this->assertStringContainsString('function preflowMorph() {', $body, 'a named function, not an IIFE (inline scripts are joined)');
+        $this->assertStringContainsString('window.preflowMorphOn', $body, 'set up once per page: an answer with it again defines nothing twice');
+        $this->assertMatchesRegularExpression('#<script nonce="' . preg_quote($collector->getNonce(), '#') . '">(?:(?!</script>).)*htmx\.defineExtension\("morph"#s', $body, 'under the page nonce');
+        $this->assertStringNotContainsString('</script', $vendored, 'nothing in it ends the inline script');
+
+        $never = new AssetCollector(new NonceGenerator());
+        (new HtmxAssets($never, 'never'))->requireMorph();
+        $this->assertStringNotContainsString('Idiomorph', $never->renderHead() . $never->renderJsBody());
+    }
+
+    /** The vendored file is the one the VERSION file names, with its licence and source. */
+    public function test_the_vendored_morph_extension_is_recorded(): void
+    {
+        $version = (string) file_get_contents(__DIR__ . '/../assets/VERSION');
+        $this->assertStringContainsString('idiomorph 0.8.0 (dist/idiomorph-ext.min.js from the npm package, 0BSD)', $version);
+        $this->assertFileExists(__DIR__ . '/../assets/idiomorph-ext.min.js');
+        $this->assertStringContainsString('htmx.defineExtension("morph"', (string) file_get_contents(__DIR__ . '/../assets/idiomorph-ext.min.js'));
+    }
+
     /** $render in a render frame of its own, as every page render runs (0.81). */
     private static function frame(\Closure $render): mixed
     {
