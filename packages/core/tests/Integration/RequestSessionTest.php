@@ -55,11 +55,11 @@ final class RequestSessionTest extends TestCase
         $this->assertSame('no-cache', $page->getHeaderLine('Pragma'));
         $this->assertStringContainsString('no-store', $page->getHeaderLine('Cache-Control'));
 
-        // The browser's next request brings the cookie: the same session, its cookie refreshed (lifetime).
+        // The browser's next request brings the cookie: the same session, and no new cookie (as PHP sends none).
         $next = $app->handle((new ServerRequest('GET', 'https://example.com/admin/board'))->withCookieParams(['rs_test' => $id]));
         $this->assertSame(200, $next->getStatusCode());
         $this->assertSame($id, $app->container()->get(\Preflow\Core\Http\Session\SessionInterface::class)->getId());
-        $this->assertStringStartsWith('rs_test=' . $m[1] . '; expires=', $next->getHeaderLine('Set-Cookie'));
+        $this->assertFalse($next->hasHeader('Set-Cookie'));
 
         // A public page without the cookie starts none: no session header at all.
         $news = $app->handle(new ServerRequest('GET', 'https://example.com/news'));

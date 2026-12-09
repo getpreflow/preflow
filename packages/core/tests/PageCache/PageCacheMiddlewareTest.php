@@ -381,11 +381,12 @@ final class PageCacheMiddlewareTest extends TestCase
             $this->assertNull($this->store->get($this->key($path)), $path);
         }
 
-        // With a lifetime the resumed session's cookie is refreshed on every response: `set-cookie`.
+        // With a lifetime a resumed session sends no cookie either (as PHP doesn't): `session`.
         $lasting = new \Preflow\Core\Http\Session\NativeSession(['cookie' => 'sess', 'lifetime' => 7200]);
         $mw = $this->middleware(sentHeaders: static fn (): array => [], sessionStarted: static fn (): bool => $lasting->isStarted());
-        $refreshed = $mw->process($this->get('/other2')->withCookieParams(['sess' => $id]), $through(new \Preflow\Core\Http\Session\SessionMiddleware($lasting, ['/admin'], 'sess')));
-        $this->assertSame('set-cookie', $refreshed->getHeaderLine('X-Page-Cache-Skip'));
+        $resumed = $mw->process($this->get('/other2')->withCookieParams(['sess' => $id]), $through(new \Preflow\Core\Http\Session\SessionMiddleware($lasting, ['/admin'], 'sess')));
+        $this->assertFalse($resumed->hasHeader('Set-Cookie'));
+        $this->assertSame('session', $resumed->getHeaderLine('X-Page-Cache-Skip'));
         $this->assertNull($this->store->get($this->key('/other2')));
     }
 

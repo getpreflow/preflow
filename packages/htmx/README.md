@@ -435,7 +435,9 @@ A small, fixed set of words that every driver translates (`Preflow\Core\Http\Hyp
   the queue, sends what the visitor typed. Once a request has carried a field (as its element, in
   the form it sends, or through `include`), the answers win for it: the server may have tidied the
   value, or cleared the "new row" input after adding the row. Give repeated fields a stable `id` (as above) so each
-  answer's field is matched to the same one on the page.
+  answer's field is matched to the same one on the page. So an action that should reset fields
+  the visitor edited ("Discard changes") must carry them: `include` them, or put its button in
+  their form. An edited field the request didn't carry keeps its typed value.
 
   - On `self` the whole component is morphed into its answer; on a region, the region's contents.
     `prepend` and `append` have no morph.

@@ -770,8 +770,10 @@ links with the session id (`use_trans_sid` is off).
 A session store of your own (a database, Redis) only has to give `NativeSession` its handler as
 usual; the cookie and the headers need nothing from it.
 
-Remember: the request says who the visitor is, the response says what to remember, and no
-process-wide state sits between them.
+Remember: the request says who the visitor is, the response says what to remember. A request
+without the cookie that starts a session never resumes the previous session's id or data. (In a
+long-running process, a later request that starts no session can still see `$_SESSION` and
+`isStarted()` of the one before: a known gap, tracked as a follow-up.)
 
 ### Cookie queue
 

@@ -263,10 +263,11 @@ final class NativeSessionTest extends TestCase
         $this->assertNotFalse($expires);
         $this->assertEqualsWithDelta($before + 7200, $expires->getTimestamp(), 2);
 
-        // With a lifetime PHP refreshes the cookie on every start: a resumed session sends it again.
+        // A resumed session sends no cookie, with a lifetime too (as PHP 8.4/8.5 do): only the cache headers.
         $session->startWithCookie($id);
         $this->assertSame($id, $session->getId());
-        $this->assertStringStartsWith('sm_admin=' . $id . '; expires=', $session->responseHeaders()['Set-Cookie'][0] ?? '');
+        $this->assertArrayNotHasKey('Set-Cookie', $session->responseHeaders());
+        $this->assertSame(['Expires', 'Cache-Control', 'Pragma'], array_keys($session->responseHeaders()));
         $session->close();
 
         // A domain, no HttpOnly, no SameSite.

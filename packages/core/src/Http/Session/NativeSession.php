@@ -151,9 +151,11 @@ final class NativeSession implements SessionInterface, CurrentFlashes, RequestSe
     }
 
     /**
-     * The session cookie when it must be sent (a new or changed id, or always with a lifetime:
-     * PHP refreshes its expiry on every start) and the cache headers of session.cache_limiter,
-     * for a session started from the request (startWithCookie()); empty otherwise.
+     * The session cookie when it must be sent (a new or changed id: a new session, an id the store
+     * replaced, regenerate(), invalidate()) and the cache headers of session.cache_limiter, for a
+     * session started from the request (startWithCookie()); empty otherwise. A resumed session
+     * sends no cookie, with a lifetime too, as PHP does: the cookie's expiry is the one it was
+     * set with when the id was new.
      *
      * @since 0.105.0
      *
@@ -167,7 +169,7 @@ final class NativeSession implements SessionInterface, CurrentFlashes, RequestSe
         $headers = [];
         $id = session_id();
         $lifetime = (int) ($this->config['lifetime'] ?? 0);
-        if (is_string($id) && $id !== '' && ($this->cookieDue || $lifetime > 0)) {
+        if (is_string($id) && $id !== '' && $this->cookieDue) {
             $headers['Set-Cookie'] = [$this->cookie($id, $lifetime)];
         }
 

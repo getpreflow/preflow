@@ -30,8 +30,8 @@ interface RequestSession
 
     /**
      * The headers this session adds to the response of the request it was started for: the
-     * session cookie (Set-Cookie) when it must be sent (a new or changed id, or a cookie with a
-     * lifetime, which every response refreshes), and the cache headers of the session's cache
+     * session cookie (Set-Cookie) when it must be sent (a new or changed id; a resumed session
+     * sends none, as PHP doesn't), and the cache headers of the session's cache
      * policy. Empty when the session was never started this way. SessionMiddleware puts
      * Set-Cookie next to the response's own cookies; the others go to the header defaults
      * (ResponseHeaderDefaults), which the kernel adds after the whole pipeline only where the final
