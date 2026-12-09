@@ -9,6 +9,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * "^0.81.0 || @dev" in require matches any version (@dev is anything), so only "conflict" keeps
  * Composer from pairing htmx with a core release that lacks what it calls.
+ * Since 0.105: core 0.105.0 (ActionOptions' swap `morph`, which the driver maps to idiomorph) and view 0.105.0
+ * (AssetCollector::forgetJs(), with which a component call leaves out the scripts the page already has: an older view has no such method).
  * Since 0.104: core 0.104.0 (ActionCall's csrfToken: and CSRF_HEADER, which hd.post/get/on pass and HtmxDriver
  * writes into hx-headers; core 0.104 checks component posts for CSRF, so an older htmx would send no token).
  * Since 0.88: core 0.88.0 (ActionCall's token: and endpointUrl:, which hd.post/get/on pass; on core 0.87 the named argument
@@ -33,11 +35,11 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame('^0.104.0 || @dev', $composer['require']['preflow/core'] ?? null);
+        $this->assertSame('^0.105.0 || @dev', $composer['require']['preflow/core'] ?? null);
         $this->assertSame('^0.87.0 || @dev', $composer['require']['preflow/components'] ?? null);
         $this->assertSame([
-            'preflow/core' => '<0.104.0',
-            'preflow/view' => '<0.86.0',
+            'preflow/core' => '<0.105.0',
+            'preflow/view' => '<0.105.0',
             'preflow/components' => '<0.87.0',
             'preflow/twig' => '<0.86.0',
             'preflow/blade' => '<0.86.0',

@@ -7,6 +7,7 @@ namespace Preflow\Core\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * Since 0.105.0: htmx 0.105.0 (core's ActionOptions accepts the swap `morph`; an older driver cannot map it and would write an unknown hx-swap).
  * Since 0.104.0: htmx 0.104.0 (core checks component calls for CSRF: the driver of htmx 0.88 to 0.103 sends no X-CSRF-Token, so every
  * action would be refused with 403; the new htmx also needs core's component call and scope APIs).
  * Since 0.98.0: data 0.98.0 (Driver\SqliteFile, which builds the 'sqlite' entry of config/data.php).
@@ -78,7 +79,7 @@ final class ComposerConstraintsTest extends TestCase
             'preflow/auth' => '<0.81.0',
             'preflow/components' => '<0.86.0',
             'preflow/data' => '<0.98.0',
-            'preflow/htmx' => '<0.104.0',
+            'preflow/htmx' => '<0.105.0',
             'preflow/i18n' => '<0.83.0',
             'preflow/routing' => '<0.78.2',
             'preflow/view' => '<0.81.0',
