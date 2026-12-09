@@ -72,6 +72,20 @@ final class ExpiredSessionResponderTest extends TestCase
         $this->assertSame(['topic' => 'help'], $this->session->getFlash(OldInput::FLASH_KEY));
     }
 
+    /** The component call's own fields (state, token, values, region) are plumbing, not what the visitor typed. */
+    public function test_an_expired_component_call_keeps_no_component_fields_as_old_input(): void
+    {
+        $request = $this->post([])->withParsedBody([
+            'name' => 'Ada',
+            \Preflow\Core\Http\Hypermedia\DrivesComponentActions::STATE_FIELD => ['Tally' => 'state'],
+            \Preflow\Core\Http\Hypermedia\ActionCall::TOKEN_FIELD => 'token',
+        ]);
+
+        (new ExpiredSessionResponder('en'))($request);
+
+        $this->assertSame(['name' => 'Ada'], $this->session->getFlash(OldInput::FLASH_KEY));
+    }
+
     public function test_foreign_referer_redirects_home(): void
     {
         $responder = new ExpiredSessionResponder('en');

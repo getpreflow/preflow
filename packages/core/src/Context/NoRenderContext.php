@@ -17,8 +17,14 @@ final class NoRenderContext extends \LogicException
     {
         $where = $file === null ? 'an unknown place' : $file . ':' . ($line ?? 0);
 
+        $hint = $method === 'narrow'
+            ? 'Contexts::narrow() changes the rest of a render, so it needs one: in a test, send the request through'
+                . ' Preflow\\Testing\\WebApplication (its app opens the render), or wrap the code in Contexts::run().'
+            : '';
+
         return new self(
             "There is no render context: Contexts::{$method}() was called outside a render, at {$where}. "
+            . ltrim($hint) . ($hint === '' ? '' : ' ')
             . 'Open one with Contexts::run(), or use Contexts::peek() where a default without a render is documented.',
         );
     }

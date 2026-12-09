@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Preflow\Core\Http\Csrf;
 
 use Nyholm\Psr7\Response;
+use Preflow\Core\Http\Hypermedia\ActionCall;
+use Preflow\Core\Http\Hypermedia\DrivesComponentActions;
 use Preflow\Core\Http\OldInput;
 use Preflow\Core\Http\Session\SessionInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -15,7 +17,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * ExpiredSessionHandler of its own. The request is never applied: nothing runs in the
  * visitor's name (a remember-me cookie could sign them in again), so the data waits for
  * one more click from a page with a fresh token. A form is sent back with a warning and
- * its fields kept as old input (except on the paths and fields config/csrf.php forget_input and
+ * its fields kept as old input (never a component call's state and token fields; except on the paths and fields config/csrf.php forget_input and
  * forget_fields name, for forms that promise to store nothing); htmx reloads the page; JSON
  * clients get a 409.
  */
@@ -64,7 +66,12 @@ final class ExpiredSessionResponder
         if ($session instanceof SessionInterface) {
             $body = $request->getParsedBody();
             if (is_array($body) && !($this->config?->forgetsInputOf($request->getUri()->getPath()) ?? false)) {
-                OldInput::keep($session, $body, $this->config->forgetFields ?? []);
+                // A component call's own fields (its state and token) are plumbing, never the visitor's input.
+                OldInput::keep($session, $body, [
+                    ...($this->config->forgetFields ?? []),
+                    DrivesComponentActions::STATE_FIELD,
+                    ActionCall::TOKEN_FIELD,
+                ]);
             }
             $session->flash('warning', $this->message($request));
         }

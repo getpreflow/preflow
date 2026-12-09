@@ -49,6 +49,19 @@ final class ContextsTest extends TestCase
         Contexts::frame();
     }
 
+    /** narrow() outside a render says what to do: open a render, or run the test through WebApplication / Contexts::run(). */
+    public function test_narrow_outside_a_render_says_how_to_get_one(): void
+    {
+        try {
+            Contexts::narrow(static fn (RenderContext $c): RenderContext => $c);
+            $this->fail('narrow() outside a frame must throw');
+        } catch (NoRenderContext $e) {
+            foreach (['Contexts::narrow()', 'render', 'Preflow\\Testing\\WebApplication', 'Contexts::run()'] as $needle) {
+                $this->assertStringContainsString($needle, $e->getMessage());
+            }
+        }
+    }
+
     /** Contexts::slot(): null outside every render; inside, the current frame's slot, made once per frame. */
     public function test_slot_is_the_current_frames_and_null_outside(): void
     {
