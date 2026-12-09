@@ -4,7 +4,7 @@
 
 ## Current State
 
-**v0.105.0** — TESTS tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.105.0** — 13218 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,7 +525,7 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
-- **Sessions from the request, morph swap (v0.105.0, in preparation):** the native session's id and cookie no longer depend on PHP's process-wide state, and a grid of fields that save themselves keeps what the visitor is typing.
+- **Sessions from the request, morph swap (v0.105.0, 2026-12-09):** the native session's id and cookie no longer depend on PHP's process-wide state, and a grid of fields that save themselves keeps what the visitor is typing.
   - **Why:** `NativeSession` read `$_COOKIE` and sent its cookie and no-cache headers with `header()`, and PHP kept one session id for the whole process. In a long-running server or a whole-request test the second request got the first one's session. Separately, a component with a grid of fields that save on `change` lost what the visitor was typing in the next field when the first field's answer replaced the grid, and htmx dropped the waiting save of the field that had left the page.
   - **Added (core):** `Http\Session\RequestSession` (optional; `NativeSession` implements it): the session takes its id from the PSR-7 request's session cookie, and `SessionMiddleware` puts `Set-Cookie` on the response. `Http\ResponseHeaderDefaults` (frame-bound): the session's three no-cache headers go on after the whole pipeline, only under names the response lacks (its own wins). A request without the cookie that starts a session never resumes the previous session's id or data (in a long-running process `$_SESSION` and `isStarted()` of an earlier request can still be seen by a later one that starts no session: a follow-up). `ActionOptions` swap `morph` (for `self` and for regions), a neutral name for "change only what differs"; a driver that cannot morph does the plain swap.
   - **Added (htmx):** `morph` with idiomorph 0.8.0 (0BSD, `assets/idiomorph-ext.min.js`) as an htmx extension, inlined under the page nonce once per page (`X-Preflow-Page-Assets` on component calls names what the page has). The focused field and a field edited but not yet answered keep their typed value until a request has carried it. Documented in the htmx README ("Typing in a grid of fields that save themselves").
