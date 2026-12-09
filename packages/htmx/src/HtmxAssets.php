@@ -443,25 +443,38 @@ JS;
 
     /**
      * htmx, and the morph script for the swap `morph` (DrivesComponentActions, 0.105): idiomorph's
-     * htmx extension (`hx-ext="morph"`, by the htmx authors, 0BSD; assets/idiomorph-ext.min.js,
-     * unchanged) with preflow's defaults for it:
+     * htmx extension (`hx-ext="morph"`, by the htmx authors, 0BSD; assets/idiomorph-ext.min.js)
+     * with preflow's defaults for it:
      *
      * - the focused field keeps its value (idiomorph's `ignoreActiveValue`), and so its caret and
      *   selection; idiomorph puts the focus back if the field had to move. Set as idiomorph's
      *   default, not in hx-swap: the extension reads a config object there through Function(),
      *   which a CSP without 'unsafe-eval' (preflow's default) refuses;
-     * - an executable script in the answer runs, as with a plain swap: idiomorph would only update
-     *   an old script's text (which never runs it), so a copy of the answer's script (htmx's copy,
-     *   with the page nonce) goes in after the old one.
+     * - every field edited since the page last had its value keeps what was typed (a text field or
+     *   textarea its value, a checkbox or radio button its checked state, an option its selected
+     *   state): its value differs from its default (what the page rendered) and from what it last
+     *   sent (htmx:beforeSend, the element or a form's fields). A field left for the next one has a
+     *   save waiting in the component's queue, and htmx reads the field again when the save leaves:
+     *   it sends what was typed, not what an earlier answer rendered. An answer that renders what the
+     *   field holds makes it plain again (its default becomes that value); a field whose save left
+     *   takes its answer's value (the server may have tidied it);
+     * - an executable script in the answer (what htmx runs: type '', text/javascript or module,
+     *   compared as htmx does) runs, as with a plain swap: idiomorph would only update an old
+     *   script's text (which never runs it), so a copy of the answer's script (htmx's copy, with the
+     *   page nonce) goes in after the old one. A copy that fails to go in never stops the morph.
      *
      * The nonce guard cleans the answer on htmx:beforeSwap, before htmx swaps it, so a script or
      * style it drops never reaches the morph.
      *
      * Asked for by every call with `swap: 'morph'`, so other pages are unchanged. Like the busy
      * marker it goes with the render's component JS (JsPosition::Body, under the page nonce, after
-     * htmx in the head), so a page whose first morph call arrives in an answer has it too. The
-     * extension stays inside a named function that sets it up once per page (an answer carries it
-     * again; its `var Idiomorph` stays local). In mode `never` nothing is added: such a site loads
+     * htmx in the head), so a page whose first morph call arrives in an answer has it too. Once it
+     * is set up, every htmx request of the page names it in ComponentEndpoint::PAGE_ASSETS_HEADER,
+     * so answers leave it out: it comes once per page. The extension stays inside a named function
+     * that sets it up once per page (its `var Idiomorph` stays local), with every `</` written
+     * `<\/` (the same in JS): an answer has no `</body>` of its own, so whatever inserts before the
+     * last `</body>` (the debug toolbar, AssetCollector::injectInto()) would otherwise write into the
+     * extension's `"</template></body>"` string. In mode `never` nothing is added: such a site loads
      * idiomorph's extension itself.
      *
      * @since 0.105.0
@@ -472,36 +485,92 @@ JS;
             return;
         }
         $this->require();
+        $extension = self::$scripts[self::MORPH_PATH] ??= str_replace('</', '<\/', (string) file_get_contents(self::MORPH_PATH));
         $this->assets->addJs(
-            str_replace('/*idiomorph-ext*/', self::$scripts[self::MORPH_PATH] ??= (string) file_get_contents(self::MORPH_PATH), self::MORPH) . "\npreflowMorph();",
+            str_replace('/*idiomorph-ext*/', $extension, self::MORPH)
+                . "\npreflowMorph('" . ComponentEndpoint::PAGE_ASSETS_HEADER . "', '" . self::MORPH_KEY . "');",
             JsPosition::Body,
-            'preflow-htmx-morph',
+            self::MORPH_KEY,
         );
     }
+
+    /** The morph script's asset key, which a page that has it names in its requests. */
+    private const string MORPH_KEY = 'preflow-htmx-morph';
 
     /**
      * The extension goes where the marker is, inside preflowMorph(). preflowMorphDefaults() gets
      * idiomorph's defaults object, which every morph merges its own config over (the extension
-     * passes only the morph style). A script is executable when htmx would run it: no type,
-     * text/javascript or module.
+     * passes only the morph style); idiomorph asks beforeAttributeUpdated before it changes a
+     * field's value, checked or selected (attribute and property). preflowMorphSent() notes what a
+     * request's element (and a form's fields) held when the request left.
      */
     private const string MORPH = <<<'JS'
-function preflowMorph() {
+function preflowMorph(header, key) {
     if (window.preflowMorphOn) { return; }
     window.preflowMorphOn = true;
 /*idiomorph-ext*/
     preflowMorphDefaults(Idiomorph.defaults, document);
+    document.addEventListener('htmx:configRequest', function (e) {
+        var h = e.detail && e.detail.headers;
+        if (!h) { return; }
+        h[header] = h[header] ? h[header] + ', ' + key : key;
+    });
+    document.addEventListener('htmx:beforeSend', function (e) { preflowMorphSent(e.detail && e.detail.elt); });
+}
+function preflowMorphKind(el) {
+    if (!el) { return null; }
+    if (el.nodeName === 'TEXTAREA') { return 'value'; }
+    if (el.nodeName === 'OPTION') { return 'selected'; }
+    if (el.nodeName !== 'INPUT') { return null; }
+    if (el.type === 'checkbox' || el.type === 'radio') { return 'checked'; }
+    return ['file', 'hidden', 'submit', 'button', 'reset', 'image'].indexOf(el.type) < 0 ? 'value' : null;
+}
+function preflowMorphNow(el, kind) {
+    return kind === 'value' ? el.value : (kind === 'checked' ? el.checked : el.selected);
+}
+function preflowMorphDefault(el, kind) {
+    return kind === 'value' ? el.defaultValue : (kind === 'checked' ? el.defaultChecked : el.defaultSelected);
+}
+function preflowMorphEdited(el, attr) {
+    var kind = preflowMorphKind(el);
+    if (kind !== attr) { return false; }
+    var now = preflowMorphNow(el, kind);
+    return now !== preflowMorphDefault(el, kind) && !(el.preflowMorphSent && el.preflowMorphSent.value === now);
+}
+function preflowMorphSent(el) {
+    if (!el) { return; }
+    var fields = el.nodeName === 'FORM' ? Array.prototype.slice.call(el.elements || []) : [el];
+    fields.forEach(function (f) {
+        var own = f.nodeName === 'SELECT' ? Array.prototype.slice.call(f.options || []) : [f];
+        own.forEach(function (o) {
+            var kind = preflowMorphKind(o);
+            if (kind) { o.preflowMorphSent = { value: preflowMorphNow(o, kind) }; }
+        });
+    });
 }
 function preflowMorphDefaults(defaults, doc) {
     function runs(node) {
-        if (node.nodeName !== 'SCRIPT') { return false; }
-        var type = (node.getAttribute('type') || '').toLowerCase();
-        return type === '' || type === 'text/javascript' || type === 'module';
+        return node.nodeName === 'SCRIPT' && (node.type === '' || node.type === 'text/javascript' || node.type === 'module');
     }
     defaults.ignoreActiveValue = true;
+    defaults.callbacks.beforeAttributeUpdated = function (attr, el) {
+        return !preflowMorphEdited(el, attr);
+    };
     defaults.callbacks.beforeNodeMorphed = function (oldNode, newNode) {
+        var kind = preflowMorphKind(oldNode);
+        if (kind && newNode.nodeName === oldNode.nodeName && preflowMorphKind(newNode) === kind
+            && preflowMorphNow(oldNode, kind) === preflowMorphDefault(newNode, kind)) {
+            // The answer renders what the field holds: plain again.
+            if (kind === 'value') { oldNode.defaultValue = oldNode.value; }
+            else if (kind === 'checked') { oldNode.defaultChecked = oldNode.checked; }
+            else { oldNode.defaultSelected = oldNode.selected; }
+        }
         if (!runs(oldNode) || !runs(newNode)) { return true; }
-        oldNode.parentNode.insertBefore(doc.importNode(newNode, true), oldNode.nextSibling);
+        try {
+            oldNode.parentNode.insertBefore(doc.importNode(newNode, true), oldNode.nextSibling);
+        } catch (err) {
+            if (window.console) { console.error(err); }
+        }
         return false;
     };
 }

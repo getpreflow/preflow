@@ -299,6 +299,7 @@ final class HtmxDriverTest extends TestCase
         $this->assertSame('#Box-1:queue all', $morph['hx-sync'], 'actions of the component still wait their turn');
         $this->assertSame('morph:outerHTML show:#Box-1:top', $this->call(['swap' => 'morph', 'scroll' => 'top'])['hx-swap']);
         $this->assertArrayNotHasKey('hx-ext', $this->call([]), 'only a morph call names the extension');
+        $this->assertStringNotContainsString('hx-ext', $morph['hx-disinherit'], "htmx's extension lookup ignores hx-disinherit: not listed as if it did");
     }
 
     /** `swap: 'morph'` on a region (0.105): the region's contents are morphed, the region stays. */

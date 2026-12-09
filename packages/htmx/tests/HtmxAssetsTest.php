@@ -150,12 +150,19 @@ final class HtmxAssetsTest extends TestCase
         $this->assertStringNotContainsString('Idiomorph', $head, 'not in the head: an answer carries it too');
         $body = $collector->renderJsBody();
         $vendored = (string) file_get_contents(__DIR__ . '/../assets/idiomorph-ext.min.js');
-        $this->assertSame(1, substr_count($body, $vendored), 'the vendored extension, unchanged, once');
-        $this->assertSame(1, substr_count($body, "\npreflowMorph();"), 'called once, on its own line');
-        $this->assertStringContainsString('function preflowMorph() {', $body, 'a named function, not an IIFE (inline scripts are joined)');
+        $this->assertSame(1, substr_count($body, str_replace('</', '<\\/', $vendored)), "the vendored extension once, unchanged but for '</' written '<\\/'");
+        $this->assertSame(1, substr_count($body, "\npreflowMorph('" . \Preflow\Htmx\ComponentEndpoint::PAGE_ASSETS_HEADER . "', 'preflow-htmx-morph');"), 'called once, on its own line, with the header that tells answers the page has it');
+        $this->assertStringContainsString('function preflowMorph(header, key) {', $body, 'a named function, not an IIFE (inline scripts are joined)');
         $this->assertStringContainsString('window.preflowMorphOn', $body, 'set up once per page: an answer with it again defines nothing twice');
         $this->assertMatchesRegularExpression('#<script nonce="' . preg_quote($collector->getNonce(), '#') . '">(?:(?!</script>).)*htmx\.defineExtension\("morph"#s', $body, 'under the page nonce');
         $this->assertStringNotContainsString('</script', $vendored, 'nothing in it ends the inline script');
+
+        // No closing-tag text inside the script: an answer has no </body> of its own, and whatever
+        // inserts before the last </body> (the debug toolbar, AssetCollector::injectInto()) would
+        // otherwise write into the extension's "</template></body>" string and break the script.
+        $script = (string) preg_replace('#^<script[^>]*>|</script>\s*$#', '', $body);
+        $this->assertStringNotContainsString('</', $script);
+        $this->assertStringContainsString('</body>', $vendored, 'the vendored file has one (in a string literal)');
 
         $never = new AssetCollector(new NonceGenerator());
         (new HtmxAssets($never, 'never'))->requireMorph();

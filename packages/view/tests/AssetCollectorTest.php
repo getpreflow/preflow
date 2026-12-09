@@ -19,6 +19,24 @@ final class AssetCollectorTest extends TestCase
         );
     }
 
+    /** forgetJs() (0.105): what the page has already is left out of this render's JS, in every position. */
+    public function test_forget_js_leaves_out_the_keys_named(): void
+    {
+        $c = $this->collector();
+        $c->addJs('head();', JsPosition::Head, 'k-head');
+        $c->addJs('body();', JsPosition::Body, 'k-body');
+        $c->addJs('inline();', JsPosition::Inline, 'k-inline');
+        $c->addJs('kept();', JsPosition::Body, 'k-kept');
+        $c->forgetJs('k-head', 'k-body', 'k-inline', 'k-unknown');
+
+        $out = $c->renderJsHead() . $c->renderJsBody() . $c->renderJsInline();
+        $this->assertStringNotContainsString('head();', $out);
+        $this->assertStringNotContainsString('body();', $out);
+        $this->assertStringNotContainsString('inline();', $out);
+        $this->assertStringContainsString('kept();', $out);
+        $this->assertSame(1, $c->getJsCount());
+    }
+
     public function test_keyed_head_tags_are_added_once(): void
     {
         $c = $this->collector();

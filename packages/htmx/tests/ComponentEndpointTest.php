@@ -147,6 +147,35 @@ class EndpointFakeEngine implements TemplateEngineInterface
     public function addNamespace(string $namespace, string $path): void {}
 }
 
+class EndpointFakeEngineWithPageAssets implements TemplateEngineInterface
+{
+    public function __construct(private readonly AssetCollector $assetCollector) {}
+
+    public function render(string $template, array $context = []): string
+    {
+        $this->assetCollector->addJs('console.log("morph extension");', JsPosition::Body, 'preflow-htmx-morph');
+        $this->assetCollector->addJs('console.log("site own");', JsPosition::Body, 'site-own');
+        $this->assetCollector->addJs('console.log("component");', JsPosition::Body);
+        return '<p>' . ($context['title'] ?? 'no title') . '</p>';
+    }
+
+    public function exists(string $template): bool
+    {
+        return true;
+    }
+
+    public function addFunction(\Preflow\View\TemplateFunctionDefinition $function): void {}
+
+    public function addGlobal(string $name, mixed $value): void {}
+
+    public function getTemplateExtension(): string
+    {
+        return 'twig';
+    }
+
+    public function addNamespace(string $namespace, string $path): void {}
+}
+
 class EndpointFakeEngineWithAssets implements TemplateEngineInterface
 {
     public function __construct(private readonly AssetCollector $assetCollector) {}
@@ -405,6 +434,41 @@ final class ComponentEndpointTest extends TestCase
         $this->assertStringContainsString('<script', $body);
         $this->assertStringContainsString('console.log("component")', $body);
         $this->assertStringContainsString('console.log("inline")', $body);
+    }
+
+    /**
+     * An answer leaves out the scripts the page says it has set up already (PAGE_ASSETS_HEADER,
+     * 0.105): preflow's own keys only, so a page that has the morph extension doesn't get it again
+     * with every answer.
+     */
+    public function test_an_answer_leaves_out_the_scripts_the_page_has(): void
+    {
+        $answer = function (array $headers): string {
+            $assetCollector = new AssetCollector(new NonceGenerator());
+            $endpoint = new ComponentEndpoint(
+                token: $this->tokenService,
+                renderer: new ComponentRenderer(new EndpointFakeEngineWithPageAssets($assetCollector), new ErrorBoundary(debug: DebugLevel::On)),
+                driver: new HtmxDriver(new ResponseHeaders()),
+                componentFactory: fn (string $class, array $props) => $this->makeComponent($class, $props),
+                assetCollector: $assetCollector,
+            );
+            $token = $this->tokenService->encode(EndpointTestComponent::class, ['title' => 'Hello']);
+
+            return (string) $endpoint->handle($this->createRequest('GET', '/--component/render', ['token' => $token], headers: $headers))->getBody();
+        };
+
+        $first = $answer([]);
+        $this->assertStringContainsString('morph extension', $first, 'a page without it gets it with the answer');
+        $this->assertStringContainsString('console.log("component")', $first);
+
+        $again = $answer([ComponentEndpoint::PAGE_ASSETS_HEADER => 'preflow-htmx-morph']);
+        $this->assertStringNotContainsString('morph extension', $again, 'the page has it: not sent again');
+        $this->assertStringContainsString('console.log("component")', $again);
+        $this->assertStringContainsString('site own', $again);
+
+        $other = $answer([ComponentEndpoint::PAGE_ASSETS_HEADER => 'site-own, preflow-htmx-morph']);
+        $this->assertStringContainsString('site own', $other, "only preflow's own scripts can be left out");
+        $this->assertStringNotContainsString('morph extension', $other);
     }
 
     public function test_hx_target_other_element_returns_fragment_on_render(): void

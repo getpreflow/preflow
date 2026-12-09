@@ -105,13 +105,16 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
      * `swap: 'morph'` (0.105): hx-swap `morph:outerHTML` for `self` and `morph:innerHTML` for a
      * region, with hx-ext="morph" (idiomorph's htmx extension, which HtmxAssets::requireMorph()
      * puts on the page; an hx-ext under the `htmx` key keeps it beside its own). Elements that stay
-     * keep their state: the focused field its value, caret and selection.
+     * keep their state: the focused field its value, caret and selection, an edited field what was
+     * typed until an answer has it.
      *
      * Both fields are always written, so a call inside another call's element (a button in a form
      * that calls an action) never sends the outer call's values or region: htmx merges hx-vals of
      * every ancestor, the element's own keys first. hx-disinherit names the attributes the call set
      * (hx-target, hx-swap, hx-include, hx-sync, hx-disabled-elt, hx-trigger and the escape hatch's),
-     * so they never reach the elements inside it; everything else inherits as htmx does.
+     * so they never reach the elements inside it; everything else inherits as htmx does. hx-ext is
+     * not listed: htmx finds extensions up the tree whatever hx-disinherit says, so an element
+     * inside a morph call has the morph extension too (it acts only on a `morph…` swap).
      *
      * Attributes under the `htmx` key are added last, as given, except the ones the call needs
      * for its state and target (hx-include, hx-vals, hx-sync, hx-target): those fail in debug and
@@ -260,11 +263,12 @@ final class HtmxDriver implements HypermediaDriver, FormHypermediaDriver, OwnsRe
             $attributes = $this->withCsrfHeader($attributes, $call->csrfToken);
         }
         // Only what the call set stays on its element: calls (and old-style elements) inside it keep their own.
-        // hx-vals and hx-headers are merged up the tree by htmx, which never disinherits them.
+        // hx-vals and hx-headers are merged up the tree by htmx, which never disinherits them; hx-ext
+        // neither (htmx's extension lookup ignores hx-disinherit), so it isn't listed.
         $set = [];
         foreach (array_keys($attributes) as $name) {
             $name = strtolower((string) preg_replace('/^data-/i', '', (string) $name));
-            if (str_starts_with($name, 'hx-') && !in_array($name, ['hx-get', 'hx-post', 'hx-vals', 'hx-headers'], true)) {
+            if (str_starts_with($name, 'hx-') && !in_array($name, ['hx-get', 'hx-post', 'hx-vals', 'hx-headers', 'hx-ext'], true)) {
                 $set[$name] = true;
             }
         }

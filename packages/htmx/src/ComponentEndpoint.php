@@ -40,6 +40,19 @@ final class ComponentEndpoint
         DrivesComponentActions::REGION_FIELD => true,
     ];
 
+    /**
+     * The request header in which a page names the scripts it has set up for good (asset keys,
+     * comma-separated), so an answer leaves them out: the morph script (HtmxAssets::requireMorph())
+     * names itself here once it runs, so it comes once per page, not with every answer. Only
+     * preflow's own keys (`preflow-…`) are left out; a component's own JS always comes.
+     *
+     * @since 0.105.0
+     */
+    public const string PAGE_ASSETS_HEADER = 'X-Preflow-Page-Assets';
+
+    /** A key PAGE_ASSETS_HEADER may name: one of preflow's own. */
+    private const string PAGE_ASSET_KEY = '/^preflow-[a-z0-9-]+$/';
+
     /** @var callable(string, array): Component */
     private $componentFactory;
 
@@ -142,7 +155,7 @@ final class ComponentEndpoint
                 : $this->renderer->render($component);
         }
 
-        return $this->respond($html);
+        return $this->respond($html, $request);
     }
 
     /**
@@ -164,11 +177,21 @@ final class ComponentEndpoint
         );
     }
 
-    /** $html with the CSS/JS the render collected and the effects the action asked for. */
-    private function respond(string $html): ResponseInterface
+    /**
+     * $html with the CSS/JS the render collected (but the scripts the page has, PAGE_ASSETS_HEADER)
+     * and the effects the action asked for.
+     */
+    private function respond(string $html, ServerRequestInterface $request): ResponseInterface
     {
         // Append any CSS/JS collected during the component render
         if ($this->assetCollector !== null) {
+            $onPage = array_filter(
+                array_map('trim', explode(',', $request->getHeaderLine(self::PAGE_ASSETS_HEADER))),
+                static fn (string $key): bool => preg_match(self::PAGE_ASSET_KEY, $key) === 1,
+            );
+            if ($onPage !== []) {
+                $this->assetCollector->forgetJs(...$onPage);
+            }
             $fragmentAssets = '';
             if ($this->assetCollector->hasCss()) {
                 $fragmentAssets .= $this->assetCollector->renderCss();

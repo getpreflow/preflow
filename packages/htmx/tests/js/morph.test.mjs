@@ -7,8 +7,12 @@
 //   whose CSP forbids eval, defines the extension once per page (an answer carries it again), and
 //   reads the swaps the driver writes (morph:outerHTML, morph:innerHTML) without eval; a config
 //   object in hx-swap would need eval, which is why the driver writes none;
-// - preflowMorphDefaults() keeps the focused field's value (ignoreActiveValue) and makes a script
-//   in a morphed answer run again (idiomorph would only update the old script's text).
+// - preflowMorphDefaults() keeps the focused field's value (ignoreActiveValue) and the typed value
+//   of every field edited since its last answer (a save still waiting in the queue reads it when it
+//   leaves), and makes a script in a morphed answer run again (idiomorph would only update the old
+//   script's text);
+// - once set up, every htmx request of the page names the morph script in the page-assets header,
+//   so answers leave it out (ComponentEndpoint::PAGE_ASSETS_HEADER).
 // Run: node --test packages/htmx/tests/js/morph.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,10 +30,13 @@ function phpScript(name) {
     return found[1];
 }
 
+const HEADER = 'X-Preflow-Page-Assets';
+
 /** The morph script as HtmxAssets::requireMorph() adds it (without the call when $call is false). */
 function morphScript(call = true) {
-    const script = phpScript('MORPH').replace('/*idiomorph-ext*/', () => EXTENSION);
-    return call ? script + '\npreflowMorph();' : script;
+    // '</' written '<\/' (the same string in JS), so nothing looking for </body> finds one inside.
+    const script = phpScript('MORPH').replace('/*idiomorph-ext*/', () => EXTENSION.replaceAll('</', '<\\/'));
+    return call ? script + `\npreflowMorph('${HEADER}', 'preflow-htmx-morph');` : script;
 }
 
 /**
@@ -117,19 +124,23 @@ test('nonce guard still runs before a morph swap', () => {
 /** A context like a page whose CSP has no 'unsafe-eval': Function() and eval() throw. */
 function page() {
     const defined = [];
-    const context = vm.createContext({ document: {}, htmx: { defineExtension: (name, ext) => defined.push([name, ext]) } }, { codeGeneration: { strings: false } });
+    const listeners = {};
+    const document = { addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); } };
+    const context = vm.createContext({ document, htmx: { defineExtension: (name, ext) => defined.push([name, ext]) } }, { codeGeneration: { strings: false } });
     context.window = context;
-    return { context, defined };
+    return { context, defined, listeners };
 }
 
 test('the morph extension loads where a CSP forbids eval, once per page', () => {
-    const { context, defined } = page();
+    const { context, defined, listeners } = page();
     vm.runInContext(morphScript(), context);
-    vm.runInContext(morphScript(), context); // an answer carries the script again
+    vm.runInContext(morphScript(), context); // an answer that carries the script again
     assert.equal(defined.length, 1, 'defined once');
     const [name, ext] = defined[0];
     assert.equal(name, 'morph', 'hx-ext="morph"');
     assert.equal(vm.runInContext('typeof Idiomorph', context), 'undefined', "preflow's idiomorph stays inside preflowMorph()");
+    assert.equal(listeners['htmx:configRequest'].length, 1, 'one listener, not one per answer');
+    assert.equal(listeners['htmx:beforeSend'].length, 1);
 
     // The swaps the driver writes are read without eval.
     assert.equal(ext.isInlineSwap('morph:outerHTML'), true, 'self: the component itself is morphed');
@@ -138,33 +149,65 @@ test('the morph extension loads where a CSP forbids eval, once per page', () => 
     assert.throws(() => ext.isInlineSwap('morph:{ignoreActiveValue:true}'), (e) => e.name === 'EvalError');
 });
 
+test('the inlined extension has no closing-tag text and still works', () => {
+    const script = morphScript();
+    assert.ok(EXTENSION.includes('"</template></body>"'), 'the vendored file has one, in a string');
+    assert.ok(!script.includes('</'), 'no </body> for a toolbar or injectInto() to write into');
+    // '<\/' in a JS string is '</': the escaped literal means the same.
+    assert.equal(vm.runInNewContext('"<template>"+"x"+"<\\/template><\\/body>"'), '<template>x</template></body>');
+});
+
+test('once set up, the page tells every request that it has the morph script', () => {
+    const { context, listeners } = page();
+    vm.runInContext(morphScript(), context);
+    const detail = { headers: { 'HX-Request': 'true' } };
+    listeners['htmx:configRequest'][0]({ detail });
+    assert.deepEqual(detail.headers, { 'HX-Request': 'true', [HEADER]: 'preflow-htmx-morph' });
+    const own = { headers: { [HEADER]: 'preflow-other' } };
+    listeners['htmx:configRequest'][0]({ detail: own });
+    assert.equal(own.headers[HEADER], 'preflow-other, preflow-htmx-morph', 'added to what is there');
+    listeners['htmx:configRequest'][0]({ detail: {} }); // no headers: nothing to do
+});
+
 test("the morph script gives preflow's idiomorph its defaults", () => {
     const { context } = page();
     vm.runInContext(morphScript(false), context);
     const seen = [];
     const own = context.preflowMorphDefaults;
     context.preflowMorphDefaults = (defaults, doc) => { seen.push([defaults, doc]); own(defaults, doc); };
-    vm.runInContext('preflowMorph();', context);
+    vm.runInContext(`preflowMorph('${HEADER}', 'preflow-htmx-morph');`, context);
     assert.equal(seen.length, 1);
     const [defaults, doc] = seen[0];
     assert.equal(doc, context.document);
     assert.equal(defaults.morphStyle, 'outerHTML', "idiomorph's own defaults object");
     assert.equal(defaults.ignoreActiveValue, true, 'the focused field keeps its value (and so its caret and selection)');
     assert.equal(defaults.restoreFocus, true, 'idiomorph puts the focus back where it was');
+    assert.equal(typeof defaults.callbacks.beforeAttributeUpdated, 'function');
 });
 
-test('a script in a morphed answer runs again; other nodes morph as usual', () => {
-    const { context } = page();
+/** Fake nodes: just what the callbacks read. */
+function field(nodeName, props = {}) {
+    return { nodeName, type: '', getAttribute(n) { return n === 'type' ? (this.typeAttr ?? null) : null; }, ...props };
+}
+
+function defaultsIn(context) {
     vm.runInContext(morphScript(false), context);
     const imported = [];
     const doc = { importNode: (node, deep) => { const copy = { copyOf: node, deep }; imported.push(copy); return copy; } };
-    const defaults = { callbacks: { beforeNodeMorphed: () => {} } };
+    const defaults = { callbacks: { beforeNodeMorphed: () => {}, beforeAttributeUpdated: () => {} } };
     context.preflowMorphDefaults(defaults, doc);
+    return { defaults, imported };
+}
+
+test('a script in a morphed answer runs again; other nodes morph as usual', () => {
+    const { context } = page();
+    const { defaults, imported } = defaultsIn(context);
     const morphed = defaults.callbacks.beforeNodeMorphed;
 
     const inserted = [];
     const node = (nodeName, type = null) => ({
         nodeName,
+        type: type ?? '',
         getAttribute: (n) => (n === 'type' ? type : null),
         nextSibling: { next: true },
         parentNode: { insertBefore: (n, before) => inserted.push([n, before]) },
@@ -178,12 +221,70 @@ test('a script in a morphed answer runs again; other nodes morph as usual', () =
     assert.equal(imported[0].deep, true);
     assert.deepEqual(inserted, [[imported[0], old.nextSibling]], 'inserted after the old one: it runs, and the morph goes on after it');
 
-    for (const type of ['module', 'text/javascript', 'TEXT/JAVASCRIPT', '']) {
+    for (const type of ['module', 'text/javascript', '']) {
         assert.equal(morphed(node('SCRIPT', type), node('SCRIPT', type)), false, `type "${type}" runs`);
     }
     inserted.length = 0;
-    assert.notEqual(morphed(node('SCRIPT', 'application/json'), node('SCRIPT', 'application/json')), false, 'data, not code: morphed in place');
-    assert.notEqual(morphed(node('INPUT'), node('INPUT')), false, 'a field is morphed (and keeps its node)');
+    // What htmx runs, compared as htmx does (case-sensitive): other types are morphed in place.
+    for (const type of ['application/json', 'TEXT/JAVASCRIPT']) {
+        assert.notEqual(morphed(node('SCRIPT', type), node('SCRIPT', type)), false, `type "${type}": morphed in place`);
+    }
     assert.notEqual(morphed(node('DIV'), node('SCRIPT')), false);
     assert.equal(inserted.length, 0);
+
+    // A copy that fails to go in never stops the morph of the rest.
+    const failing = node('SCRIPT');
+    failing.parentNode = { insertBefore: () => { throw new Error('refused'); } };
+    assert.equal(morphed(failing, node('SCRIPT')), false);
+});
+
+test('an edited field keeps its typed value until an answer has it; a waiting save sends what was typed', () => {
+    const { context, listeners } = page();
+    vm.runInContext(morphScript(), context);
+    const { defaults } = defaultsIn(context);
+    const keep = (attr, el) => defaults.callbacks.beforeAttributeUpdated(attr, el, 'update') === false;
+    const morphed = defaults.callbacks.beforeNodeMorphed;
+
+    // B: typed "22" (rendered ""), its save waits in the queue (not sent): A's answer, which still
+    // renders B empty, must not put "" back, or the waiting save would read "" when it leaves.
+    const b = field('INPUT', { type: 'text', value: '22', defaultValue: '' });
+    assert.notEqual(morphed(b, field('INPUT', { type: 'text', value: '', defaultValue: '' })), false, 'the field itself is morphed');
+    assert.equal(keep('value', b), true, 'edited, answer not in: kept');
+    assert.equal(b.defaultValue, '', 'still edited');
+
+    // An untouched field takes the answer's value.
+    assert.equal(keep('value', field('INPUT', { type: 'text', value: '5', defaultValue: '5' })), false);
+    // Other attributes of an edited field are updated as usual.
+    assert.equal(keep('class', b), false);
+
+    // B's save leaves with "22" (htmx:beforeSend), the server normalises it to "22.0": its answer wins.
+    listeners['htmx:beforeSend'][0]({ detail: { elt: b } });
+    assert.equal(keep('value', b), false, 'sent as it is now: the answer has it');
+    // Typed again after the save left: kept until an answer has that.
+    b.value = '23';
+    assert.equal(keep('value', b), true);
+
+    // An answer that renders what the field holds makes it clean again (its default is the answer's).
+    const c = field('INPUT', { type: 'text', value: '7', defaultValue: '' });
+    morphed(c, field('INPUT', { type: 'text', value: '7', defaultValue: '7' }));
+    assert.equal(c.defaultValue, '7');
+    assert.equal(keep('value', c), false);
+
+    // A textarea; a checkbox (checked); an option of a select (selected); a form sends its fields.
+    assert.equal(keep('value', field('TEXTAREA', { value: 'typed', defaultValue: '' })), true);
+    const box = field('INPUT', { type: 'checkbox', checked: true, defaultChecked: false, value: 'on', defaultValue: 'on' });
+    assert.equal(keep('checked', box), true);
+    assert.equal(keep('value', box), false, "a checkbox's value is not typed");
+    const option = field('OPTION', { selected: true, defaultSelected: false });
+    assert.equal(keep('selected', option), true);
+    const select = field('SELECT', { options: [option] });
+    const text = field('INPUT', { type: 'text', value: 'x', defaultValue: '' });
+    listeners['htmx:beforeSend'][0]({ detail: { elt: field('FORM', { elements: [select, text, box] }) } });
+    assert.equal(keep('selected', option), false, "the form's select was sent");
+    assert.equal(keep('value', text), false);
+    assert.equal(keep('checked', box), false);
+    // A file field or a hidden one is never kept (nothing typed; a hidden value is the page's).
+    assert.equal(keep('value', field('INPUT', { type: 'hidden', value: 'a', defaultValue: 'a' })), false);
+    assert.equal(keep('value', field('INPUT', { type: 'file', value: 'C:\\\\f', defaultValue: '' })), false);
+    listeners['htmx:beforeSend'][0]({ detail: {} }); // no element: nothing to do
 });

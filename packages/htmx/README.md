@@ -430,22 +430,26 @@ A small, fixed set of words that every driver translates (`Preflow\Core\Http\Hyp
 
   `swap: 'morph'` changes only what is different between the page and the answer. An element that
   is in both stays the same element: the field being typed in keeps its value, caret, selection
-  and focus (the answer's value for it is not applied), and B's waiting save is still sent. Give
-  repeated fields a stable `id` (as above) so each answer's field is matched to the same one on
-  the page.
+  and focus (the answer's value for it is not applied). A field the visitor has edited and left
+  keeps what was typed until an answer has it, so B's waiting save, which reads B when it leaves
+  the queue, sends what the visitor typed. Once a field's save has left, its own answer wins (the
+  server may have tidied the value). Give repeated fields a stable `id` (as above) so each
+  answer's field is matched to the same one on the page.
 
   - On `self` the whole component is morphed into its answer; on a region, the region's contents.
     `prepend` and `append` have no morph.
   - The swap waits its turn like any other: actions of one component still run one after another.
-  - A script in the answer runs again, as with a plain swap (htmx adds it anew). A script or style
-    the page's nonce guard drops never reaches the morph: the guard cleans the answer before htmx
-    swaps it.
+  - A script in the answer runs again, as with a plain swap (htmx adds it anew). It runs while the
+    morph goes on, so the content after it may still be the old one: keep a component's scripts at
+    the end (as `js()` does). A script or style the page's nonce guard drops never reaches the
+    morph: the guard cleans the answer before htmx swaps it.
   - The htmx driver uses idiomorph (by the htmx authors, 0BSD), through its htmx extension. The
     extension (`assets/idiomorph-ext.min.js`, version in `assets/VERSION`) is inlined under the page
-    nonce, after htmx, only on pages and in answers with a morph call; it sets itself up once per
-    page. It needs no `'unsafe-eval'` in the CSP. With the include mode `never` (a site brings its
-    own htmx) the driver still writes `morph:…` and `hx-ext="morph"`: such a site loads idiomorph's
-    htmx extension itself, with `ignoreActiveValue` on.
+    nonce, after htmx, only on pages with a morph call, or in an answer when the page doesn't have
+    it yet (the page names it in the `X-Preflow-Page-Assets` header of its requests once it is set
+    up, so it comes once per page). It needs no `'unsafe-eval'` in the CSP. With the include mode
+    `never` (a site brings its own htmx) the driver still writes `morph:…` and `hx-ext="morph"`:
+    such a site loads idiomorph's htmx extension itself, with `ignoreActiveValue` on.
   - A driver that cannot morph does the plain swap of the target (`outer` for `self`, `inner` for
     a region): the page still gets the answer, only the typing is not kept. The driver contract
     checks that a morph is never taken for `none`, `delete`, `append` or `prepend`.

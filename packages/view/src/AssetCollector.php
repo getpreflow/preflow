@@ -214,6 +214,22 @@ final class AssetCollector
     }
 
     /**
+     * Leaves the JS collected under $keys out of the current render (head, body and inline): what
+     * the page has already. The component endpoint uses it so an answer doesn't send a script the
+     * page has set up (ComponentEndpoint::PAGE_ASSETS_HEADER). A key nothing was collected under is
+     * ignored.
+     *
+     * @since 0.105.0
+     */
+    public function forgetJs(string ...$keys): void
+    {
+        $registry = $this->registry();
+        foreach ($keys as $key) {
+            unset($registry->jsHead[$key], $registry->jsBody[$key], $registry->jsInline[$key]);
+        }
+    }
+
+    /**
      * Render for <head>: CSS + head JS + library tags (e.g., HTMX).
      */
     public function renderHead(): string
