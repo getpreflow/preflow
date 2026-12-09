@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-08 (v0.104.0)
+> Last updated: 2026-12-09 (v0.105.0)
 
 ## Current State
 
-**v0.104.0** — 13181 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.105.0** — TESTS tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,21 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Sessions from the request, morph swap (v0.105.0, in preparation):** the native session no longer depends on PHP's process-wide state, and a grid of fields that save themselves keeps what the visitor is typing.
+  - **Why:** `NativeSession` read `$_COOKIE` and sent its cookie and no-cache headers with `header()`, and PHP kept one session id for the whole process. In a long-running server or a whole-request test the second request got the first one's session. Separately, a component with a grid of fields that save on `change` lost what the visitor was typing in the next field when the first field's answer replaced the grid, and htmx dropped the waiting save of the field that had left the page.
+  - **Added (core):** `Http\Session\RequestSession` (optional; `NativeSession` implements it): the session takes its id from the PSR-7 request's session cookie, and `SessionMiddleware` puts `Set-Cookie` on the response. `Http\ResponseHeaderDefaults` (frame-bound): the session's three no-cache headers go on after the whole pipeline, only under names the response lacks (its own wins). A request without the cookie never gets the previous request's session. `ActionOptions` swap `morph` (for `self` and for regions), a neutral name for "change only what differs"; a driver that cannot morph does the plain swap.
+  - **Added (htmx):** `morph` with idiomorph 0.8.0 (0BSD, `assets/idiomorph-ext.min.js`) as an htmx extension, inlined under the page nonce once per page (`X-Preflow-Page-Assets` on component calls names what the page has). The focused field and a field edited but not yet answered keep their typed value until a request has carried it. Documented in the htmx README ("Typing in a grid of fields that save themselves").
+  - **Added (view):** `AssetCollector::forgetJs()`, with which a component call leaves out scripts the page already has.
+  - **Added (testing):** `CookieJar` and the trait `CarriesCookies`: tests carry cookies like a browser, so they need no `ini_set()` or `session_id()`; `componentAction(cookies:)`; a morph case in `HypermediaDriverContract`.
+  - **Changed (core):** the session is no longer started at boot; a site without `session.paths` starts it per request in the middleware. `use_trans_sid` is off. `Contexts::narrow()` outside a render says how to get a context. An expired component call keeps no `_state` or `_component_token` as old input.
+  - **Constraints:** `preflow/htmx` and `preflow/testing` require `preflow/core` `^0.105.0`; `preflow/htmx` conflicts with core and view below `0.105.0` (the swap name; `forgetJs()`), `preflow/testing` with htmx below `0.105.0`. `preflow/core` conflicts with `preflow/htmx` below `0.105.0` (an older driver cannot map `morph`). Starters and skeleton pin `^0.105`.
+  - **Upgrading:**
+    - A site has nothing to do: same cookie, same attributes, same headers.
+    - Tests that relied on PHP keeping one session id across requests without a cookie must now carry the cookie: send requests through a `CookieJar` (`CarriesCookies`).
+    - A hypermedia driver of your own: map `morph`, or do the plain swap of the target (`outer` for `self`, `inner` for a region); never take `morph` for `none`, `delete`, `append` or `prepend`.
+    - A session class of your own: optionally implement `RequestSession` to run per request; without it it works as before.
+    - A site that brings its own htmx (include mode `never`) and uses `morph` loads idiomorph's htmx extension itself, with `ignoreActiveValue` on.
+    - New API: `RequestSession`, `ResponseHeaderDefaults`, `ActionOptions` swap `morph`, `AssetCollector::forgetJs()`, `CookieJar`, `CarriesCookies`.
 - **App path scopes (v0.104.0, released 2026-12-08):** a prefix such as `/t/acme` that means something for the whole site, once: its middleware wraps the pages and the component calls under it, component calls are checked for CSRF, and a middleware can hand a value down to the components.
   - **Why:** an app with a tenant or workspace in the URL had to repeat its tenant middleware on every route, and the component calls its pages make (`/--component/...`) never saw the prefix, so they ran without the tenant. Component calls were also exempt from the CSRF check, so a forged post from another site was stopped only by the browser's SameSite cookies.
   - **Added (core):** path scopes, `config/scopes.php`: `'/t/{tenant}' => [TenantMiddleware::class]` (class names, or `MiddlewareWith` for arguments; first match wins). The scope's placeholders become request attributes, its prefix is recorded as `RequestContext::$scopePrefix` (`RenderContext::scoped()`), and its middleware runs after the global pipeline and before the route's own. `Http\Scopes\PathScopes`, `ScopePattern`, `ScopeMatch`; `Http\ComponentPath` recognises component calls under a prefix; `RenderContext::fromRequest()` takes the scopes as an optional fourth argument. A bad file is refused at boot, naming `config/scopes.php`.

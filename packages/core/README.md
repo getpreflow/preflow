@@ -739,6 +739,40 @@ $people = $log->people(['page', 'post']);                // who did something, t
 - `recent()` and `people()` check no permission: show a person only the subjects they may read.
 - `Activity\LastChanges` (0.84, an optional capability of an `ActivityLog`, implemented by `StoredActivityLog`) answers when each of a type's records last changed. The change-date backfill reads it first.
 
+### Sessions: the id comes from the request (0.105)
+
+Until 0.105 the native session read the visitor's cookie from PHP's own `$_COOKIE` and sent its
+cookie and its no-cache headers with PHP's `header()`. That works for one request in one process.
+It goes wrong when one process serves many requests (a long-running server, a whole-request test
+that runs several requests one after another): the second request is handed the first one's
+session, because PHP keeps one session id for the whole process.
+
+Now the session works with the request and the response it is given, the way the rest of core does:
+
+| Question | Answer |
+|---|---|
+| Where does the session id come from? | The session cookie of the PSR-7 request (`getCookieParams()`), nowhere else. |
+| Where does the session cookie go? | A `Set-Cookie` on the response, next to the cookies in the `CookieQueue`. |
+| Where do the no-cache headers go? | `Http\ResponseHeaderDefaults`: the kernel adds them after the whole pipeline, and only the names the response doesn't have. A header the response sets itself wins. |
+| What if a request has no cookie? | A new session. It never gets the session of the request before it. |
+
+`SessionMiddleware` does the hand-off for a session that implements the optional interface
+`Preflow\Core\Http\Session\RequestSession` (`NativeSession` does; `SessionInterface` is unchanged).
+A session of your own that doesn't implement it is started with `start()` and sends its cookie its
+own way, as before.
+
+For a site you write none of this. The cookie has the same name, lifetime and attributes
+(`path`, `domain`, `secure`, `HttpOnly`, `SameSite`) and the response has the same three no-cache
+headers as before. Two things changed underneath: the session is no longer started at boot (a site
+without `session.paths` starts it in the middleware, for each request), and PHP no longer rewrites
+links with the session id (`use_trans_sid` is off).
+
+A session store of your own (a database, Redis) only has to give `NativeSession` its handler as
+usual; the cookie and the headers need nothing from it.
+
+Remember: the request says who the visitor is, the response says what to remember, and no
+process-wide state sits between them.
+
 ### Cookie queue
 
 `Preflow\Core\Http\CookieQueue` holds `Set-Cookie` values queued during a request, by the site

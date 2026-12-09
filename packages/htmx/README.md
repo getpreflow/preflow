@@ -454,6 +454,12 @@ A small, fixed set of words that every driver translates (`Preflow\Core\Http\Hyp
   - A driver that cannot morph does the plain swap of the target (`outer` for `self`, `inner` for
     a region): the page still gets the answer, only the typing is not kept. The driver contract
     checks that a morph is never taken for `none`, `delete`, `append` or `prepend`.
+- **For a driver author: the `morph` duty (0.105).** `ActionOptions::SWAPS` has the neutral `morph`.
+  A driver that can morph (change only what differs and keep the elements that stay, with the
+  field being typed in untouched) writes it into the call. A driver that cannot must do the plain
+  swap of the target (`outer` for `self`, `inner` for a region): the page still gets the answer.
+  Never take `morph` for `none`, `delete`, `append` or `prepend`: `HypermediaDriverContract` checks
+  that. The options are in "Typing in a grid of fields that save themselves" above.
 - **Calling the parent.** `component: 'parent'` runs the parent's action with the parent's state;
   `target` then names a region of the parent. The starter's `Pager` sits inside `JobSearch`'s
   `results` region and calls its `page` action:
