@@ -125,7 +125,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 throw new DayIsFinal($hit->day);
             }
             $pageKey = self::pageKey($hit->host, $hit->path);
-            $family = self::cut($hit->family ?? '', 64);
+            $family = self::cut($hit->family ?? '', ClassColumns::FAMILY);
             $previous = $this->db->rawQuery(
                 'SELECT ts, visit_no FROM analytics_hits WHERE day = ? AND visitor = ? AND ts <= ? ORDER BY ts DESC LIMIT 1',
                 [$hit->day, $hit->visitor, $hit->at],
@@ -154,8 +154,8 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 'same_site_ref', 'script',
             ], [[
                 $hit->id !== null && self::isHex($hit->id) ? $hit->id : bin2hex(random_bytes(16)), $hit->day, $hit->at, self::cut($hit->host, 255), $hit->path, $pageKey, $hit->query, $hit->kind,
-                $hit->visitor, $visit, $hit->class, $hit->family === null ? null : $family, self::cutOrNull($hit->agentKind, 16),
-                self::cutOrNull($hit->botName, 128), json_encode($hit->signals, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                $hit->visitor, $visit, $hit->class, $hit->family === null ? null : $family, self::cutOrNull($hit->agentKind, ClassColumns::AGENT_KIND),
+                self::cutOrNull($hit->botName, ClassColumns::BOT_NAME), json_encode($hit->signals, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
                 $hit->userAgent, $hit->referrer, self::cutOrNull($hit->network, 255), $hit->asn,
                 self::cutOrNull($hit->browser, 64), self::cutOrNull($hit->os, 64), self::cutOrNull($hit->device, 64),
                 $hit->sameSiteReferrer === null ? null : (int) $hit->sameSiteReferrer, (int) $hit->script,
@@ -179,12 +179,12 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 ], ['views' => 1, 'visitors' => (int) $newNotFoundVisitor]);
             }
             if ($hit->class === 'ai') {
-                $agentKind = self::cut($hit->agentKind ?? '', 16);
+                $agentKind = self::cut($hit->agentKind ?? '', ClassColumns::AGENT_KIND);
                 $this->add('analytics_agent_days', self::id($hit->day, $family, $agentKind, $hit->kind), [
                     'day' => $hit->day, 'family' => $family, 'agent_kind' => $agentKind, 'kind' => $hit->kind,
                 ], ['requests' => 1]);
             } elseif ($hit->class === 'bot') {
-                $name = self::cut($hit->botName ?? '', 128);
+                $name = self::cut($hit->botName ?? '', ClassColumns::BOT_NAME);
                 $this->add('analytics_bot_days', self::id($hit->day, $name), ['day' => $hit->day, 'name' => $name], ['requests' => 1]);
             }
 
@@ -763,9 +763,9 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 $signals = json_encode(array_values((array) ($new['signals'] ?? [])), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
                 $values = [
                     (string) $new['class'],
-                    self::cutOrNull(isset($new['family']) ? (string) $new['family'] : null, 64),
-                    self::cutOrNull(isset($new['agentKind']) ? (string) $new['agentKind'] : null, 16),
-                    self::cutOrNull(isset($new['botName']) ? (string) $new['botName'] : null, 128),
+                    self::cutOrNull(isset($new['family']) ? (string) $new['family'] : null, ClassColumns::FAMILY),
+                    self::cutOrNull(isset($new['agentKind']) ? (string) $new['agentKind'] : null, ClassColumns::AGENT_KIND),
+                    self::cutOrNull(isset($new['botName']) ? (string) $new['botName'] : null, ClassColumns::BOT_NAME),
                     $signals,
                 ];
                 if ($values !== [$row['class'], $row['family'], $row['agent_kind'], $row['bot_name'], $row['signals']]) {
@@ -959,11 +959,11 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
     private static function cut(string $value, int $length): string
     {
-        return mb_strlen($value) > $length ? mb_substr($value, 0, $length) : $value;
+        return ClassColumns::cut($value, $length);
     }
 
     private static function cutOrNull(?string $value, int $length): ?string
     {
-        return $value === null ? null : self::cut($value, $length);
+        return ClassColumns::cutOrNull($value, $length);
     }
 }

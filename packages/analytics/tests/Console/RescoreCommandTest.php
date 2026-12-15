@@ -6,6 +6,7 @@ namespace Preflow\Analytics\Tests\Console;
 
 use Preflow\Analytics\Console\RescoreCommand;
 use Preflow\Analytics\DayTotals;
+use Preflow\Analytics\Hit;
 use Preflow\Analytics\Lists\NetworkLists;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
@@ -133,10 +134,32 @@ final class RescoreCommandTest extends AnalyticsAppTestCase
         $this->assertSame(array_fill(0, 4, '[]'), $signals, 'no beh:* left');
     }
 
+    public function test_dry_run_shows_rows_classed_again_and_changes_nothing(): void
+    {
+        // A library's request stored as suspected, as a release before ua:lib stored it.
+        $this->finalisedWithoutBehaviour(fn () => $this->app()->container()->get(AnalyticsStore::class)->record(new Hit(
+            day: '2026-11-27', at: self::zurich('2026-11-27 13:00:00')->getTimestamp(), host: 'example.test', path: '/', query: '',
+            kind: 'html', visitor: str_repeat('c', 32), class: 'suspected', family: null, agentKind: null, botName: null,
+            signals: ['ua:short'], userAgent: 'curl/8.4.0', referrer: null, network: null, asn: null, browser: null, os: null, device: null,
+        )));
+        $before = $this->day('2026-11-27');
+
+        [$code, $out] = $this->rescore(['2026-11-27', '--dry-run']);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('classed again: suspected → bot  1 visitor-days, 1 page views', $out);
+        $this->assertEquals($before, $this->day('2026-11-27'), 'nothing changed');
+        $this->assertSame(['suspected'], array_column($this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery("SELECT class FROM analytics_hits WHERE user_agent = 'curl/8.4.0'"), 'class'));
+    }
+
     private const array VOLUME_2 = ['volume' => 2, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null];
 
-    /** Three page views of one browser, one of another, on 2026-11-27, finalised with behaviour off. */
-    private function finalisedWithoutBehaviour(): void
+    /**
+     * Three page views of one browser, one of another, on 2026-11-27, finalised with behaviour off.
+     *
+     * @param (\Closure(): mixed)|null $more records more rows of the day before it is finalised
+     */
+    private function finalisedWithoutBehaviour(?\Closure $more = null): void
     {
         $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => false]);
         $this->migrate();
@@ -144,8 +167,12 @@ final class RescoreCommandTest extends AnalyticsAppTestCase
             $this->hitAt('2026-11-27 ' . $time);
         }
         $this->hitAt('2026-11-27 11:00:00', '203.0.113.5');
+        if ($more !== null) {
+            $more();
+        }
         $this->atTime('2026-11-28 12:00:00', fn () => $this->app()->container()->get(FinaliseDays::class)->run(10.0));
-        $this->assertSame(['visitor' => 2, 'ai' => 0, 'bot' => 0, 'suspected' => 0], $this->day('2026-11-27')->visitors);
+        $this->assertSame($more === null ? 0 : 1, $this->day('2026-11-27')->visitors['suspected']);
+        $this->assertSame(2, $this->day('2026-11-27')->visitors['visitor']);
     }
 
     private function day(string $day): DayTotals

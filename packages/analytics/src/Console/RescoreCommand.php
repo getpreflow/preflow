@@ -20,7 +20,8 @@ use Preflow\DevTools\Command\CommandInterface;
  * (the site's ai_agents and datacenter_names, the shipped agents, rules and names), scores the
  * days with the current behaviour checks (DayScoring, as finalisation does), then rebuilds the
  * days' totals. A final day stays final. It prints, per day, what scoring moves (to suspected,
- * per check, and back to visitor, in visitor-days and page views), then the visitors and page
+ * per check, back to visitor, and "classed again" per stored class → new class for the rows the
+ * current rules class differently, in visitor-days and page views), then the visitors and page
  * views by class before and after.
  *
  * --dry-run prints what scoring would move and changes nothing, so a new threshold can be tried
@@ -164,7 +165,10 @@ final class RescoreCommand implements CommandInterface
             . "ranges imported since reach past days only through those stored names.";
     }
 
-    /** What scoring moves on a day: to suspected per check, and back to visitor (null: not scored). */
+    /**
+     * What scoring moves on a day: to suspected per check, back to visitor, and the rows the
+     * current rules class differently (null: not scored).
+     */
     private static function moves(?DayScore $score): void
     {
         if ($score === null) {
@@ -176,6 +180,11 @@ final class RescoreCommand implements CommandInterface
             printf("  to suspected: %s %d visitor-days, %d page views\n", $check, $moved['visitor_days'], $moved['page_views']);
         }
         printf("  back to visitor: %d visitor-days, %d page views\n", $score->toVisitor['visitor_days'], $score->toVisitor['page_views']);
+        foreach ($score->reclassed as $from => $to) {
+            foreach ($to as $class => $moved) {
+                printf("  classed again: %s → %s  %d visitor-days, %d page views\n", $from, $class, $moved['visitor_days'], $moved['page_views']);
+            }
+        }
     }
 
     /** The visitors and page views by class, before and after. */

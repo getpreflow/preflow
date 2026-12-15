@@ -8,7 +8,11 @@ use PHPUnit\Framework\TestCase;
 use Preflow\Analytics\Behaviour\BehaviourConfig;
 use Preflow\Analytics\Behaviour\Checks;
 use Preflow\Analytics\Behaviour\DayScoring;
+use Preflow\Analytics\Classify\AiAgents;
+use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Classify\StoredRowClassifier;
 use Preflow\Analytics\Hit;
+use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Store\Schema;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Analytics\Tests\Work\FlakyStore;
@@ -23,6 +27,8 @@ final class DayScoringTest extends TestCase
     private const int T0 = 1796032800;
 
     private const array ZERO = ['visitor_days' => 0, 'page_views' => 0];
+
+    private const string SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 
     private string $dir = '';
     private int $n = 0;
@@ -113,6 +119,69 @@ final class DayScoringTest extends TestCase
         $this->assertSame(array_fill(0, 6, ['visitor', []]), $this->stored($store, 'b'));
     }
 
+    public function test_rows_classed_again_are_counted_per_class_pair(): void
+    {
+        $store = $this->store();
+        // A library's request stored as suspected (as before ua:lib made it a bot), twice, and one not_found.
+        $this->views($store, 'c', 2, ['class' => 'suspected', 'signals' => ['ua:short'], 'userAgent' => 'curl/8.4.0']);
+        $this->views($store, 'c', 1, ['class' => 'suspected', 'signals' => ['ua:short'], 'userAgent' => 'curl/8.4.0', 'kind' => 'not_found']);
+        $this->views($store, 'a', 2);
+
+        $score = (new DayScoring($store, self::checks([]), $this->classifier()))->plan(self::DAY);
+
+        $this->assertSame(['suspected' => ['bot' => ['visitor_days' => 1, 'page_views' => 2]]], $score->reclassed);
+        $this->assertSame(self::ZERO, $score->toVisitor);
+        $this->assertSame(array_fill(0, 3, 'suspected'), array_column($this->stored($store, 'c'), 0), 'planning changes nothing');
+    }
+
+    public function test_repeatable_on_the_live_path_with_the_classifier(): void
+    {
+        $store = $this->store();
+        $this->views($store, 'a', 6);
+        $this->views($store, 'b', 2);
+        $this->views($store, 'c', 2, ['class' => 'suspected', 'signals' => ['ua:short'], 'userAgent' => 'curl/8.4.0']);
+        $scoring = new DayScoring($store, self::checks(['volume' => 5]), $this->classifier());
+
+        $first = $scoring->plan(self::DAY);
+        $this->assertSame(['visitor_days' => 1, 'page_views' => 6], $first->toSuspected['volume']);
+        $this->assertSame(['suspected' => ['bot' => ['visitor_days' => 1, 'page_views' => 2]]], $first->reclassed);
+        $scoring->apply(self::DAY, $first);
+        $this->assertSame(array_fill(0, 6, 'suspected'), array_column($this->stored($store, 'a'), 0));
+        $this->assertSame(array_fill(0, 2, 'bot'), array_column($this->stored($store, 'c'), 0));
+
+        $second = $scoring->plan(self::DAY);
+        $this->assertSame([], $second->changes, 'the live path scores a day the same way twice');
+        $this->assertSame([], $second->reclassed);
+        $this->assertSame(self::ZERO, $second->toVisitor);
+        foreach (Checks::NAMES as $check) {
+            $this->assertSame(self::ZERO, $second->toSuspected[$check], $check);
+        }
+    }
+
+    public function test_a_value_longer_than_its_column_is_no_change_the_second_time(): void
+    {
+        $store = $this->store();
+        $token = str_repeat('Z', 140);
+        $this->views($store, 'a', 1, ['userAgent' => 'Mozilla/5.0 (compatible; ' . $token . '/1.0)']);
+        $scoring = new DayScoring($store, self::checks([]), $this->classifier([$token => ['family' => str_repeat('F', 70), 'kind' => 'user']]));
+
+        $first = $scoring->plan(self::DAY);
+        $this->assertCount(1, $first->changes);
+        $scoring->apply(self::DAY, $first);
+        $row = iterator_to_array($store->rawRows(self::DAY))[0];
+        $this->assertSame('ai', $row['class']);
+        $this->assertSame(128, strlen((string) $row['botName']));
+        $this->assertSame(64, strlen((string) $row['family']));
+
+        $this->assertSame([], $scoring->plan(self::DAY)->changes, 'compared as the store writes it, cut to its column');
+    }
+
+    /** @param array<string, array{family: string, kind: 'crawler'|'user'}> $agents */
+    private function classifier(array $agents = []): StoredRowClassifier
+    {
+        return new StoredRowClassifier(new Classifier(new AiAgents($agents)), new DatacenterNames());
+    }
+
     public function test_without_raw_rows_capability_nothing_changes(): void
     {
         $store = $this->store();
@@ -123,6 +192,7 @@ final class DayScoringTest extends TestCase
         $this->assertSame([], $score->changes);
         $this->assertSame(self::ZERO, $score->toSuspected['volume']);
         $this->assertSame(self::ZERO, $score->toVisitor);
+        $this->assertSame([], $score->reclassed);
         $scoring->apply(self::DAY, $score);
 
         $this->assertSame(array_fill(0, 6, ['visitor', []]), $this->stored($store, 'a'));
@@ -166,7 +236,7 @@ final class DayScoringTest extends TestCase
                 agentKind: null,
                 botName: $with['botName'] ?? null,
                 signals: $with['signals'] ?? [],
-                userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
+                userAgent: $with['userAgent'] ?? self::SAFARI,
                 referrer: null,
                 network: null,
                 asn: null,

@@ -6,6 +6,7 @@ namespace Preflow\Analytics\Behaviour;
 
 use Preflow\Analytics\Classify\StoredRowClassifier;
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\ClassColumns;
 use Preflow\Analytics\Store\RawRows;
 
 /**
@@ -24,6 +25,10 @@ use Preflow\Analytics\Store\RawRows;
  * Only rows whose request-time class is visitor go to Checks::score(); a row it names becomes
  * suspected with its signals plus beh:<check>. Rows of ai, bot or suspected (at request time) keep
  * their request-time values, never a beh:* signal.
+ *
+ * Values are compared as the store writes them (ClassColumns), so a name longer than its column
+ * is no change the next time. Besides the check moves, plan() counts the rows the rules class
+ * differently now (DayScore::$reclassed).
  *
  * A day is read once, row by row (RawRows::rawRows()); per visitor row it holds only what the
  * checks read and what is needed to compare, so a busy day of a few thousand rows stays small.
@@ -47,6 +52,11 @@ final class DayScoring
         }
 
         $changes = [];
+        // Rows the rules class differently: stored class => new class => visitors, and => page views.
+        /** @var array<string, array<string, array<string, true>>> $reclassedDays */
+        $reclassedDays = [];
+        /** @var array<string, array<string, int>> $reclassedViews */
+        $reclassedViews = [];
         $visitorRows = [];
         // Per visitor row: its request-time values, its stored values (serialised, to compare)
         // and whether a check had moved it.
@@ -54,7 +64,15 @@ final class DayScoring
         foreach ($this->store->rawRows($day) as $row) {
             $stored = self::values($row);
             $moved = self::hasBehaviour($stored['signals']);
-            $request = $this->reclassify?->classify($row)->toArray() ?? self::withoutBehaviour($stored, $moved);
+            $request = $this->reclassify !== null
+                ? ClassColumns::asStored($this->reclassify->classify($row)->toArray())
+                : self::withoutBehaviour($stored, $moved);
+            // A row a check had moved was a visitor: it is classed again only when it is no longer one.
+            if ($moved ? $request['class'] !== 'visitor' : $request['class'] !== $stored['class']) {
+                [$from, $to] = [$stored['class'], $request['class']];
+                $reclassedDays[$from][$to][(string) $row['visitor']] = true;
+                $reclassedViews[$from][$to] = ($reclassedViews[$from][$to] ?? 0) + ($row['kind'] !== 'not_found' ? 1 : 0);
+            }
             if ($request['class'] !== 'visitor') {
                 if ($request !== $stored) {
                     $changes[$row['id']] = $request;
@@ -74,7 +92,7 @@ final class DayScoring
                 'script' => (bool) ($row['script'] ?? false),
                 'leftMs' => $row['leftMs'] ?? null,
             ];
-            $held[$row['id']] = [$request, serialize($stored), $stored['class'], $moved];
+            $held[$row['id']] = [$request, serialize($stored), $moved];
         }
 
         $scored = $this->checks->score($visitorRows);
@@ -84,7 +102,7 @@ final class DayScoring
         $visitorViews = 0;
         $visitorDays = [];
         foreach ($visitorRows as $row) {
-            [$request, $stored, $storedClass, $moved] = $held[$row['id']];
+            [$request, $stored, $moved] = $held[$row['id']];
             $check = $scored[$row['id']] ?? null;
             $new = $check === null ? $request : [
                 'class' => 'suspected',
@@ -97,10 +115,10 @@ final class DayScoring
                 $changes[$row['id']] = $new;
             }
             $pageView = $row['kind'] !== 'not_found' ? 1 : 0;
-            if ($check !== null && $storedClass !== 'suspected') {
+            if ($check !== null && !$moved) {
                 $suspectedDays[$check][$row['visitor']] = true;
                 $suspectedViews[$check] += $pageView;
-            } elseif ($check === null && $moved && $storedClass !== 'visitor') {
+            } elseif ($check === null && $moved) {
                 $visitorDays[$row['visitor']] = true;
                 $visitorViews += $pageView;
             }
@@ -110,7 +128,16 @@ final class DayScoring
             $toSuspected[$check] = ['visitor_days' => count($suspectedDays[$check]), 'page_views' => $suspectedViews[$check]];
         }
 
-        return new DayScore($changes, $toSuspected, ['visitor_days' => count($visitorDays), 'page_views' => $visitorViews]);
+        $pairs = [];
+        foreach (AnalyticsStore::CLASSES as $from) {
+            foreach (AnalyticsStore::CLASSES as $to) {
+                if (isset($reclassedDays[$from][$to])) {
+                    $pairs[$from][$to] = ['visitor_days' => count($reclassedDays[$from][$to]), 'page_views' => $reclassedViews[$from][$to] ?? 0];
+                }
+            }
+        }
+
+        return new DayScore($changes, $toSuspected, ['visitor_days' => count($visitorDays), 'page_views' => $visitorViews], $pairs);
     }
 
     /**
