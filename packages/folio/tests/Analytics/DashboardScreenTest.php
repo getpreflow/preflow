@@ -279,6 +279,135 @@ final class DashboardScreenTest extends TestCase
         $this->assertSame(['1', 'new'], $this->stat($html, 'Pages not found'));
     }
 
+    /**
+     * Records one counted row straight in the store (a hit with a script id), $daysAgo days back.
+     * $leftMs null means the page never reported, so the visit is not measured.
+     *
+     * @param list<string> $signals
+     */
+    private function row(string $visitor, ?int $leftMs = null, bool $engaged = false, string $class = 'visitor', array $signals = [], int $daysAgo = 0): void
+    {
+        $store = $this->session->container()->get(\Preflow\Analytics\Store\AnalyticsStore::class);
+        $at = time() - $daysAgo * 86400;
+        $id = bin2hex(random_bytes(16));
+        $store->record(new \Preflow\Analytics\Hit(
+            day: (new \DateTimeImmutable('@' . $at))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d'),
+            at: $at, host: 'example.test', path: '/', query: '', kind: 'html', visitor: md5($visitor),
+            class: $class, family: null, agentKind: null, botName: null, signals: $signals, userAgent: self::CHROME,
+            referrer: null, network: null, asn: null, browser: null, os: null, device: null,
+            id: $id, script: $leftMs !== null,
+        ));
+        if ($leftMs !== null) {
+            $store->beacon($id, $leftMs, $engaged);
+        }
+    }
+
+    /** Four visits, two measured: one engaged for 125 s, one bounce of 5 s (average 1:05, bounce 50 %). */
+    private function measured(int $daysAgo = 0, int $longMs = 125000): void
+    {
+        $this->row('a', $longMs, true, daysAgo: $daysAgo);
+        $this->row('b', 5000, false, daysAgo: $daysAgo);
+        $this->row('c', daysAgo: $daysAgo);
+        $this->row('d', daysAgo: $daysAgo);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_duration_and_bounce_shown_with_measured_line(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->measured();
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertSame(['1:05', 'new'], $this->stat($html, 'Visit duration'));
+        $this->assertSame(['50%', 'new'], $this->stat($html, 'Bounce rate'));
+        $this->assertStringContainsString('<p class="folio-analytics-note folio-analytics-note--measured">Measured for 50 % of visits</p>', $html);
+        // A rise in bounce rate is bad, but no stat has a "lower is better" notion: change colours stay neutral.
+        $this->assertDoesNotMatchRegularExpression('#folio-analytics-stat-change--(up|down|good|bad)#', $html);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_duration_and_bounce_change_against_the_previous_period(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->measured(daysAgo: 31, longMs: 25000); // before: average 15 s
+        $this->measured();                            // now: average 65 s
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertSame(['1:05', '+333.3%'], $this->stat($html, 'Visit duration'));
+        $this->assertSame(['50%', '0%'], $this->stat($html, 'Bounce rate'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_no_duration_or_bounce_without_engagement(): void
+    {
+        $this->seeded();
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertStringNotContainsString('Visit duration', $html);
+        $this->assertStringNotContainsString('Bounce rate', $html);
+        $this->assertStringNotContainsString('Measured for', $html);
+        $this->assertStringContainsString('Visitors', $html, 'the other stats stay');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_why_suspected_panel_lists_groups_with_views(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->row('a', class: 'suspected', signals: ['ua:short', 'beh:volume']);
+        $this->row('b', class: 'suspected', signals: ['beh:volume']);
+        $this->row('c', class: 'suspected', signals: ['net:dc:Cloud']);
+
+        $html = $this->screen('/folio/analytics');
+        $panel = $this->panel($html, 'suspected');
+
+        $this->assertStringContainsString('<h2 class="folio-panel-title">Why suspected</h2>', $panel);
+        $this->assertStringContainsString('<span class="folio-analytics-row-name">many pages</span>', $panel);
+        $this->assertStringContainsString('2 views', $panel);
+        $this->assertStringContainsString('<span class="folio-analytics-row-name">user-agent rule</span>', $panel);
+        $this->assertStringContainsString('<span class="folio-analytics-row-name">datacenter network</span>', $panel);
+        foreach (['missing headers', 'machine timing', 'crawl pattern', 'no script signal', 'crowd of one-page visitors'] as $absent) {
+            $this->assertStringNotContainsString($absent, $panel, 'a group without page views has no row');
+        }
+        $this->assertLessThan(strpos($html, 'folio-analytics-panel-suspected'), strpos($html, 'folio-analytics-panel-bots'), 'after the bots panel');
+        $this->assertSame(1, substr_count($panel, 'width="100'), 'the largest row fills the meter');
+        if (preg_match_all('#<rect [^>]*width="([0-9.]+)%"#', $panel, $m)) {
+            $this->assertContains('50.0', $m[1]);
+        }
+    }
+
+    #[RunInSeparateProcess]
+    public function test_why_suspected_panel_is_empty_without_suspected_views(): void
+    {
+        $this->seeded();
+
+        $panel = $this->panel($this->screen('/folio/analytics'), 'suspected');
+
+        $this->assertStringContainsString('<p class="folio-analytics-empty">Nothing in this period yet.</p>', $panel);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_german_admin_sees_the_new_texts_in_german(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->write('config/folio.php', "<?php\nreturn ['path' => '/folio', 'locale' => 'de'];\n");
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->measured();
+        $this->row('s', class: 'suspected', signals: ['beh:no_script']);
+
+        $html = $this->screen('/folio/analytics');
+
+        $this->assertStringContainsString('Gemessen bei 50 % der Besuche', $html);
+        $this->assertStringContainsString('Warum verdächtig', $html);
+        $this->assertStringNotContainsString('Why suspected', $html);
+        $this->assertStringNotContainsString('Measured for', $html);
+    }
+
     #[RunInSeparateProcess]
     public function test_a_percentage_change_comes_from_the_previous_period(): void
     {

@@ -378,8 +378,10 @@ migrated first (`php preflow migrate`); the screen says so in one line when it i
 
 Every number on the screen comes from an `AnalyticsReader` call, so a REST client or a GraphQL
 resolver sees the same. The screen shows visitors over time with the previous period, top pages, entry
-and exit pages, devices, AI agents and bots. It does not show sources yet (release 3). Duration, bounce rate and the
-suspected reasons are in the reader; the screen shows them in a later release.
+and exit pages, devices, AI agents and bots. It also shows the average visit duration and the bounce rate
+with a line saying how many visits were measured, and a "Why suspected" panel with the reasons behind the
+suspected requests; these come from the reader's `engagement` and `suspectedReasons()`. It does not show
+sources yet (release 3).
 
 Schema 2, which stores entry pages, exit pages and devices, is made by `preflow migrate`. It also fills
 past days that still have raw rows; older days stay without these three lists.

@@ -1,4 +1,4 @@
-{# The panels (Analytics\Dashboard, ten rows each): a name, a number and a thin meter. The meter is an SVG rect whose width is a percentage
+{# The panels (Analytics\Dashboard, ten rows each; "Why suspected" has one row per signal group that has page views, which can overlap): a name, a number and a thin meter. The meter is an SVG rect whose width is a percentage
    of the panel's largest row (an attribute, never a style). Paths and names are text, never links to the live site; twig escapes them.
    A host shows only when the rows span several hosts (show_host). Tabs are plain links that keep the other query parameters.
    The store's device name "unknown" and the AI kinds (crawler, user) are keys and are translated; other names show as they are. #}
@@ -70,6 +70,23 @@
         </ol>
         {% else %}<p class="folio-analytics-empty">{{ t('analytics-admin.empty') }}</p>{% endif %}
     </section>
+
+    {% if suspected is not null %}
+    <section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-suspected" aria-label="{{ t('analytics-admin.panel.suspected') }}">
+        <header class="folio-analytics-panel-head"><h2 class="folio-panel-title">{{ t('analytics-admin.panel.suspected') }}</h2></header>
+        {% if suspected %}
+        <ol class="folio-analytics-rows">
+            {% for row in suspected %}
+            <li class="folio-analytics-row">
+                <span class="folio-analytics-row-label"><span class="folio-analytics-row-name">{{ t('analytics-admin.reason.' ~ row.group) }}</span></span>
+                <span class="folio-analytics-row-value">{{ folio_number(row.views) }} {{ t('analytics-admin.unit.views') }}</span>
+                {{ ui.meter(row.width) }}
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}<p class="folio-analytics-empty">{{ t('analytics-admin.empty') }}</p>{% endif %}
+    </section>
+    {% endif %}
 
     <section class="folio-panel folio-analytics-panel" id="folio-analytics-panel-not-found" aria-label="{{ t('analytics-admin.panel.not_found') }}">
         <header class="folio-analytics-panel-head"><h2 class="folio-panel-title">{{ t('analytics-admin.panel.not_found') }}</h2></header>

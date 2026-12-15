@@ -19,7 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * screen counts and queries nothing.
  *
  * The view's data: state ('off', 'not_migrated' or 'ready'), period (Period), periods (the preset
- * and metric names the form offers) and, once ready, what the reader answered: chart (TimelineChart::build()), stats (the top row), per_day (whether the note on visitors counted per day applies), provisional (the period shown has a day that may still change), tabs, pages_tabs, devices_tabs, and the panels' rows with a meter width (pages, devices, agents, bots, not_found, show_host).
+ * and metric names the form offers) and, once ready, what the reader answered: chart (TimelineChart::build()), stats (the top row), per_day (whether the note on visitors counted per day applies), provisional (the period shown has a day that may still change), tabs, pages_tabs, devices_tabs, and the panels' rows with a meter width (pages, devices, agents, bots, not_found, suspected, show_host), and measured_share (percent of visits the script measured, null without).
  *
  * @since 0.99.0
  */
@@ -65,6 +65,8 @@ final class Dashboard
         return $this->view('ready', $period, [
             'chart' => $chart,
             'stats' => $this->stats($summary),
+            // Null without measured visits (no script, or an older analytics package): no stat, no line.
+            'measured_share' => isset($summary['engagement']) ? (int) round($summary['engagement']['measured_share'] * 100) : null,
             // The reader says whether its visitor note applies; Folio shows it in the admin's language.
             'per_day' => $summary['visitors_counted_per_day'],
             // provisional_days covers the previous period too; the line is about the period shown.
@@ -77,6 +79,7 @@ final class Dashboard
             'agents' => Panels::meter($this->reader->aiAgents($from, $to), 'requests'),
             'bots' => Panels::meter($this->reader->bots($from, $to, $limit), 'requests'),
             'not_found' => Panels::meter($notFound, 'views'),
+            'suspected' => $this->suspected($from, $to),
             'show_host' => Panels::severalHosts($pages, $notFound),
         ]);
     }
@@ -86,7 +89,10 @@ final class Dashboard
      * from the reader's change(), "new" when there was nothing before, "none" when both are 0).
      *
      * @param array<string, mixed> $summary AnalyticsReader::summary()
-     * @return list<array{label: string, value: int, kind: string, percent: ?float}>
+     * "display" is the text for a value that is not a count (a duration, a rate); a count has none
+     * and the template formats "value".
+     *
+     * @return list<array{label: string, value: int|float, display: ?string, kind: string, percent: ?float}>
      */
     private function stats(array $summary): array
     {
@@ -103,16 +109,69 @@ final class Dashboard
         ];
         $stats = [];
         foreach ($pairs as $label => [$value, $previous]) {
-            $percent = AnalyticsReader::change($value, $previous);
-            $stats[] = [
-                'label' => $label,
-                'value' => $value,
-                'percent' => $percent,
-                'kind' => $percent !== null ? 'percent' : ($value > 0 ? 'new' : 'none'),
+            $stats[] = self::stat($label, $value, null, AnalyticsReader::change($value, $previous));
+        }
+
+        // An older analytics package has no "engagement" in its summary; no measured visits is null.
+        $engagement = $summary['engagement'] ?? null;
+        if ($engagement !== null) {
+            $before = $summary['previous_engagement'] ?? null;
+            $seconds = $engagement['duration_seconds'];
+            $rate = $engagement['bounce_rate'];
+            // change() compares whole numbers: tenths of a second and tenths of a percent keep the ratio.
+            $extra = [
+                'duration' => self::stat('duration', $seconds, sprintf('%d:%02d', intdiv((int) round($seconds), 60), (int) round($seconds) % 60), self::changeOf($seconds, $before['duration_seconds'] ?? null, 10)),
+                'bounce_rate' => self::stat('bounce_rate', $rate, self::percent($rate), self::changeOf($rate, $before['bounce_rate'] ?? null, 1000)),
             ];
+            // After page views, before the AI and bot counts.
+            array_splice($stats, 3, 0, array_values($extra));
         }
 
         return $stats;
+    }
+
+    /** @return array{label: string, value: int|float, display: ?string, kind: string, percent: ?float} */
+    private static function stat(string $label, int|float $value, ?string $display, ?float $percent): array
+    {
+        return [
+            'label' => $label,
+            'value' => $value,
+            'display' => $display,
+            'percent' => $percent,
+            'kind' => $percent !== null ? 'percent' : ($value > 0 ? 'new' : 'none'),
+        ];
+    }
+
+    private static function changeOf(float $now, ?float $before, int $scale): ?float
+    {
+        return $before === null ? null : AnalyticsReader::change((int) round($now * $scale), (int) round($before * $scale));
+    }
+
+    /** A rate 0..1 as "12.5%" (a whole number without the decimal). */
+    private static function percent(float $rate): string
+    {
+        return rtrim(rtrim(sprintf('%.1f', $rate * 100), '0'), '.') . '%';
+    }
+
+    /**
+     * The "Why suspected" rows: a group per row, only those with page views, with a meter width.
+     * A reader of an older analytics package has no suspectedReasons(): null, and the template shows no panel.
+     *
+     * @return ?list<array{group: string, views: int, width: string}>
+     */
+    private function suspected(string $from, string $to): ?array
+    {
+        if (!method_exists($this->reader, 'suspectedReasons')) {
+            return null;
+        }
+        $rows = [];
+        foreach ($this->reader->suspectedReasons($from, $to) as $group => $views) {
+            if ($views > 0) {
+                $rows[] = ['group' => $group, 'views' => $views];
+            }
+        }
+
+        return Panels::meter($rows, 'views');
     }
 
     /** @param array<string, mixed> $more what the reader answered, by name */

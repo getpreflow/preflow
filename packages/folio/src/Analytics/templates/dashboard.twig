@@ -44,11 +44,12 @@
             {% for stat in stats %}
             <li class="folio-analytics-stat">
                 <span class="folio-analytics-stat-label">{{ t('analytics-admin.stat.' ~ stat.label) }}</span>
-                <strong class="folio-analytics-stat-value">{{ folio_number(stat.value) }}</strong>
+                <strong class="folio-analytics-stat-value">{{ stat.display ?? folio_number(stat.value) }}</strong>
                 <span class="folio-analytics-stat-change folio-analytics-stat-change--{{ stat.kind }}">{% if stat.kind == 'percent' %}{{ stat.percent > 0 ? '+' : '' }}{{ stat.percent|round(1) }}%{% elseif stat.kind == 'new' %}{{ t('analytics-admin.change.new') }}{% else %}–{% endif %}</span>
             </li>
             {% endfor %}
         </ul>
+        {% if measured_share is not null %}<p class="folio-analytics-note folio-analytics-note--measured">{{ t('analytics-admin.measured', {share: measured_share}) }}</p>{% endif %}
         {% if per_day %}<p class="folio-analytics-note">{{ t('analytics-admin.note') }}</p>{% endif %}
         {% if provisional %}<p class="folio-analytics-note folio-analytics-note--provisional">{{ t('analytics-admin.provisional') }}</p>{% endif %}
         {% include '@analytics/_chart.twig' %}
