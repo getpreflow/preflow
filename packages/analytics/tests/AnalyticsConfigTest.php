@@ -21,6 +21,7 @@ final class AnalyticsConfigTest extends TestCase
             'behaviour' => ['behaviour' => 'on'],
             'volume' => ['behaviour' => ['volume' => 'many']],
             'timing' => ['behaviour' => ['timing' => ['views' => 'x']]],
+            'timing views' => ['behaviour' => ['timing' => ['views' => 1]]],
             'crawl' => ['behaviour' => ['crawl' => 1.5]],
             'no_script' => ['behaviour' => ['no_script' => true]],
             'swarm' => ['behaviour' => ['swarm' => ['share' => 'all']]],

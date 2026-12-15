@@ -66,7 +66,7 @@ final class ChecksTest extends TestCase
     public function test_timing_fires_on_regular_gaps_within_a_visit(): void
     {
         $c = $this->only(['timing' => ['views' => 10, 'median_gap' => 2.0, 'spread' => 0.10]]);
-        // 5 s apart, +-0.2 s is below one second resolution: 5,5,5,5 with one 6 -> spread under 10 %.
+        // `at` is whole seconds, so "5 s apart" is exactly 5 s: the spread is 0, under 10 %.
         $this->assertCount(10, $c->score($this->timed('a', 1, 10, [5, 5, 5, 5, 5, 5, 5, 5, 5])));
         $this->assertSame([], $c->score($this->timed('b', 1, 9, [5])));
     }
@@ -77,6 +77,12 @@ final class ChecksTest extends TestCase
         $result = $c->score($this->timed('a', 1, 10, [1, 30, 1, 40, 1, 20, 1, 50, 1]));
         $this->assertCount(10, $result);
         $this->assertContains('timing', $result);
+    }
+
+    public function test_timing_never_fires_on_a_visit_of_one_row(): void
+    {
+        $c = new Checks(new BehaviourConfig(volume: null, timing: ['views' => 1, 'median_gap' => 2.0, 'spread' => 0.10], crawl: null, noScript: null, swarm: null));
+        $this->assertSame([], $c->score($this->timed('a', 1, 1, [5])));
     }
 
     public function test_timing_ignores_gaps_across_visits(): void

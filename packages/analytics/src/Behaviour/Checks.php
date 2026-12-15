@@ -90,7 +90,8 @@ final class Checks
             $visits[$row['visit']][] = $row['at'];
         }
         foreach ($visits as $times) {
-            if (count($times) < $limits['views']) {
+            // Two page views are the least that leave a gap to measure, whatever the config says.
+            if (count($times) < max(2, $limits['views'])) {
                 continue;
             }
             sort($times);

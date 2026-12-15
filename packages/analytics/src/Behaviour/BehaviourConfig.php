@@ -103,9 +103,11 @@ final readonly class BehaviourConfig
         $out = [];
         foreach ($fields as $name => $type) {
             $item = $value[$name] ?? $base[$name];
-            $ok = $type === 'int' ? is_int($item) && $item >= 1 : (is_int($item) || is_float($item)) && $item > 0;
+            // timing views below 2 would leave a visit without a single gap to measure.
+            $min = $key === 'timing' && $name === 'views' ? 2 : 1;
+            $ok = $type === 'int' ? is_int($item) && $item >= $min : (is_int($item) || is_float($item)) && $item > 0;
             if (!$ok) {
-                throw new \InvalidArgumentException("config/analytics.php behaviour {$key} {$name} must be a positive " . ($type === 'int' ? 'whole number.' : 'number.'));
+                throw new \InvalidArgumentException("config/analytics.php behaviour {$key} {$name} must be a " . ($type === 'int' ? "whole number, {$min} or more." : 'positive number.'));
             }
             $out[$name] = $type === 'int' ? $item : (float) $item;
         }
