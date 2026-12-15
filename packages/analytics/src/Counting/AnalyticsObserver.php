@@ -22,10 +22,8 @@ use Psr\Http\Message\ServerRequestInterface;
  * Counted: a GET answered 200 with text/html (html), text/markdown (markdown), text/plain on a
  * path ending /llms.txt or /llms-full.txt (llms), or an RSS, Atom or JSON feed (feed); and a GET
  * answered 404 with text/html (not_found: counted apart, never a page view). Whoever answered
- * counts the same: a route, the page cache, GEO. Never counted: other methods and answers, the
- * paths of NonPublicPaths (admin, the component endpoint, …), the API prefixes and
- * exclude_paths. A prefix covers whole path segments: /intern covers /intern/x, not /internal;
- * it is trimmed and gets its leading slash, so "intern/" means /intern too.
+ * counts the same: a route, the page cache, GEO. Never counted: other methods and answers, and
+ * the paths ExcludedPaths names (NonPublicPaths, the API prefixes and exclude_paths).
  *
  * What the Recorder needs is copied into a plain array: the client's address, the user agent,
  * Accept and Accept-Language, the host, the path, the allowlisted query parameters (utm_*, ref
@@ -49,6 +47,8 @@ final readonly class AnalyticsObserver implements ResponseObserver
     /** The longest user agent, path or referrer kept (longer ones are cut). */
     private const int MAX_TEXT = 1000;
 
+    private ExcludedPaths $excluded;
+
     private const array FEEDS = ['application/rss+xml', 'application/atom+xml', 'application/feed+json'];
 
     /**
@@ -65,6 +65,7 @@ final readonly class AnalyticsObserver implements ResponseObserver
         private ?ScriptTokens $tokens = null,
         private ?string $siteHost = null,
     ) {
+        $this->excluded = new ExcludedPaths($config, $nonPublic, $api);
     }
 
     public function observe(ServerRequestInterface $request, ResponseInterface $response): void
@@ -77,7 +78,7 @@ final readonly class AnalyticsObserver implements ResponseObserver
         $path = $request->getUri()->getPath();
         $path = $path === '' ? '/' : $path;
         $kind = self::kind($path, $response);
-        if ($kind === null || $this->excluded($path)) {
+        if ($kind === null || $this->excluded->matches($path)) {
             return;
         }
         $host = strtolower($request->getUri()->getHost());
@@ -122,22 +123,6 @@ final readonly class AnalyticsObserver implements ResponseObserver
             404 => $type === 'text/html' ? 'not_found' : null,
             default => null,
         };
-    }
-
-    private function excluded(string $path): bool
-    {
-        if ($this->nonPublic->matches($path)) {
-            return true;
-        }
-        foreach ([...$this->api->prefixes, ...$this->config->excludePaths] as $prefix) {
-            // ' intern/' and 'intern' mean /intern, as a site writes them in its config.
-            $prefix = '/' . trim(trim($prefix), '/');
-            if ($prefix !== '/' && ($path === $prefix || str_starts_with($path, $prefix . '/'))) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /** The allowlisted parameters of a query string, sorted by name, as a query string ('' for none). */

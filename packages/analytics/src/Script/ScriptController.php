@@ -23,8 +23,10 @@ use Psr\Http\Message\ServerRequestInterface;
  * minutes and hands the row id to the store (Beacons::beacon()), which writes only left_ms and
  * engaged of that one row, once. It answers 204 with an empty body whatever happened: a valid
  * beacon, a replay, a forged or expired token, garbage, the throttle, a failure. So the answer
- * tells nobody whether a token or a row exists. It logs nothing: not the token, not a failure
- * (a broken store shows up in the counting's own warnings).
+ * tells nobody whether a token or a row exists. Nothing of the request is ever logged (not the
+ * token, not a value); when beacons can't be taken at all (no usable throttle) or one fails (a
+ * missing throttle table, a broken store) it warns once per process, naming the exception's
+ * class only, and drops the beacon.
  *
  * No CSRF token: the page is often a cached copy, and the beacon can change nothing but the time
  * on page of the row its own signed token names.
@@ -44,11 +46,15 @@ final class ScriptController
     /** The largest beacon body read when the request was not parsed. */
     private const int MAX_BODY = 2048;
 
+    private bool $warned = false;
+
+    /** @param \Closure(string): void $warn logs a warning (the app's logger, or PHP's error log) */
     public function __construct(
         private readonly ScriptTokens $tokens,
         private readonly AnalyticsStore $store,
         private readonly ?Throttle $throttle,
         private readonly string $scriptPath,
+        private readonly \Closure $warn,
     ) {
     }
 
@@ -64,8 +70,9 @@ final class ScriptController
     {
         try {
             $this->take($request);
-        } catch (\Throwable) {
-            // Nothing is logged (the token must not reach a log) and the answer stays the same.
+        } catch (\Throwable $e) {
+            // The class only: a message may quote what it was given (the token, the row id).
+            $this->warnOnce(sprintf('Analytics dropped a page script beacon (%s); further beacon failures are not logged.', $e::class));
         }
 
         return new Response(204, ['Cache-Control' => 'no-store']);
@@ -73,7 +80,12 @@ final class ScriptController
 
     private function take(ServerRequestInterface $request): void
     {
-        if (!$this->store instanceof Beacons || $this->throttle === null || !$this->throttle->hasKey()) {
+        if (!$this->store instanceof Beacons) {
+            return;
+        }
+        if ($this->throttle === null || !$this->throttle->hasKey()) {
+            $this->warnOnce('Analytics drops every page script beacon: there is no usable throttle (it needs config/data.php and app.key).');
+
             return;
         }
         $client = $this->throttle->client($request);
@@ -94,6 +106,19 @@ final class ScriptController
         }
         $leftMs = (int) max(0, min((float) $left, self::MAX_LEFT_MS));
         $this->store->beacon($id, $leftMs, ($fields['engaged'] ?? null) === '1');
+    }
+
+    private function warnOnce(string $message): void
+    {
+        if ($this->warned) {
+            return;
+        }
+        $this->warned = true;
+        try {
+            ($this->warn)($message);
+        } catch (\Throwable) {
+            // A logger that fails must not change the answer.
+        }
     }
 
     /** @return array<mixed> the form fields: the parsed body, else the raw body read as a form */

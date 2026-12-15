@@ -10,10 +10,22 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Preflow\Analytics\Script\ScriptTokens;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Analytics\Tests\AnalyticsAppTestCase;
+use Nyholm\Psr7\Response;
+use Preflow\Auth\Access\Access;
+use Preflow\Auth\Access\PermissionResolver;
+use Preflow\Auth\ArrayUser;
+use Preflow\Auth\Authenticatable;
 use Preflow\Core\Application;
+use Preflow\Core\Container\Container;
+use Preflow\Core\Container\ServiceProvider;
+use Preflow\Core\Http\NonPublicPaths;
 use Preflow\Core\Throttle\Throttle;
+use Preflow\Testing\AuthTestHelpers;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Log\AbstractLogger;
 
 /**
  * The page script through the whole app: the tag analytics_script() prints, the signed
@@ -22,6 +34,8 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final class ScriptAppTest extends AnalyticsAppTestCase
 {
+    use AuthTestHelpers;
+
     private const string KEY = 'analytics-app-test-key-0123456789abcdef';
     private const string CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -34,15 +48,86 @@ final class ScriptAppTest extends AnalyticsAppTestCase
         $this->write('app/pages/with.twig', $page('With', '{{ analytics_script() }}'));
         $this->write('app/pages/plain.twig', $page('Plain', ''));
         $this->write('config/page_cache.php', "<?php\nreturn ['enabled' => true, 'verify' => 'off'];\n");
+        // The same page as the answer to a form post, on an excluded path and on a non-public one.
+        $this->write('app/pages/form.twig', $page('Form', '{{ analytics_script() }}'));
+        $this->write('app/pages/intern/with.twig', $page('Intern', '{{ analytics_script() }}'));
+        $this->write('app/pages/admin/with.twig', $page('Admin', '{{ analytics_script() }}'));
+        // Form posts in these tests need no CSRF token.
+        $this->write('config/csrf.php', "<?php\nreturn ['exempt' => ['/form', '/force']];\n");
+        $this->logger = new class extends AbstractLogger {
+            /** @var list<array{string, string}> */
+            public array $records = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->records[] = [(string) $level, (string) $message];
+            }
+        };
     }
+
+    /** @var object{records: list<array{string, string}>} */
+    private object $logger;
+
+    /** The stored page body /fill fills in. */
+    private string $fill = '';
 
     protected function beforeBoot(Application $app): void
     {
         $app->setRunningInConsole(false);
+        $app->registerProvider(new class($this->logger) extends ServiceProvider {
+            public function __construct(private readonly object $logger)
+            {
+            }
+
+            public function register(Container $container): void
+            {
+                $container->instance(\Psr\Log\LoggerInterface::class, $this->logger);
+            }
+
+            public function boot(Container $container): void
+            {
+                $container->get(NonPublicPaths::class)->add('/admin');
+            }
+        });
+        // /force and /intern/force (any method): a page that prints a token whatever WouldCount
+        // says, so ScriptTokens holds a token issued by a request the observer does not count.
+        // /fill: a stored page body (the test's $fill) filled in this request, as a cache hit does.
+        // /form (POST): renders the page /form as the answer to a form post.
+        $app->addMiddleware(new class($app, fn (): string => $this->fill) implements MiddlewareInterface {
+            public function __construct(private readonly Application $app, private readonly \Closure $fill)
+            {
+            }
+
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+            {
+                $path = $request->getUri()->getPath();
+                if ($path === '/fill') {
+                    $values = $this->app->container()->get(\Preflow\Core\PageCache\PerRequestValues::class);
+
+                    return new Response(200, ['Content-Type' => 'text/html; charset=utf-8'], $values->fill(($this->fill)()));
+                }
+                if ($path === '/form' && $request->getMethod() === 'POST') {
+                    return $handler->handle($request->withMethod('GET'));
+                }
+                if (in_array($path, ['/force', '/intern/force'], true)) {
+                    $token = $this->app->container()->get(ScriptTokens::class)->issue();
+
+                    return new Response(200, ['Content-Type' => 'text/html; charset=utf-8'], '<p data-analytics="' . $token . '">forced</p>');
+                }
+
+                return $handler->handle($request);
+            }
+        });
+    }
+
+    /** @return list<string> */
+    private function warnings(): array
+    {
+        return array_values(array_map(static fn (array $r): string => $r[1], array_filter($this->logger->records, static fn (array $r): bool => $r[0] === 'warning')));
     }
 
     /** @param array<string, mixed> $config */
-    private function counting(array $config = ['script' => true]): Application
+    private function counting(array $config = ['script' => true], bool $throttleTable = true): Application
     {
         $this->analytics(['enabled' => true] + $config);
         $app = $this->app();
@@ -51,7 +136,7 @@ final class ScriptAppTest extends AnalyticsAppTestCase
         // Core's throttle table, as `preflow migrate` makes it (the beacon is throttled per client).
         $pdo = new \PDO('sqlite:' . $this->dir . '/storage/app.sqlite');
         \Preflow\Data\Driver\SqliteDialect::prepare($pdo);
-        foreach (glob(dirname(__DIR__, 3) . '/core/migrations/*preflow_throttle*.php') ?: [] as $file) {
+        foreach ($throttleTable ? glob(dirname(__DIR__, 3) . '/core/migrations/*preflow_throttle*.php') ?: [] : [] as $file) {
             (require $file)->up(new \Preflow\Data\Migration\Schema($pdo));
         }
 
@@ -61,13 +146,19 @@ final class ScriptAppTest extends AnalyticsAppTestCase
     /** @param array<string, string> $headers */
     private function get(string $path, array $headers = [], string $host = 'example.test'): ResponseInterface
     {
+        return $this->app()->handle($this->request($path, $headers, $host));
+    }
+
+    /** @param array<string, string> $headers */
+    private function request(string $path, array $headers = [], string $host = 'example.test', string $method = 'GET'): ServerRequestInterface
+    {
         $headers += ['User-Agent' => self::CHROME, 'Accept' => 'text/html,application/xhtml+xml', 'Accept-Language' => 'de-CH,de;q=0.9'];
-        $request = new ServerRequest('GET', 'https://' . $host . $path, [], null, '1.1', ['REMOTE_ADDR' => '192.0.2.4']);
+        $request = new ServerRequest($method, 'https://' . $host . $path, [], null, '1.1', ['REMOTE_ADDR' => '192.0.2.4']);
         foreach ($headers as $name => $value) {
             $request = $request->withHeader($name, $value);
         }
 
-        return $this->app()->handle($request);
+        return $request;
     }
 
     /** @param array<string, mixed> $fields */
@@ -389,5 +480,144 @@ final class ScriptAppTest extends AnalyticsAppTestCase
         $hits = $this->hits();
         $this->assertSame([1, 1, 1, 1, 0, 0, 0, 0], array_map('intval', array_column($hits, 'same_site_ref')));
         $this->assertSame([null, null, 'example.test/x', null, 'news.example.org/story', null, null, null], array_column($hits, 'referrer'), 'the stored referrer keeps its rule: other hosts only');
+    }
+
+    /** preflow/auth with a staff guard and a members guard (config/auth.php); sessions only under /admin. */
+    private function auth(): void
+    {
+        $this->write('config/auth.php', "<?php\nreturn " . var_export([
+            'default_guard' => 'session',
+            'guards' => [
+                'session' => ['class' => \Preflow\Auth\SessionGuard::class, 'provider' => 'users', 'population' => 'staff'],
+                'members' => ['class' => \Preflow\Auth\SessionGuard::class, 'provider' => 'users', 'population' => 'members'],
+            ],
+            'providers' => ['users' => ['class' => \Preflow\Auth\ConfigUserProvider::class, 'users' => []]],
+            'session' => ['cookie' => 'analytics_test', 'secure' => false, 'paths' => ['/admin']],
+        ], true) . ";\n");
+    }
+
+    private function staffMayDoAnything(Application $app): ArrayUser
+    {
+        $app->container()->get(Access::class)->setResolver(new class implements PermissionResolver {
+            public function allows(Authenticatable $user, string $population, string $permission, ?object $subject): bool
+            {
+                return $population === 'staff';
+            }
+        });
+
+        return new ArrayUser('staff@example.test', 'staff@example.test', '', []);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_no_tag_where_the_request_would_not_be_counted(): void
+    {
+        $this->counting(['script' => true, 'exclude_paths' => ['/intern']]);
+
+        $post = $this->app()->handle($this->request('/form', [], 'example.test', 'POST'));
+        $this->assertSame(200, $post->getStatusCode(), 'the form post re-renders the page');
+        $this->assertStringContainsString('<h1>Form</h1>', (string) $post->getBody());
+        foreach (['POST re-render' => $post, 'excluded path' => $this->get('/intern/with'), 'non-public path' => $this->get('/admin/with')] as $case => $response) {
+            $this->assertSame(200, $response->getStatusCode(), $case);
+            $this->assertStringNotContainsString('data-analytics', (string) $response->getBody(), $case);
+        }
+        $this->assertSame([], $this->hits());
+        $this->assertNotNull(self::token($this->get('/with')), 'the counted page still gets one');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_no_tag_for_a_left_out_staff_member(): void
+    {
+        $this->auth();
+        $app = $this->counting();
+        $staff = $this->staffMayDoAnything($app);
+
+        $response = $app->handle($this->actingAs($staff, $this->request('/with'), 'session'));
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertStringNotContainsString('data-analytics', (string) $response->getBody());
+        $this->assertSame([], $this->hits());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_no_tag_for_anyone_signed_in_with_exclude_signed_in(): void
+    {
+        $this->auth();
+        $app = $this->counting(['script' => true, 'exclude_signed_in' => true]);
+
+        $member = new ArrayUser('member@example.test', 'member@example.test', '', []);
+        $response = $app->handle($this->actingAs($member, $this->request('/with'), 'members'));
+        $this->assertStringNotContainsString('data-analytics', (string) $response->getBody());
+        $this->assertSame([], $this->hits());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_cached_hit_for_a_left_out_visitor_gets_no_token(): void
+    {
+        $this->auth();
+        $app = $this->counting();
+        $staff = $this->staffMayDoAnything($app);
+
+        $guest = $this->get('/with');
+        $this->assertSame('miss', $guest->getHeaderLine('X-Page-Cache'));
+        $this->assertNotNull(self::token($guest));
+        // The page cache passes a signed-in request by (session cookie, Authorization), so a
+        // left-out visitor rarely meets a stored page; when one does, the hit fills the stored
+        // page in that visitor's request. /fill does exactly that with the stored /with.
+        $stored = '';
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->dir . '/storage/cache/pages', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (preg_match('#<html>.*</html>#s', (string) file_get_contents($file->getPathname()), $m) === 1) {
+                $stored = $m[0];
+            }
+        }
+        $this->assertStringContainsString('<!--pc:v:analytics_token:', $stored);
+        $this->fill = $stored;
+
+        $response = $app->handle($this->actingAs($staff, $this->request('/fill'), 'session'));
+        $this->assertStringContainsString('<h1>With</h1>', (string) $response->getBody());
+        $this->assertStringNotContainsString('<!--pc:v:', (string) $response->getBody());
+        $this->assertSame('', self::token($response), 'no token: the script stays idle');
+        $this->assertNull($app->container()->get(ScriptTokens::class)->current(), 'none issued');
+
+        // The same stored page filled for a guest gets a fresh token.
+        $this->assertNotSame('', (string) self::token($this->get('/fill')));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_request_that_is_not_counted_never_hands_its_token_to_the_next(): void
+    {
+        // The observer takes the token first, before it decides whether to count: a POST and an
+        // excluded path are not counted, and their token must still go.
+        $this->counting(['script' => true, 'exclude_paths' => ['/intern']]);
+
+        foreach (['POST' => '/force', 'GET' => '/intern/force'] as $method => $path) {
+            $held = self::token($this->app()->handle($this->request($path, [], 'example.test', $method)));
+            $this->assertIsString($held, "{$method} {$path} printed a token");
+            $this->assertNotSame('', $held);
+
+            $next = (string) self::token($this->get('/with'));
+            $this->assertNotSame($held, $next, "{$method} {$path}: the next request gets its own token");
+            $hits = $this->hits();
+            $last = $hits[count($hits) - 1];
+            $this->assertSame('/with', $last['path']);
+            $this->assertNotSame($this->idOf($held), $last['id'], "{$method} {$path}: the row never takes its id");
+            $this->assertSame($this->idOf($next), $last['id']);
+        }
+        $this->assertCount(2, $this->hits(), 'neither forced request was counted');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_failing_beacon_warns_once_with_the_class_only(): void
+    {
+        $this->counting(throttleTable: false);
+        $token = (string) self::token($this->get('/with'));
+
+        $this->assertSame(204, $this->beacon(['t' => $token, 'left' => '10', 'engaged' => '1'])->getStatusCode());
+        $this->assertSame(204, $this->beacon(['t' => $token, 'left' => '20', 'engaged' => '1'])->getStatusCode());
+        $this->assertNull($this->hits()[0]['left_ms'], 'dropped');
+        $warnings = $this->warnings();
+        $this->assertCount(1, $warnings, 'once per process');
+        $this->assertMatchesRegularExpression('/^Analytics dropped a page script beacon \([A-Za-z\\\\]+\); further beacon failures are not logged\.$/', $warnings[0]);
+        $log = (string) json_encode($this->logger->records);
+        $this->assertStringNotContainsString(explode('.', $token)[0], $log);
+        $this->assertStringNotContainsString($this->idOf($token), $log);
     }
 }

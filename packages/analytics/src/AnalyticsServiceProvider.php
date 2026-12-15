@@ -8,7 +8,10 @@ use Preflow\Analytics\Classify\AiAgents;
 use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\Classify\FileCache;
 use Preflow\Analytics\Counting\AnalyticsObserver;
+use Preflow\Analytics\Counting\ExcludedPaths;
+use Preflow\Analytics\Counting\LeftOut;
 use Preflow\Analytics\Counting\Recorder;
+use Preflow\Analytics\Counting\WouldCount;
 use Preflow\Analytics\Http\AnalyticsRoutes;
 use Preflow\Analytics\Script\ScriptController;
 use Preflow\Analytics\Script\ScriptRoutes;
@@ -151,6 +154,12 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 $c->get(AnalyticsStore::class),
                 $c->bound(Throttle::class) ? $c->get(Throttle::class) : null,
                 dirname(__DIR__) . '/resources/script.js',
+                self::warner($c),
+            ));
+            // The same two rules the counting uses (AnalyticsObserver, Recorder), asked while a page renders.
+            $container->singleton(WouldCount::class, static fn (Container $c): WouldCount => new WouldCount(
+                new ExcludedPaths($config, $c->get(NonPublicPaths::class), $c->get(ApiConfig::class)),
+                new LeftOut($config, self::auth($c), self::access($c)),
             ));
         }
         $container->singleton(Recorder::class, static fn (Container $c): Recorder => new Recorder(
@@ -159,15 +168,9 @@ final class AnalyticsServiceProvider extends ServiceProvider
             config: $config,
             siteUrl: $c->get(Site::class)->origin,
             timezone: self::timezone($c, $config),
-            warn: static function (string $message) use ($c): void {
-                if (interface_exists(\Psr\Log\LoggerInterface::class) && $c->has(\Psr\Log\LoggerInterface::class)) {
-                    $c->get(\Psr\Log\LoggerInterface::class)->warning($message);
-                } else {
-                    error_log($message);
-                }
-            },
-            auth: class_exists(\Preflow\Auth\AuthManager::class) && $c->bound(\Preflow\Auth\AuthManager::class) ? $c->get(\Preflow\Auth\AuthManager::class) : null,
-            access: class_exists(\Preflow\Auth\Access\Access::class) && $c->bound(\Preflow\Auth\Access\Access::class) ? $c->get(\Preflow\Auth\Access\Access::class) : null,
+            warn: self::warner($c),
+            auth: self::auth($c),
+            access: self::access($c),
         ));
     }
 
@@ -192,7 +195,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
             $container->get(NonPublicPaths::class)->add(ScriptRoutes::PREFIX);
             if ($tokens !== null) {
                 // A stored page holds a placeholder in place of the token; every hit fills in a fresh one.
-                $container->get(PerRequestValues::class)->register('analytics_token', static fn (): ?string => $tokens->current() ?? $tokens->issue());
+                // A request that would not be counted (staff on a cached page, …) gets none, so the script stays idle.
+                $container->get(PerRequestValues::class)->register('analytics_token', static fn (): ?string => $container->get(WouldCount::class)->current()
+                    ? $tokens->current() ?? $tokens->issue()
+                    : null);
                 self::scriptRoutes($container);
             }
             $container->get(BackgroundWorks::class)->add($container->get(FinaliseDays::class));
@@ -233,7 +239,8 @@ final class AnalyticsServiceProvider extends ServiceProvider
 
     /**
      * analytics_script(), where preflow/view runs the templates: the script tag with the CSP nonce
-     * and the request's token, or '' while the script is off.
+     * and the request's token, or '' while the script is off or the request would not be counted
+     * (WouldCount: not a GET, an excluded or non-public path, a viewer who is left out).
      */
     private static function templateFunction(Container $c, ?ScriptTokens $tokens): void
     {
@@ -243,7 +250,8 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $c->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
             name: 'analytics_script',
             callable: static function () use ($c, $tokens): string {
-                $token = $tokens?->issue();
+                // Nothing for a request that would not be counted: there would be no row for its token.
+                $token = $tokens !== null && $c->get(WouldCount::class)->current() ? $tokens->issue() : null;
                 if ($token === null) {
                     return '';
                 }
@@ -267,6 +275,28 @@ final class AnalyticsServiceProvider extends ServiceProvider
         if ($router instanceof Router) {
             $router->getCollection()->addMany($router->compiled('analytics.script', static fn (): array => ScriptRoutes::entries()));
         }
+    }
+
+    /** Logs a warning: the app's logger, or PHP's error log. */
+    private static function warner(Container $c): \Closure
+    {
+        return static function (string $message) use ($c): void {
+            if (interface_exists(\Psr\Log\LoggerInterface::class) && $c->has(\Psr\Log\LoggerInterface::class)) {
+                $c->get(\Psr\Log\LoggerInterface::class)->warning($message);
+            } else {
+                error_log($message);
+            }
+        };
+    }
+
+    private static function auth(Container $c): ?\Preflow\Auth\AuthManager
+    {
+        return class_exists(\Preflow\Auth\AuthManager::class) && $c->bound(\Preflow\Auth\AuthManager::class) ? $c->get(\Preflow\Auth\AuthManager::class) : null;
+    }
+
+    private static function access(Container $c): ?\Preflow\Auth\Access\Access
+    {
+        return class_exists(\Preflow\Auth\Access\Access::class) && $c->bound(\Preflow\Auth\Access\Access::class) ? $c->get(\Preflow\Auth\Access\Access::class) : null;
     }
 
     /** The host of the site URL (app.url), lower case; null without one. */

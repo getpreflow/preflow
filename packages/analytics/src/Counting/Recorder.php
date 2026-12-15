@@ -16,9 +16,9 @@ use Preflow\Core\Http\ClientIp;
 /**
  * Stores one counted request, after its response has gone out (AnalyticsObserver hands it over):
  *
- * 1. leaves out staff: someone signed in who holds analytics.view (in any guard they are signed
- *    in with), or anyone signed in when exclude_signed_in is on. Without preflow/auth nobody is
- *    signed in, so nobody is left out;
+ * 1. leaves out staff (LeftOut): someone signed in who holds analytics.view (in any guard they
+ *    are signed in with), or anyone signed in when exclude_signed_in is on. Without preflow/auth
+ *    nobody is signed in, so nobody is left out;
  * 2. works out the day (the date in the analytics timezone), the day's visitor hash
  *    (hash_hmac of the client's network and user agent, keyed with the day's salt and the site's
  *    origin, never the request's host), the network the address belongs to and the class;
@@ -36,6 +36,8 @@ final class Recorder
 {
     private bool $warnedNotReady = false;
 
+    private readonly LeftOut $leftOut;
+
     /** @param \Closure(string): void $warn logs a warning (the app's logger, or PHP's error log) */
     public function __construct(
         private readonly AnalyticsStore $store,
@@ -44,9 +46,10 @@ final class Recorder
         private readonly string $siteUrl,
         private readonly \DateTimeZone $timezone,
         private readonly \Closure $warn,
-        private readonly ?AuthManager $auth = null,
-        private readonly ?Access $access = null,
+        ?AuthManager $auth = null,
+        ?Access $access = null,
     ) {
+        $this->leftOut = new LeftOut($config, $auth, $access);
     }
 
     /**
@@ -58,7 +61,7 @@ final class Recorder
     public function record(array $fields): void
     {
         try {
-            if ($this->leftOut()) {
+            if ($this->leftOut->current()) {
                 return;
             }
             if (!$this->store->ready()) {
@@ -113,16 +116,6 @@ final class Recorder
         } catch (\Throwable $e) {
             ($this->warn)(sprintf('Analytics could not count a request (%s); the response was not affected.', $e::class));
         }
-    }
-
-    /** Staff (analytics.view), or anyone signed in with exclude_signed_in. */
-    private function leftOut(): bool
-    {
-        if ($this->auth === null || $this->auth->users() === []) {
-            return false;
-        }
-
-        return $this->config->excludeSignedIn || ($this->access?->canAny('analytics.view') ?? false);
     }
 
     /** The 16-byte address as 32 hex characters, IPv4 as IPv4-mapped IPv6 (as the network ranges are stored). */

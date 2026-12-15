@@ -19,7 +19,7 @@ function page({ token = 'TOKEN.SIG', visibility = 'visible' } = {}) {
     const sent = [];
     const clock = { now: 1000 };
     const document = {
-        currentScript: token === null ? null : { dataset: { analytics: token } },
+        currentScript: token === null ? null : { dataset: token === 'absent' ? {} : { analytics: token } },
         visibilityState: visibility,
         addEventListener: on('document'),
     };
@@ -122,12 +122,15 @@ test('left is whole milliseconds, capped at 1800000', () => {
     assert.equal(q.sent[0].body.left, '1235');
 });
 
+// A request that would not be counted gets no tag, or (a stored page filled for it) data-analytics="".
 test('without a token it does nothing', () => {
-    for (const token of [null, '']) {
+    for (const token of [null, '', 'absent']) {
         const p = page({ token });
         p.wait(1000);
         p.leave();
+        p.on('scroll');
         p.hide();
         assert.equal(p.sent.length, 0);
+        assert.deepEqual(p.listeners, { window: {}, document: {} }, 'no listener either');
     }
 });
