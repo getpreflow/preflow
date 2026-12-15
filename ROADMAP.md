@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-09 (v0.105.0)
+> Last updated: 2026-12-15 (v0.106.0)
 
 ## Current State
 
-**v0.105.0** — 13218 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.106.0** — 13340 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,21 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Analytics: declared bots, the page script, behaviour scoring (v0.106.0, released 2026-12-15):** programs that say what they are count as bots, a day's visitors are checked for how they behave before the day is final, and an optional page script measures visit duration and bounce rate.
+  - **Why:** a week's comparison with the access logs put the visitor numbers within 5 %, but crawlers that name their own page and plain HTTP libraries still landed in "suspected", and bots with real browser user agents on home-internet networks looked like people on every single request. Only how they behave over a day gives them away. Owners also asked for visit duration and bounce rate, which need the browser to report.
+  - **Added (analytics):**
+    - Classifier: a user agent naming its crawler page (`+http(s)://…` or a `compatible; name/1.0; …http…` comment) is a bot named by its product token (`ua:declared`); a plain HTTP library is a bot named after the library (`ua:lib`); a user agent under 20 characters that is neither stays suspected (`ua:short`).
+    - Behaviour checks per visitor-day (`behaviour` in `config/analytics.php`): `volume` (more than 150 HTML page views), `timing` (machine-regular gaps within one visit), `crawl` (40+ distinct paths, none twice, no same-site referrer), `no_script` (8+ pages that printed the script and sent no beacon), `swarm` (30+ one-page, no-referrer visitor-days sharing one user agent, at least 90 % of it). A check moves `visitor` rows to `suspected` with `beh:<check>`, nothing else. `null` turns one off, `false` all. Unknown keys are refused.
+    - Scoring runs when a day is finalised and in `analytics:rescore <from> [<to>] [--dry-run]`; it is repeatable (every row starts again from its request-time class). The dry run prints per day what moves to suspected per check, back to visitor, what the current rules class again, and `visitor page views: now → after`.
+    - The page script (off by default, `script => true`, `{{ analytics_script() }}` in the layout): under 1 KB from `/--analytics/script.js`, no cookie, no storage; reports `left` and `engaged` once per page view through `sendBeacon` with a single-use signed token. Printed only on counted responses; cached pages get their token per request. The beacon answers 204 to everything and is throttled.
+    - Engagement: visit duration, bounce rate and the share of visits measured, only from visits the script reported; absent (not zero) without it. Suspected reasons per signal group. Reader: `summary()['engagement']`, `suspectedReasons()`; REST `GET …/analytics/suspected`.
+    - Optional store interfaces `RawRows`, `Beacons`, `Engagement`; schema 3 (new hit columns, day totals, `analytics_signal_days`), migrated in place on SQLite and MySQL.
+  - **Added (folio):** the Analytics page shows visit duration and bounce rate with "Measured for N % of visits", and a "Why suspected" panel.
+  - **Upgrading:**
+    - Run `preflow migrate`: schema 3, and final days that still have raw rows get their new totals.
+    - Behaviour checks are on by default: run `analytics:rescore <oldest day> <yesterday> --dry-run`, check the numbers, then without `--dry-run`. Set a check to `null` if it moves real people.
+    - The script stays off until you turn it on. With it on, a content blocker can stop it, and `no_script` may then move people who read many pages: dry-run first. Never cache HTML pages in a CDN or shared cache in front of the site (each page carries a per-request token); the page cache is safe.
+    - New API: `AnalyticsReader::suspectedReasons()`, `summary()['engagement']`, `RawRows`, `Beacons`, `Engagement`, `analytics_script()`, `analytics:rescore --dry-run`.
 - **Sessions from the request, morph swap (v0.105.0, 2026-12-09):** the native session's id and cookie no longer depend on PHP's process-wide state, and a grid of fields that save themselves keeps what the visitor is typing.
   - **Why:** `NativeSession` read `$_COOKIE` and sent its cookie and no-cache headers with `header()`, and PHP kept one session id for the whole process. In a long-running server or a whole-request test the second request got the first one's session. Separately, a component with a grid of fields that save on `change` lost what the visitor was typing in the next field when the first field's answer replaced the grid, and htmx dropped the waiting save of the field that had left the page.
   - **Added (core):** `Http\Session\RequestSession` (optional; `NativeSession` implements it): the session takes its id from the PSR-7 request's session cookie, and `SessionMiddleware` puts `Set-Cookie` on the response. `Http\ResponseHeaderDefaults` (frame-bound): the session's three no-cache headers go on after the whole pipeline, only under names the response lacks (its own wins). A request without the cookie that starts a session never resumes the previous session's id or data (in a long-running process `$_SESSION` and `isStarted()` of an earlier request can still be seen by a later one that starts no session: a follow-up). `ActionOptions` swap `morph` (for `self` and for regions), a neutral name for "change only what differs"; a driver that cannot morph does the plain swap.
