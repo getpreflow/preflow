@@ -14,7 +14,7 @@ final class SchemaUpgradeTest extends TestCase
     private string $dir = '';
 
     /** The version 2 tables, as they were then: the fixture of the upgrade. */
-    private const array V2 = [
+    public const array V2 = [
         'analytics_meta' => 'name VARCHAR(64) NOT NULL PRIMARY KEY, value VARCHAR(255) NOT NULL',
         'analytics_hits' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, ts BIGINT NOT NULL, '
             . 'host VARCHAR(255) NOT NULL, path TEXT NOT NULL, page_key VARCHAR(32) NOT NULL, query_string TEXT NOT NULL, '

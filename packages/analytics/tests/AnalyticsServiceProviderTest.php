@@ -56,13 +56,34 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $db->execute('UPDATE analytics_meta SET value = ? WHERE name = ?', ['1', 'schema_version']);
 
         $this->assertSame(
-            ['upgraded the analytics tables from schema 1 to 3', 'filled entry, exit and device totals for 1 day'],
+            ['upgraded the analytics tables from schema 1 to 3', 'rebuilt the totals (entry, exit, device, visit time and signal groups) for 1 day'],
             $step(),
             'only the final day that still has raw rows is rebuilt',
         );
         $this->assertSame(2, (int) $db->rawQuery('SELECT COUNT(*) AS n FROM analytics_visit_page_days WHERE day = ?', ['2026-11-21'])[0]['n'], 'an entry and an exit row');
         $this->assertSame(0, (int) $db->rawQuery('SELECT COUNT(*) AS n FROM analytics_visit_page_days WHERE day = ?', ['2026-11-20'])[0]['n'], 'no raw rows, nothing to fill');
         $this->assertSame([], $step());
+    }
+
+    public function test_the_upgrade_from_2_fills_the_visit_time_columns(): void
+    {
+        $this->analytics(['enabled' => true]);
+        $step = $this->app()->container()->get(MigrationRegistry::class)->steps()['analytics.tables'];
+        $step();
+        $store = $this->app()->container()->get(SqlAnalyticsStore::class);
+        $db = $store->db();
+        $this->hitAt('2026-11-21 10:00:00');
+        $store->finalise('2026-11-21');
+        // A beacon arrived while the day was open; the day's totals were made before the columns existed.
+        $db->execute('UPDATE analytics_hits SET left_ms = 4000, engaged = 0');
+        $db->execute('UPDATE analytics_meta SET value = ? WHERE name = ?', ['2', 'schema_version']);
+
+        $this->assertSame(
+            ['upgraded the analytics tables from schema 2 to 3', 'rebuilt the totals (entry, exit, device, visit time and signal groups) for 1 day'],
+            $step(),
+        );
+        $day = $db->rawQuery('SELECT measured_visits, bounces, duration_ms FROM analytics_days WHERE day = ?', ['2026-11-21'])[0];
+        $this->assertSame([1, 1, 4000], [(int) $day['measured_visits'], (int) $day['bounces'], (int) $day['duration_ms']]);
     }
 
     public function test_default_storage_is_its_own_sqlite_file(): void

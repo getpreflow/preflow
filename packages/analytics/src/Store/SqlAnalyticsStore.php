@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Store;
 
 use Preflow\Analytics\AgentRow;
+use Preflow\Analytics\Behaviour\SignalGroups;
 use Preflow\Analytics\BotRow;
 use Preflow\Analytics\DayTotals;
 use Preflow\Analytics\Hit;
@@ -36,7 +37,7 @@ use Preflow\Data\Transactions;
  *
  * @since 0.98.0
  */
-final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons
+final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement
 {
     /** Rows per multi-row INSERT. */
     private const int BATCH = 200;
@@ -492,6 +493,86 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         return array_values(array_map(static fn (array $r): array => ['name' => (string) $r['name'], 'visitors' => (int) $r['total']], $rows));
     }
 
+    public function engagement(string $from, string $to): array
+    {
+        $final = $this->db->rawQuery(
+            'SELECT COALESCE(SUM(measured_visits), 0) AS measured_visits, COALESCE(SUM(bounces), 0) AS bounces, COALESCE(SUM(duration_ms), 0) AS duration_ms
+             FROM analytics_days WHERE is_final = 1 AND day >= ? AND day <= ?',
+            [$from, $to],
+        )[0] ?? [];
+        $total = [(int) ($final['measured_visits'] ?? 0), (int) ($final['bounces'] ?? 0), (int) ($final['duration_ms'] ?? 0)];
+        $open = $this->openDaysOf($from, $to);
+        if ($open !== []) {
+            $raw = $this->db->rawQuery($this->engagementSql('h.day IN (' . self::marks($open) . ') AND ' . self::STILL_OPEN), $open)[0] ?? [];
+            $total[0] += (int) ($raw['measured_visits'] ?? 0);
+            $total[1] += (int) ($raw['bounces'] ?? 0);
+            $total[2] += (int) ($raw['duration_ms'] ?? 0);
+        }
+
+        return ['measured_visits' => $total[0], 'bounces' => $total[1], 'duration_ms' => $total[2]];
+    }
+
+    public function signalGroups(string $from, string $to): array
+    {
+        $totals = array_map(static fn (): int => 0, SignalGroups::GROUPS);
+        foreach ($this->db->rawQuery(
+            'SELECT grp, SUM(page_views) AS n FROM analytics_signal_days WHERE day >= ? AND day <= ? AND ' . self::FINAL_DAY . ' GROUP BY grp',
+            [$from, $to],
+        ) as $row) {
+            if (array_key_exists((string) $row['grp'], $totals)) {
+                $totals[(string) $row['grp']] += (int) $row['n'];
+            }
+        }
+        $open = $this->openDaysOf($from, $to);
+        if ($open !== []) {
+            $raw = $this->db->rawQuery($this->signalGroupsSql('h.day IN (' . self::marks($open) . ') AND ' . self::STILL_OPEN), [...$this->signalPatterns(), ...$open])[0] ?? [];
+            foreach (array_keys(SignalGroups::GROUPS) as $i => $group) {
+                $totals[$group] += (int) ($raw['g' . $i] ?? 0);
+            }
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Per visit of the visitor-class rows $where picks (an alias h), one row: a visit is measured
+     * when one of its rows has a beacon and has at least one page view; its time is the sum of its
+     * rows' left_ms; it bounced when its one page view was not engaged with. One grouped pass, so
+     * a final day's totals and an open day's raw rows are the same arithmetic.
+     */
+    private function engagementSql(string $where): string
+    {
+        return "SELECT COUNT(*) AS measured_visits, COALESCE(SUM(v.bounced), 0) AS bounces, COALESCE(SUM(v.duration), 0) AS duration_ms
+                FROM (SELECT CASE WHEN SUM(CASE WHEN h.kind <> 'not_found' THEN 1 ELSE 0 END) = 1
+                                   AND SUM(CASE WHEN h.kind <> 'not_found' AND h.engaged = 0 THEN 1 ELSE 0 END) = 1 THEN 1 ELSE 0 END AS bounced,
+                             SUM(COALESCE(h.left_ms, 0)) AS duration
+                      FROM analytics_hits h
+                      WHERE {$where} AND h.class = 'visitor'
+                      GROUP BY h.day, h.visitor, h.visit_no
+                      HAVING SUM(CASE WHEN h.kind <> 'not_found' THEN 1 ELSE 0 END) >= 1
+                         AND SUM(CASE WHEN h.left_ms IS NOT NULL THEN 1 ELSE 0 END) >= 1) v";
+    }
+
+    /** The LIKE patterns of SignalGroups::GROUPS, in order, for signalGroupsSql(). @return list<string> */
+    private function signalPatterns(): array
+    {
+        return array_values(array_map(static fn (string $fragment): string => '%' . $fragment . '%', SignalGroups::GROUPS));
+    }
+
+    /**
+     * One row of page views (g0, g1, … in the order of GROUPS) of the suspected rows $where picks
+     * (an alias h); a row counts in every group it has. The patterns bind first.
+     */
+    private function signalGroupsSql(string $where): string
+    {
+        $columns = [];
+        foreach (array_keys(array_values(SignalGroups::GROUPS)) as $i) {
+            $columns[] = "COALESCE(SUM(CASE WHEN h.signals LIKE ? THEN 1 ELSE 0 END), 0) AS g{$i}";
+        }
+
+        return 'SELECT ' . implode(', ', $columns) . " FROM analytics_hits h WHERE {$where} AND h.class = 'suspected' AND h.kind <> 'not_found'";
+    }
+
     /**
      * The days of the range without stored totals. Every recorded hit writes its day's
      * analytics_days row, so a day with raw rows and no such row does not occur; reading the open
@@ -534,7 +615,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     /** Recomputes the day's totals from its raw rows. Runs inside locked(). */
     private function rebuildTotals(string $day, bool $final): void
     {
-        foreach (['analytics_visit_page_days', 'analytics_device_days', 'analytics_day_classes', 'analytics_page_days', 'analytics_not_found_days', 'analytics_agent_days', 'analytics_bot_days', 'analytics_days'] as $table) {
+        foreach (['analytics_visit_page_days', 'analytics_device_days', 'analytics_day_classes', 'analytics_page_days', 'analytics_not_found_days', 'analytics_agent_days', 'analytics_bot_days', 'analytics_signal_days', 'analytics_days'] as $table) {
             $this->db->execute("DELETE FROM {$table} WHERE day = ?", [$day]);
         }
 
@@ -615,7 +696,19 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             ));
         }
 
-        $this->insertRows('analytics_days', ['day', 'is_final', 'not_found'], [[$day, $final ? 1 : 0, array_sum(array_map(static fn (array $r): int => (int) $r['views'], $notFound))]]);
+        $groups = array_keys(SignalGroups::GROUPS);
+        $counts = $this->db->rawQuery($this->signalGroupsSql('h.day = ?'), [...$this->signalPatterns(), $day])[0] ?? [];
+        $this->insertRows('analytics_signal_days', ['id', 'day', 'grp', 'page_views'], array_values(array_filter(array_map(
+            static fn (int $i, string $group): array => [self::id($day, $group), $day, $group, (int) ($counts['g' . $i] ?? 0)],
+            array_keys($groups),
+            $groups,
+        ), static fn (array $row): bool => $row[3] > 0)));
+
+        $engagement = $this->db->rawQuery($this->engagementSql('h.day = ?'), [$day])[0] ?? [];
+        $this->insertRows('analytics_days', ['day', 'is_final', 'not_found', 'measured_visits', 'bounces', 'duration_ms'], [[
+            $day, $final ? 1 : 0, array_sum(array_map(static fn (array $r): int => (int) $r['views'], $notFound)),
+            (int) ($engagement['measured_visits'] ?? 0), (int) ($engagement['bounces'] ?? 0), (int) ($engagement['duration_ms'] ?? 0),
+        ]]);
     }
 
     public function rawRows(string $day): \Generator

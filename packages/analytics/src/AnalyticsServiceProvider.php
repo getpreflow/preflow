@@ -97,8 +97,8 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 $lines = [$before === 0
                     ? 'created the analytics tables (schema ' . Schema::VERSION . ')'
                     : "upgraded the analytics tables from schema {$before} to " . Schema::VERSION];
-                // Final days from before schema 2 have no entry, exit or device totals yet: rebuild
-                // those whose raw rows are still kept. Older days stay without them.
+                // Final days from an older schema lack the totals it added (entry, exit and device from 2; visit time, bounces and signal groups from 3): rebuild
+                // those whose raw rows are still kept. Older days stay without them (read as 0).
                 $filled = 0;
                 foreach ($store->db()->rawQuery('SELECT day FROM analytics_days WHERE is_final = 1 ORDER BY day') as $row) {
                     if ($store->hasRawRows((string) $row['day'])) {
@@ -107,7 +107,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
                     }
                 }
                 if ($filled > 0) {
-                    $lines[] = "filled entry, exit and device totals for {$filled} " . ($filled === 1 ? 'day' : 'days');
+                    $lines[] = "rebuilt the totals (entry, exit, device, visit time and signal groups) for {$filled} " . ($filled === 1 ? 'day' : 'days');
                 }
 
                 return $lines;

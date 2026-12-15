@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Tests\Store;
 
 use Preflow\Analytics\AgentRow;
+use Preflow\Analytics\Behaviour\SignalGroups;
 use Preflow\Analytics\BotRow;
 use Preflow\Analytics\DayTotals;
 use Preflow\Analytics\Hit;
@@ -744,5 +745,157 @@ trait AnalyticsStoreScenarios
         $this->assertTrue($seen['script']);
         $this->assertArrayHasKey('leftMs', $seen);
         $this->assertArrayHasKey('engaged', $seen);
+    }
+
+    /** A page view of $visitor at $at (seconds after $base) that was sent with the script; $leftMs null: no beacon. */
+    private function measured(SqlAnalyticsStore $store, string $visitor, int $at, string $path, ?int $leftMs, bool $engaged = false, string $day = self::DAY, int $base = self::T0): void
+    {
+        $id = bin2hex(random_bytes(16));
+        $store->record($this->hit(['id' => $id, 'script' => true, 'day' => $day, 'visitor' => self::visitor($visitor), 'at' => $base + $at, 'path' => $path]));
+        if ($leftMs !== null) {
+            $this->assertTrue($store->beacon($id, $leftMs, $engaged));
+        }
+    }
+
+    private function recordEngagement(SqlAnalyticsStore $store, string $day = self::DAY, int $base = self::T0): void
+    {
+        // a: measured visit of two pages, 3000 + 5000 ms.
+        $this->measured($store, 'a', 0, '/', 3000, true, $day, $base);
+        $this->measured($store, 'a', 10, '/x', 5000, true, $day, $base);
+        // b: measured one-page visit nobody engaged with: a bounce, 700 ms.
+        $this->measured($store, 'b', 0, '/', 700, false, $day, $base);
+        // c: a one-page visit whose page never reported: not measured.
+        $this->measured($store, 'c', 0, '/', null, false, $day, $base);
+        // d: measured one-page visit that was engaged: no bounce, 1200 ms.
+        $this->measured($store, 'd', 0, '/', 1200, true, $day, $base);
+        // e: a bot with a beacon never counts.
+        $id = bin2hex(random_bytes(16));
+        $store->record($this->hit(['id' => $id, 'script' => true, 'day' => $day, 'class' => 'bot', 'botName' => 'X', 'visitor' => self::visitor('e'), 'at' => $base]));
+        $store->beacon($id, 99999, false);
+    }
+
+    public function test_engagement_counts_measured_visits_bounces_and_duration(): void
+    {
+        $store = $this->store();
+        $this->recordEngagement($store);
+
+        $this->assertSame(['measured_visits' => 3, 'bounces' => 1, 'duration_ms' => 3000 + 5000 + 700 + 1200], $store->engagement(self::DAY, self::DAY));
+        $this->assertSame(['measured_visits' => 0, 'bounces' => 0, 'duration_ms' => 0], $store->engagement('2026-12-01', '2026-12-05'));
+    }
+
+    public function test_a_second_visit_of_a_visitor_is_measured_on_its_own(): void
+    {
+        $store = $this->store();
+        $this->measured($store, 'a', 0, '/', 1000, true);
+        $this->measured($store, 'a', 4000, '/', 400, false);
+
+        $this->assertSame(['measured_visits' => 2, 'bounces' => 1, 'duration_ms' => 1400], $store->engagement(self::DAY, self::DAY));
+    }
+
+    public function test_engagement_is_the_same_before_and_after_finalise(): void
+    {
+        $store = $this->store();
+        $this->recordEngagement($store);
+        $open = $store->engagement(self::DAY, self::DAY);
+        $store->finalise(self::DAY);
+
+        $this->assertSame($open, $store->engagement(self::DAY, self::DAY));
+        $store->pruneRawRows('2026-12-01');
+        $this->assertSame($open, $store->engagement(self::DAY, self::DAY), 'read from the totals once the raw rows are gone');
+        $day = $store->db()->rawQuery('SELECT measured_visits, bounces, duration_ms FROM analytics_days WHERE day = ?', [self::DAY])[0];
+        $this->assertSame([3, 1, 9900], [(int) $day['measured_visits'], (int) $day['bounces'], (int) $day['duration_ms']]);
+    }
+
+    public function test_engagement_adds_final_and_open_days_once(): void
+    {
+        $store = $this->store();
+        $this->recordEngagement($store, '2026-11-29', self::T0 - 86400);
+        $store->finalise('2026-11-29');
+        $this->recordEngagement($store);
+
+        $this->assertSame(['measured_visits' => 6, 'bounces' => 2, 'duration_ms' => 19800], $store->engagement('2026-11-29', self::DAY));
+    }
+
+    /** @param list<string> $signals */
+    private function suspected(SqlAnalyticsStore $store, string $visitor, array $signals, string $class = 'suspected', string $kind = 'html', string $day = self::DAY, int $base = self::T0): void
+    {
+        $store->record($this->hit(['day' => $day, 'class' => $class, 'kind' => $kind, 'visitor' => self::visitor($visitor), 'at' => $base + random_int(0, 50), 'path' => '/' . bin2hex(random_bytes(2)), 'signals' => $signals]));
+    }
+
+    private function recordSuspects(SqlAnalyticsStore $store, string $day = self::DAY, int $base = self::T0): void
+    {
+        $this->suspected($store, '1', ['net:dc:Example Cloud', 'hdr:no-lang'], day: $day, base: $base);
+        $this->suspected($store, '1', ['ua:lib'], day: $day, base: $base);
+        $this->suspected($store, '2', ['beh:volume', 'beh:no_script', 'ua:short'], day: $day, base: $base);
+        $this->suspected($store, '2', ['beh:swarm'], kind: 'not_found', day: $day, base: $base);
+        $this->suspected($store, '3', ['net:dc:Example Cloud', 'hdr:no-lang'], class: 'visitor', day: $day, base: $base);
+        $this->suspected($store, '4', ['net:dc:Example Cloud'], class: 'bot', day: $day, base: $base);
+    }
+
+    public function test_signal_groups_count_suspected_page_views_per_group(): void
+    {
+        $store = $this->store();
+        $this->recordSuspects($store);
+
+        $this->assertSame(
+            ['datacenter' => 1, 'headers' => 1, 'user_agent' => 2, 'volume' => 1, 'timing' => 0, 'crawl' => 0, 'no_script' => 1, 'swarm' => 0],
+            $store->signalGroups(self::DAY, self::DAY),
+        );
+        $none = $store->signalGroups('2026-12-01', '2026-12-02');
+        $this->assertSame(array_keys(SignalGroups::GROUPS), array_keys($none));
+        $this->assertSame(0, array_sum($none));
+    }
+
+    public function test_signal_groups_same_before_and_after_finalise(): void
+    {
+        $store = $this->store();
+        $this->recordSuspects($store);
+        $open = $store->signalGroups(self::DAY, self::DAY);
+        $store->finalise(self::DAY);
+
+        $this->assertSame($open, $store->signalGroups(self::DAY, self::DAY));
+        $store->pruneRawRows('2026-12-01');
+        $this->assertSame($open, $store->signalGroups(self::DAY, self::DAY));
+
+        $this->recordSuspects($store, '2026-12-01', self::T0 + 86400);
+        $this->assertSame(4, $store->signalGroups(self::DAY, '2026-12-01')['user_agent'], 'a final day from totals plus an open day from raw rows');
+    }
+
+    /** A version 2 database with rows upgrades to 3 without losing a row; the new columns read empty. */
+    public function test_a_version_2_database_with_rows_upgrades_without_loss(): void
+    {
+        $db = $this->db();
+        foreach (SchemaUpgradeTest::V2 as $table => $columns) {
+            $db->execute("CREATE TABLE {$table} ({$columns})");
+        }
+        $db->execute('INSERT INTO analytics_meta (name, value) VALUES (?, ?)', ['schema_version', '2']);
+        $db->execute('INSERT INTO analytics_days (day, is_final, not_found) VALUES (?, ?, ?)', [self::DAY, 0, 0]);
+        foreach (['1', '2', '3'] as $n) {
+            $db->execute(
+                'INSERT INTO analytics_hits (id, day, ts, host, path, page_key, query_string, kind, visitor, visit_no, class, signals, user_agent) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [str_repeat($n, 32), self::DAY, self::T0, 'example.test', '/', str_repeat('k', 32), '', 'html', str_repeat('a', 32), 1, 'visitor', '[]', 'UA'],
+            );
+        }
+
+        $this->assertSame(2, Schema::version($db));
+        $this->assertTrue(Schema::ensure($db));
+        $this->assertFalse(Schema::ensure($db));
+        $this->assertSame(3, Schema::version($db));
+
+        $rows = $db->rawQuery('SELECT same_site_ref, script, left_ms, engaged FROM analytics_hits');
+        $this->assertCount(3, $rows);
+        foreach ($rows as $row) {
+            $this->assertNull($row['same_site_ref']);
+            $this->assertSame(0, (int) $row['script']);
+            $this->assertNull($row['left_ms']);
+            $this->assertNull($row['engaged']);
+        }
+        $day = $db->rawQuery('SELECT measured_visits, bounces, duration_ms FROM analytics_days')[0];
+        $this->assertSame([0, 0, 0], [(int) $day['measured_visits'], (int) $day['bounces'], (int) $day['duration_ms']]);
+        $this->assertSame([], $db->rawQuery('SELECT * FROM analytics_signal_days'));
+        $store = new SqlAnalyticsStore($db);
+        $this->assertSame(['measured_visits' => 0, 'bounces' => 0, 'duration_ms' => 0], $store->engagement(self::DAY, self::DAY));
+        $this->assertCount(3, iterator_to_array($store->rawRows(self::DAY), false));
     }
 }

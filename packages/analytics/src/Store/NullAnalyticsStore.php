@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Analytics\Store;
 
+use Preflow\Analytics\Behaviour\SignalGroups;
 use Preflow\Analytics\Hit;
 
 /**
@@ -12,7 +13,7 @@ use Preflow\Analytics\Hit;
  *
  * @since 0.98.0
  */
-final class NullAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons
+final class NullAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement
 {
     public function ready(): bool
     {
@@ -110,5 +111,15 @@ final class NullAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, B
     public function beacon(string $id, int $leftMs, bool $engaged): bool
     {
         return false;
+    }
+
+    public function engagement(string $from, string $to): array
+    {
+        return ['measured_visits' => 0, 'bounces' => 0, 'duration_ms' => 0];
+    }
+
+    public function signalGroups(string $from, string $to): array
+    {
+        return array_map(static fn (): int => 0, SignalGroups::GROUPS);
     }
 }
