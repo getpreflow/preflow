@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Counting;
 
 use Preflow\Analytics\AnalyticsConfig;
+use Preflow\Analytics\Script\ScriptTokens;
 use Preflow\Core\Application;
 use Preflow\Core\Context\Contexts;
 use Preflow\Core\Http\Api\ApiConfig;
@@ -31,6 +32,13 @@ use Psr\Http\Message\ServerRequestInterface;
  * and query_allowlist, sorted by name), another site's referrer as host and path, the kind and
  * the time. The address lives only in the closure handed to Application::afterResponse().
  *
+ * Since 0.106.0 also whether the referrer is this site (sameSite: its host is the request's host
+ * or the site URL's, app.url; false for another site or none), and, with the page script on,
+ * the script token: observe() first takes the request's token from ScriptTokens on every
+ * request, counted or not, so it can never reach the next one. The hit is marked as sent with
+ * the script, and takes the token's id as its row id, only when the response body holds that
+ * token: a token the page cache issued for a page without the script is dropped.
+ *
  * @since 0.98.0
  */
 final readonly class AnalyticsObserver implements ResponseObserver
@@ -43,18 +51,26 @@ final readonly class AnalyticsObserver implements ResponseObserver
 
     private const array FEEDS = ['application/rss+xml', 'application/atom+xml', 'application/feed+json'];
 
-    /** @param \Closure(): Recorder $recorder the Recorder, made when the first counted request has been answered */
+    /**
+     * @param \Closure(): Recorder $recorder the Recorder, made when the first counted request has been answered
+     * @param ScriptTokens|null $tokens the page script's tokens; null while the script is off
+     * @param string|null $siteHost the host of the site URL (app.url), lower case; null when it has none
+     */
     public function __construct(
         private AnalyticsConfig $config,
         private NonPublicPaths $nonPublic,
         private ApiConfig $api,
         private Application $app,
         private \Closure $recorder,
+        private ?ScriptTokens $tokens = null,
+        private ?string $siteHost = null,
     ) {
     }
 
     public function observe(ServerRequestInterface $request, ResponseInterface $response): void
     {
+        // First, on every request: the token belongs to this request only.
+        $token = $this->tokens?->take();
         if ($request->getMethod() !== 'GET') {
             return;
         }
@@ -74,9 +90,16 @@ final readonly class AnalyticsObserver implements ResponseObserver
             'path' => self::cut($path),
             'query' => $this->query($request->getUri()->getQuery()),
             'referrer' => self::referrer($request->getHeaderLine('Referer'), $host),
+            'sameSite' => $this->sameSite($request->getHeaderLine('Referer'), $host),
             'kind' => $kind,
             'at' => Contexts::clock()->now()->getTimestamp(),
+            'id' => null,
+            'script' => false,
         ];
+        if ($token !== null && self::bodyHolds($response, $token['token'])) {
+            $fields['id'] = $token['id'];
+            $fields['script'] = true;
+        }
         $recorder = $this->recorder;
         $this->app->afterResponse(static function () use ($recorder, $fields): void {
             $recorder()->record($fields);
@@ -144,6 +167,9 @@ final readonly class AnalyticsObserver implements ResponseObserver
             return null;
         }
         $parts = parse_url($referrer);
+        if (!is_array($parts)) {
+            return null;
+        }
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
         $from = strtolower((string) ($parts['host'] ?? ''));
         if (!in_array($scheme, ['http', 'https'], true) || $from === '' || $from === $host) {
@@ -151,6 +177,39 @@ final readonly class AnalyticsObserver implements ResponseObserver
         }
 
         return self::cut($from . ($parts['path'] ?? '/'));
+    }
+
+    /** Whether the referrer is a page of this site: its host is the request's or the site URL's, over http(s). */
+    private function sameSite(string $referrer, string $host): bool
+    {
+        if ($referrer === '') {
+            return false;
+        }
+        $parts = parse_url($referrer);
+        if (!is_array($parts)) {
+            return false;
+        }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $from = strtolower((string) ($parts['host'] ?? ''));
+
+        return in_array($scheme, ['http', 'https'], true) && $from !== '' && ($from === $host || $from === $this->siteHost);
+    }
+
+    /** Whether the response body holds $token (a body that can't be read again is not looked at). */
+    private static function bodyHolds(ResponseInterface $response, string $token): bool
+    {
+        $body = $response->getBody();
+        if (!$body->isSeekable()) {
+            return false;
+        }
+        $at = $body->tell();
+        try {
+            $body->rewind();
+
+            return str_contains($body->getContents(), $token);
+        } finally {
+            $body->seek($at);
+        }
     }
 
     /** At most MAX_TEXT characters of valid UTF-8 (a byte that is not valid UTF-8 becomes '?'). */

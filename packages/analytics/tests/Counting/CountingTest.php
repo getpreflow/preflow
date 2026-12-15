@@ -260,6 +260,9 @@ final class CountingTest extends AnalyticsAppTestCase
             ['news.example.org/story/1', 'blog.example.net/', null, null, null, null, null],
             array_column($this->hits(), 'referrer'),
         );
+        // Whether the referrer is this site: the request's host or the site URL's (app.url), http(s) only.
+        $this->assertSame([0, 0, 1, 1, 0, 0, 0], array_map('intval', array_column($this->hits(), 'same_site_ref')));
+        $this->assertSame([0], array_values(array_unique(array_map('intval', array_column($this->hits(), 'script')))), 'no script without the setting');
     }
 
     /** @param list<string>|null $sessionPaths session.paths: where a new session starts (null: every request) */

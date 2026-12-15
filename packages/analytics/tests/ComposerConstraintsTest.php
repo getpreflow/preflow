@@ -33,6 +33,10 @@ final class ComposerConstraintsTest extends TestCase
         $this->assertSame('<0.99.3', $composer['conflict']['preflow/data'] ?? null);
         $this->assertSame('<0.98.0', $composer['conflict']['preflow/devtools'] ?? null);
         $this->assertSame('<0.59', $composer['conflict']['preflow/routing'] ?? null);
+        // analytics_script() is added only where preflow/view runs the templates (addFunction since 0.91.0).
+        $this->assertArrayNotHasKey('preflow/view', $composer['require']);
+        $this->assertArrayHasKey('preflow/view', $composer['suggest'] ?? []);
+        $this->assertSame('<0.91.0', $composer['conflict']['preflow/view'] ?? null);
         foreach (array_keys($composer['require']) as $package) {
             if (str_starts_with($package, 'preflow/')) {
                 $this->assertArrayHasKey($package, $composer['conflict'], "conflict mirrors {$package}");

@@ -50,7 +50,10 @@ final class Recorder
     }
 
     /**
-     * @param array{ip: ?string, userAgent: string, accept: string, acceptLanguage: string, host: string, path: string, query: string, referrer: ?string, kind: string, at: int} $fields
+     * $fields as AnalyticsObserver copies them. id, sameSite and script (since 0.106.0) may be
+     * missing: no id lets the store make one, no sameSite stores it as not known (null).
+     *
+     * @param array{ip: ?string, userAgent: string, accept: string, acceptLanguage: string, host: string, path: string, query: string, referrer: ?string, kind: string, at: int, sameSite?: bool, id?: ?string, script?: bool} $fields
      */
     public function record(array $fields): void
     {
@@ -100,6 +103,9 @@ final class Recorder
                 browser: $class->browser,
                 os: $class->os,
                 device: $class->device,
+                id: $fields['id'] ?? null,
+                sameSiteReferrer: $fields['sameSite'] ?? null,
+                script: $fields['script'] ?? false,
             ));
         } catch (DayIsFinal) {
             // A request timed on a day already final (a slow request, a clock step back): its

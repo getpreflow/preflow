@@ -10,6 +10,9 @@ use Preflow\Analytics\Classify\FileCache;
 use Preflow\Analytics\Counting\AnalyticsObserver;
 use Preflow\Analytics\Counting\Recorder;
 use Preflow\Analytics\Http\AnalyticsRoutes;
+use Preflow\Analytics\Script\ScriptController;
+use Preflow\Analytics\Script\ScriptRoutes;
+use Preflow\Analytics\Script\ScriptTokens;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\NullAnalyticsStore;
 use Preflow\Analytics\Store\Schema;
@@ -19,17 +22,23 @@ use Preflow\Auth\Access\PermissionRegistry;
 use Preflow\Core\Application;
 use Preflow\Core\Container\Container;
 use Preflow\Core\Container\ServiceProvider;
+use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\Site;
 use Preflow\Core\Http\Api\ApiConfig;
 use Preflow\Core\Http\NonPublicPaths;
 use Preflow\Core\Http\ResponseObservers;
+use Preflow\Core\PageCache\PerRequestValues;
 use Preflow\Core\Routing\RouterInterface;
+use Preflow\Core\Throttle\Throttle;
 use Preflow\Core\Work\BackgroundWorks;
 use Preflow\Data\DataManager;
 use Preflow\Data\Driver\SqliteFile;
 use Preflow\Data\Migration\MigrationRegistry;
 use Preflow\Data\RunsSql;
 use Preflow\Routing\Router;
+use Preflow\View\AssetCollector;
+use Preflow\View\TemplateEngineInterface;
+use Preflow\View\TemplateFunctionDefinition;
 
 /**
  * Binds AnalyticsConfig (config/analytics.php; a missing file means off) and the AnalyticsStore,
@@ -54,6 +63,15 @@ use Preflow\Routing\Router;
  * prefix of config/api.php) are registered only while analytics is on, the site has an API
  * prefix, and preflow/auth is set up (config/auth.php): they answer only who holds
  * analytics.view, and without auth nobody can hold it, so they would only ever refuse.
+ *
+ * The page script (since 0.106.0) runs only while analytics and its `script` setting are on and
+ * app.key can sign (AppKey::canSign()); otherwise nothing of it exists: no route, no per-request
+ * value, and analytics_script() prints ''. On, it adds the script's two routes (ScriptRoutes), the
+ * per-request value analytics_token (a page the page cache serves gets a fresh token on every
+ * hit, never the one it was stored with) and hands ScriptTokens to the observer, which takes the
+ * token at the end of every request. analytics_script() is added wherever preflow/view runs the
+ * templates (a suggestion, not a requirement), so a layout can call it whether analytics is on
+ * or not. /--analytics is a non-public path while analytics is on.
  */
 final class AnalyticsServiceProvider extends ServiceProvider
 {
@@ -123,6 +141,18 @@ final class AnalyticsServiceProvider extends ServiceProvider
             new AiAgents($config->aiAgents),
             cache: new FileCache($basePath . '/storage/analytics/cache'),
         ));
+        if ($config->script) {
+            $container->singleton(ScriptTokens::class, static fn (): ScriptTokens => new ScriptTokens(
+                (string) $container->get(Application::class)->config()->get('app.key', ''),
+                static fn (): int => Contexts::clock()->now()->getTimestamp(),
+            ));
+            $container->singleton(ScriptController::class, static fn (Container $c): ScriptController => new ScriptController(
+                $c->get(ScriptTokens::class),
+                $c->get(AnalyticsStore::class),
+                $c->bound(Throttle::class) ? $c->get(Throttle::class) : null,
+                dirname(__DIR__) . '/resources/script.js',
+            ));
+        }
         $container->singleton(Recorder::class, static fn (Container $c): Recorder => new Recorder(
             store: $c->get(AnalyticsStore::class),
             classifier: $c->get(Classifier::class),
@@ -143,6 +173,8 @@ final class AnalyticsServiceProvider extends ServiceProvider
 
     public function boot(Container $container): void
     {
+        $tokens = self::scriptTokens($container);
+        self::templateFunction($container, $tokens);
         if ($container->get(AnalyticsConfig::class)->enabled) {
             // Resolve the storage and the timezone now, so a wrong one fails at boot, not on the first count.
             $container->get(AnalyticsStore::class);
@@ -154,7 +186,15 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 api: $container->get(ApiConfig::class),
                 app: $container->get(Application::class),
                 recorder: static fn (): Recorder => $container->get(Recorder::class),
+                tokens: $tokens,
+                siteHost: self::siteHost($container),
             ));
+            $container->get(NonPublicPaths::class)->add(ScriptRoutes::PREFIX);
+            if ($tokens !== null) {
+                // A stored page holds a placeholder in place of the token; every hit fills in a fresh one.
+                $container->get(PerRequestValues::class)->register('analytics_token', static fn (): ?string => $tokens->current() ?? $tokens->issue());
+                self::scriptRoutes($container);
+            }
             $container->get(BackgroundWorks::class)->add($container->get(FinaliseDays::class));
             self::routes($container);
         }
@@ -177,6 +217,65 @@ final class AnalyticsServiceProvider extends ServiceProvider
             // Compiled once into the boot manifest (`preflow optimize`); the prefix comes from config.
             $router->getCollection()->addMany($router->compiled('analytics', static fn (): array => AnalyticsRoutes::entries($prefix)));
         }
+    }
+
+    /** The page script's tokens while it is on: analytics and `script` on, and a key that can sign; else null. */
+    private static function scriptTokens(Container $c): ?ScriptTokens
+    {
+        $config = $c->get(AnalyticsConfig::class);
+        if (!$config->enabled || !$config->script) {
+            return null;
+        }
+        $tokens = $c->get(ScriptTokens::class);
+
+        return $tokens->canSign() ? $tokens : null;
+    }
+
+    /**
+     * analytics_script(), where preflow/view runs the templates: the script tag with the CSP nonce
+     * and the request's token, or '' while the script is off.
+     */
+    private static function templateFunction(Container $c, ?ScriptTokens $tokens): void
+    {
+        if (!interface_exists(TemplateEngineInterface::class) || !$c->has(TemplateEngineInterface::class)) {
+            return;
+        }
+        $c->get(TemplateEngineInterface::class)->addFunction(new TemplateFunctionDefinition(
+            name: 'analytics_script',
+            callable: static function () use ($c, $tokens): string {
+                $token = $tokens?->issue();
+                if ($token === null) {
+                    return '';
+                }
+                $nonce = class_exists(AssetCollector::class) && $c->has(AssetCollector::class) ? $c->get(AssetCollector::class)->getNonce() : '';
+
+                return '<script src="' . ScriptRoutes::SCRIPT . '"'
+                    . ($nonce !== '' ? ' nonce="' . htmlspecialchars($nonce, ENT_QUOTES) . '"' : '')
+                    . ' data-analytics="' . htmlspecialchars($token, ENT_QUOTES) . '" defer></script>';
+            },
+            isSafe: true,
+        ));
+    }
+
+    /** The page script's routes (compiled once into the boot manifest, as the REST routes). */
+    private static function scriptRoutes(Container $c): void
+    {
+        if (!$c->has(RouterInterface::class)) {
+            return;
+        }
+        $router = $c->get(RouterInterface::class);
+        if ($router instanceof Router) {
+            $router->getCollection()->addMany($router->compiled('analytics.script', static fn (): array => ScriptRoutes::entries()));
+        }
+    }
+
+    /** The host of the site URL (app.url), lower case; null without one. */
+    private static function siteHost(Container $c): ?string
+    {
+        $url = $c->get(Application::class)->config()->get('app.url');
+        $host = is_string($url) ? parse_url($url, PHP_URL_HOST) : null;
+
+        return is_string($host) && $host !== '' ? strtolower($host) : null;
     }
 
     /** analytics.timezone, else app.timezone, else PHP's. */

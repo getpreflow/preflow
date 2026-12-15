@@ -159,6 +159,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->assertSame('/site/storage/analytics/lists', $defaults->listsDir);
         $this->assertSame([], $defaults->aiAgents);
         $this->assertSame([], $defaults->datacenterNames);
+        $this->assertFalse($defaults->script, "the page script is off by default");
 
         $set = AnalyticsConfig::from([
             'enabled' => true,
@@ -169,6 +170,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
             'lists_dir' => '/var/lists',
             'ai_agents' => ['NewAgent' => ['family' => 'New', 'kind' => 'user']],
             'datacenter_names' => ['Example Hosting'],
+            'script' => true,
         ], '/site');
         $this->assertTrue($set->enabled);
         $this->assertSame(14, $set->retentionDays);
@@ -178,6 +180,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->assertSame('/var/lists', $set->listsDir);
         $this->assertSame(['NewAgent' => ['family' => 'New', 'kind' => 'user']], $set->aiAgents);
         $this->assertSame(['Example Hosting'], $set->datacenterNames);
+        $this->assertTrue($set->script);
 
         // Absolute on Windows too; anything else is relative to the app.
         foreach (['C:\\lists' => 'C:\\lists', 'D:/lists' => 'D:/lists', '\\\\server\\lists' => '\\\\server\\lists', 'lists' => '/site/lists'] as $dir => $expected) {

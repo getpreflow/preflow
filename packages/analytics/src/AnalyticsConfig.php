@@ -19,6 +19,8 @@ namespace Preflow\Analytics;
  *   to the app unless absolute.
  * - ai_agents ([]): more AI agent tokens, ['Token' => ['family' => …, 'kind' => 'crawler'|'user']].
  * - datacenter_names ([]): more network names that mark a datacenter.
+ * - script (false): the optional page script that reports time on page and engagement
+ *   (analytics_script() in a layout; since 0.106.0). Off, it prints nothing and has no route.
  *
  * @since 0.98.0
  */
@@ -41,6 +43,7 @@ final readonly class AnalyticsConfig
         public string $listsDir = 'storage/analytics/lists',
         public array $aiAgents = [],
         public array $datacenterNames = [],
+        public bool $script = false,
     ) {
     }
 
@@ -81,6 +84,7 @@ final readonly class AnalyticsConfig
             listsDir: $listsDir,
             aiAgents: $aiAgents,
             datacenterNames: self::strings($config, 'datacenter_names'),
+            script: self::bool($config, 'script', false),
         );
     }
 
