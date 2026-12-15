@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Preflow\Analytics;
 
+use Preflow\Analytics\Behaviour\BehaviourConfig;
+
 /**
  * config/analytics.php over the defaults:
  *
@@ -21,6 +23,9 @@ namespace Preflow\Analytics;
  * - datacenter_names ([]): more network names that mark a datacenter.
  * - script (false): the optional page script that reports time on page and engagement
  *   (analytics_script() in a layout; since 0.106.0). Off, it prints nothing and has no route.
+ * - behaviour (see BehaviourConfig): thresholds of the behaviour checks that move visitor rows to
+ *   suspected: volume, timing, crawl, no_script, swarm. A key set to null is off; false turns all off
+ *   (since 0.106.0).
  *
  * @since 0.98.0
  */
@@ -44,6 +49,7 @@ final readonly class AnalyticsConfig
         public array $aiAgents = [],
         public array $datacenterNames = [],
         public bool $script = false,
+        public BehaviourConfig $behaviour = new BehaviourConfig(),
     ) {
     }
 
@@ -85,6 +91,7 @@ final readonly class AnalyticsConfig
             aiAgents: $aiAgents,
             datacenterNames: self::strings($config, 'datacenter_names'),
             script: self::bool($config, 'script', false),
+            behaviour: BehaviourConfig::from($config['behaviour'] ?? null),
         );
     }
 
