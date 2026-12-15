@@ -29,6 +29,7 @@ use Preflow\Data\RunsSql;
  * - analytics_bot_days: per day and bot name, the requests.
  * - analytics_visit_page_days: per day and role (entry or exit), the visits that began or ended on a page (schema 2).
  * - analytics_device_days: per day and dimension (device, browser, os), the visitors per name (schema 2).
+ * - analytics_signal_days: per day and group of visitors with a behaviour signal, the page views (schema 3).
  * - analytics_salts: the salt of each day not yet final.
  * - analytics_networks: the imported ranges, split into disjoint segments per source and
  *   numbered (seq), looked up by (source, start_hex); width_hex is the width of the narrowest
@@ -38,7 +39,7 @@ use Preflow\Data\RunsSql;
  */
 final class Schema
 {
-    public const int VERSION = 2;
+    public const int VERSION = 3;
 
     private const array TABLES = [
         'analytics_meta' => 'name VARCHAR(64) NOT NULL PRIMARY KEY, value VARCHAR(255) NOT NULL',
@@ -48,8 +49,10 @@ final class Schema
             . 'kind VARCHAR(16) NOT NULL, visitor VARCHAR(32) NOT NULL, visit_no INT NOT NULL, class VARCHAR(16) NOT NULL, '
             . 'family VARCHAR(64) NULL, agent_kind VARCHAR(16) NULL, bot_name VARCHAR(128) NULL, signals TEXT NOT NULL, '
             . 'user_agent TEXT NOT NULL, referrer TEXT NULL, network VARCHAR(255) NULL, asn BIGINT NULL, '
-            . 'browser VARCHAR(64) NULL, os VARCHAR(64) NULL, device VARCHAR(64) NULL',
-        'analytics_days' => 'day VARCHAR(10) NOT NULL PRIMARY KEY, is_final SMALLINT NOT NULL, not_found INT NOT NULL',
+            . 'browser VARCHAR(64) NULL, os VARCHAR(64) NULL, device VARCHAR(64) NULL, '
+            . 'same_site_ref SMALLINT NULL, script SMALLINT NOT NULL DEFAULT 0, left_ms INT NULL, engaged SMALLINT NULL',
+        'analytics_days' => 'day VARCHAR(10) NOT NULL PRIMARY KEY, is_final SMALLINT NOT NULL, not_found INT NOT NULL, '
+            . 'measured_visits INT NOT NULL DEFAULT 0, bounces INT NOT NULL DEFAULT 0, duration_ms BIGINT NOT NULL DEFAULT 0',
         'analytics_day_classes' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, class VARCHAR(16) NOT NULL, '
             . 'visitors INT NOT NULL, visits INT NOT NULL, page_views INT NOT NULL',
         'analytics_page_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, class VARCHAR(16) NOT NULL, '
@@ -64,8 +67,29 @@ final class Schema
             . 'page_key VARCHAR(32) NOT NULL, host VARCHAR(255) NOT NULL, path TEXT NOT NULL, visits INT NOT NULL',
         'analytics_device_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, dimension VARCHAR(8) NOT NULL, '
             . 'name VARCHAR(64) NOT NULL, visitors INT NOT NULL',
+        'analytics_signal_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, grp VARCHAR(32) NOT NULL, '
+            . 'page_views INT NOT NULL',
         'analytics_networks' => 'source VARCHAR(32) NOT NULL, seq INT NOT NULL, start_hex VARCHAR(32) NOT NULL, end_hex VARCHAR(32) NOT NULL, '
             . 'asn BIGINT NULL, name VARCHAR(255) NOT NULL, datacenter SMALLINT NOT NULL, width_hex VARCHAR(32) NOT NULL, PRIMARY KEY (source, seq)',
+    ];
+
+    /**
+     * Columns schema 3 added to tables that version 2 already had. A new database gets them from
+     * TABLES; an old one gets an ALTER TABLE here, which leaves its rows as they are (NULL or the
+     * default stands for "recorded before 0.106").
+     */
+    private const array ADDED = [
+        'analytics_hits' => [
+            'same_site_ref' => 'SMALLINT NULL',
+            'script' => 'SMALLINT NOT NULL DEFAULT 0',
+            'left_ms' => 'INT NULL',
+            'engaged' => 'SMALLINT NULL',
+        ],
+        'analytics_days' => [
+            'measured_visits' => 'INT NOT NULL DEFAULT 0',
+            'bounces' => 'INT NOT NULL DEFAULT 0',
+            'duration_ms' => 'BIGINT NOT NULL DEFAULT 0',
+        ],
     ];
 
     private const array INDEXES = [
@@ -78,6 +102,7 @@ final class Schema
         'analytics_bot_days_day' => 'analytics_bot_days (day)',
         'analytics_visit_page_days_day' => 'analytics_visit_page_days (day, role)',
         'analytics_device_days_day' => 'analytics_device_days (day, dimension)',
+        'analytics_signal_days_day' => 'analytics_signal_days (day)',
         'analytics_networks_start' => 'analytics_networks (source, start_hex)',
     ];
 
@@ -93,6 +118,11 @@ final class Schema
         }
         foreach (self::TABLES as $table => $columns) {
             $db->execute("CREATE TABLE IF NOT EXISTS {$table} ({$columns})");
+        }
+        foreach (self::ADDED as $table => $columns) {
+            foreach ($columns as $column => $definition) {
+                self::addColumn($db, $table, $column, $definition);
+            }
         }
         foreach (self::INDEXES as $name => $on) {
             self::createIndex($db, $name, $on);
@@ -122,6 +152,19 @@ final class Schema
         }
 
         return isset($rows[0]['value']) ? (int) $rows[0]['value'] : 0;
+    }
+
+    private static function addColumn(RunsSql $db, string $table, string $column, string $definition): void
+    {
+        try {
+            $db->execute("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+        } catch (\PDOException $e) {
+            // Already there: a table made new in this run, or a run that stopped half way. SQLite
+            // says "duplicate column name", MySQL error 1060. Anything else is a failure.
+            if (($e->errorInfo[1] ?? null) !== 1060 && !str_contains($e->getMessage(), 'duplicate column name')) {
+                throw $e;
+            }
+        }
     }
 
     private static function createIndex(RunsSql $db, string $name, string $on): void

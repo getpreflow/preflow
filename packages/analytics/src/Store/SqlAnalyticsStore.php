@@ -36,7 +36,7 @@ use Preflow\Data\Transactions;
  *
  * @since 0.98.0
  */
-final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
+final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons
 {
     /** Rows per multi-row INSERT. */
     private const int BATCH = 200;
@@ -150,12 +150,14 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
             $this->insertRows('analytics_hits', [
                 'id', 'day', 'ts', 'host', 'path', 'page_key', 'query_string', 'kind', 'visitor', 'visit_no', 'class', 'family',
                 'agent_kind', 'bot_name', 'signals', 'user_agent', 'referrer', 'network', 'asn', 'browser', 'os', 'device',
+                'same_site_ref', 'script',
             ], [[
-                bin2hex(random_bytes(16)), $hit->day, $hit->at, self::cut($hit->host, 255), $hit->path, $pageKey, $hit->query, $hit->kind,
+                $hit->id !== null && self::isHex($hit->id) ? $hit->id : bin2hex(random_bytes(16)), $hit->day, $hit->at, self::cut($hit->host, 255), $hit->path, $pageKey, $hit->query, $hit->kind,
                 $hit->visitor, $visit, $hit->class, $hit->family === null ? null : $family, self::cutOrNull($hit->agentKind, 16),
                 self::cutOrNull($hit->botName, 128), json_encode($hit->signals, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
                 $hit->userAgent, $hit->referrer, self::cutOrNull($hit->network, 255), $hit->asn,
                 self::cutOrNull($hit->browser, 64), self::cutOrNull($hit->os, 64), self::cutOrNull($hit->device, 64),
+                $hit->sameSiteReferrer === null ? null : (int) $hit->sameSiteReferrer, (int) $hit->script,
             ]]);
 
             $notFound = !$pageView && $hit->class === 'visitor' ? 1 : 0;
@@ -616,6 +618,41 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
         $this->insertRows('analytics_days', ['day', 'is_final', 'not_found'], [[$day, $final ? 1 : 0, array_sum(array_map(static fn (array $r): int => (int) $r['views'], $notFound))]]);
     }
 
+    public function rawRows(string $day): \Generator
+    {
+        $visitor = '';
+        $ts = -1;
+        $id = '';
+        do {
+            // Keyset on (visitor, ts, id): each batch starts after the last row of the one before.
+            $rows = $this->db->rawQuery(
+                'SELECT * FROM analytics_hits WHERE day = ? AND (visitor > ? OR (visitor = ? AND (ts > ? OR (ts = ? AND id > ?)))) '
+                . 'ORDER BY visitor, ts, id LIMIT ' . self::BATCH,
+                [$day, $visitor, $visitor, $ts, $ts, $id],
+            );
+            foreach ($rows as $row) {
+                $visitor = (string) $row['visitor'];
+                $ts = (int) $row['ts'];
+                $id = (string) $row['id'];
+
+                yield self::rawRow($row);
+            }
+        } while (count($rows) === self::BATCH);
+    }
+
+    public function beacon(string $id, int $leftMs, bool $engaged): bool
+    {
+        if (!self::isHex($id)) {
+            return false;
+        }
+
+        return $this->locked(fn (): bool => $this->db->execute(
+            'UPDATE analytics_hits SET left_ms = ?, engaged = ? WHERE id = ? AND script = 1 AND left_ms IS NULL '
+            . 'AND day NOT IN (SELECT day FROM analytics_days WHERE is_final = 1)',
+            [max(0, min($leftMs, 2147483647)), (int) $engaged, $id],
+        ) > 0);
+    }
+
     /** Classes the day's raw rows again, a batch at a time, and stores what changed. */
     private function reclassify(string $day, \Closure $reclassify): void
     {
@@ -684,6 +721,10 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats
             'browser' => $row['browser'] === null ? null : (string) $row['browser'],
             'os' => $row['os'] === null ? null : (string) $row['os'],
             'device' => $row['device'] === null ? null : (string) $row['device'],
+            'sameSite' => ($row['same_site_ref'] ?? null) === null ? null : (int) $row['same_site_ref'] === 1,
+            'script' => (int) ($row['script'] ?? 0) === 1,
+            'leftMs' => ($row['left_ms'] ?? null) === null ? null : (int) $row['left_ms'],
+            'engaged' => ($row['engaged'] ?? null) === null ? null : (int) $row['engaged'] === 1,
         ];
     }
 

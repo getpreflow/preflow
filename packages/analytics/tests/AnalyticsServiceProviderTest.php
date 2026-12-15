@@ -34,7 +34,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->analytics(['enabled' => true]);
         $step = $this->app()->container()->get(MigrationRegistry::class)->steps()['analytics.tables'];
 
-        $this->assertSame(['created the analytics tables (schema 2)'], $step());
+        $this->assertSame(['created the analytics tables (schema 3)'], $step());
         $this->assertSame([], $step(), 'current tables: nothing to say');
     }
 
@@ -56,7 +56,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $db->execute('UPDATE analytics_meta SET value = ? WHERE name = ?', ['1', 'schema_version']);
 
         $this->assertSame(
-            ['upgraded the analytics tables from schema 1 to 2', 'filled entry, exit and device totals for 1 day'],
+            ['upgraded the analytics tables from schema 1 to 3', 'filled entry, exit and device totals for 1 day'],
             $step(),
             'only the final day that still has raw rows is rebuilt',
         );

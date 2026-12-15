@@ -61,6 +61,9 @@ trait AnalyticsStoreScenarios
             browser: array_key_exists('browser', $with) ? $with['browser'] : ($class === 'visitor' ? 'Safari' : null),
             os: array_key_exists('os', $with) ? $with['os'] : ($class === 'visitor' ? 'Mac' : null),
             device: array_key_exists('device', $with) ? $with['device'] : ($class === 'visitor' ? 'desktop' : null),
+            id: $with['id'] ?? null,
+            sameSiteReferrer: $with['sameSiteReferrer'] ?? null,
+            script: $with['script'] ?? false,
         );
     }
 
@@ -609,7 +612,7 @@ trait AnalyticsStoreScenarios
         $this->assertPages([['path' => '/', 'visits' => 2], ['path' => '/a', 'visits' => 2]], $store->visitPages('2026-11-28', '2026-11-29', 'entry', 10, 0));
     }
 
-    public function test_schema_1_upgrades_to_2(): void
+    public function test_schema_1_upgrades_to_the_current_version(): void
     {
         $db = $this->db();
         $version1 = [
@@ -624,9 +627,122 @@ trait AnalyticsStoreScenarios
         $this->assertSame(1, Schema::version($db));
         $this->assertTrue(Schema::ensure($db));
         $this->assertFalse(Schema::ensure($db));
-        $this->assertSame(2, Schema::version($db));
+        $this->assertSame(Schema::VERSION, Schema::version($db));
         $this->assertSame([], $db->rawQuery('SELECT * FROM analytics_visit_page_days'));
         $this->assertSame([], $db->rawQuery('SELECT * FROM analytics_device_days'));
         $this->assertSame([], (new SqlAnalyticsStore($db))->visitPages(self::DAY, self::DAY, 'entry', 10, 0));
+    }
+
+    public function test_record_keeps_the_given_id_and_new_facts(): void
+    {
+        $store = $this->store();
+        $id = str_repeat('a', 32);
+        $store->record($this->hit(['id' => $id, 'sameSiteReferrer' => true, 'script' => true]));
+        $store->record($this->hit(['at' => self::T0 + 5, 'path' => '/b']));
+
+        $rows = iterator_to_array($store->rawRows(self::DAY), false);
+
+        $this->assertCount(2, $rows);
+        $this->assertSame($id, $rows[0]['id']);
+        $this->assertTrue($rows[0]['sameSite']);
+        $this->assertTrue($rows[0]['script']);
+        $this->assertNull($rows[0]['leftMs']);
+        $this->assertNull($rows[0]['engaged']);
+        $this->assertNotSame($id, $rows[1]['id'], 'a hit without an id gets one made');
+        $this->assertSame(1, preg_match('/^[0-9a-f]{32}$/', $rows[1]['id']));
+        $this->assertNull($rows[1]['sameSite']);
+        $this->assertFalse($rows[1]['script']);
+    }
+
+    public function test_a_given_id_that_is_not_hex_is_replaced(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['id' => 'not-an-id']));
+
+        $rows = iterator_to_array($store->rawRows(self::DAY), false);
+
+        $this->assertSame(1, preg_match('/^[0-9a-f]{32}$/', $rows[0]['id']));
+    }
+
+    public function test_beacon_writes_once_and_only_its_own_columns(): void
+    {
+        $store = $this->store();
+        $id = str_repeat('b', 32);
+        $store->record($this->hit(['id' => $id, 'script' => true, 'class' => 'bot', 'botName' => 'X', 'signals' => ['ua:x'], 'path' => '/p']));
+        $before = iterator_to_array($store->rawRows(self::DAY), false)[0];
+
+        $this->assertTrue($store->beacon($id, 4200, true));
+        $after = iterator_to_array($store->rawRows(self::DAY), false)[0];
+        $this->assertSame(4200, $after['leftMs']);
+        $this->assertTrue($after['engaged']);
+
+        $this->assertFalse($store->beacon($id, 9, false));
+        $again = iterator_to_array($store->rawRows(self::DAY), false)[0];
+        $this->assertSame(4200, $again['leftMs']);
+        $this->assertTrue($again['engaged']);
+
+        unset($before['leftMs'], $before['engaged'], $again['leftMs'], $again['engaged']);
+        $this->assertSame($before, $again);
+    }
+
+    public function test_beacon_refuses_unknown_rows_rows_without_script_and_final_days(): void
+    {
+        $store = $this->store();
+        $plain = str_repeat('c', 32);
+        $late = str_repeat('d', 32);
+        $store->record($this->hit(['id' => $plain, 'script' => false]));
+        $store->record($this->hit(['id' => $late, 'script' => true, 'day' => '2026-11-29', 'at' => self::T0 - 86400]));
+        $store->finalise('2026-11-29');
+
+        $this->assertFalse($store->beacon(str_repeat('e', 32), 100, true), 'unknown id');
+        $this->assertFalse($store->beacon($plain, 100, true), 'no script');
+        $this->assertFalse($store->beacon($late, 100, true), 'final day');
+        $this->assertNull(iterator_to_array($store->rawRows(self::DAY), false)[0]['leftMs']);
+        $this->assertNull(iterator_to_array($store->rawRows('2026-11-29'), false)[0]['leftMs']);
+    }
+
+    public function test_raw_rows_are_ordered_by_visitor_then_time(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'at' => self::T0, 'path' => '/b1']));
+        $store->record($this->hit(['visitor' => self::visitor('a'), 'at' => self::T0 + 20, 'path' => '/a2']));
+        $store->record($this->hit(['visitor' => self::visitor('a'), 'at' => self::T0 + 10, 'path' => '/a1']));
+
+        $paths = array_column(iterator_to_array($store->rawRows(self::DAY), false), 'path');
+
+        $this->assertSame(['/a1', '/a2', '/b1'], $paths);
+    }
+
+    public function test_raw_rows_read_in_batches_without_loss(): void
+    {
+        $store = $this->store();
+        for ($i = 0; $i < 450; $i++) {
+            $store->record($this->hit(['visitor' => self::visitor('a'), 'at' => self::T0 + $i, 'path' => '/p' . $i]));
+        }
+
+        $rows = iterator_to_array($store->rawRows(self::DAY), false);
+
+        $this->assertCount(450, $rows);
+        $this->assertCount(450, array_unique(array_column($rows, 'id')));
+        $this->assertSame('/p0', $rows[0]['path']);
+        $this->assertSame('/p449', $rows[449]['path']);
+    }
+
+    public function test_the_reclassifier_sees_the_new_facts(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['id' => str_repeat('f', 32), 'script' => true, 'sameSiteReferrer' => false]));
+        $seen = [];
+
+        $store->rebuild(self::DAY, static function (array $row) use (&$seen): array {
+            $seen = $row;
+
+            return ['class' => $row['class'], 'family' => null, 'agentKind' => null, 'botName' => null, 'signals' => []];
+        });
+
+        $this->assertFalse($seen['sameSite']);
+        $this->assertTrue($seen['script']);
+        $this->assertArrayHasKey('leftMs', $seen);
+        $this->assertArrayHasKey('engaged', $seen);
     }
 }

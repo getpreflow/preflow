@@ -16,6 +16,10 @@ namespace Preflow\Analytics;
  *   agent, $botName for a known bot; $signals: why, as short strings (ai:GPTBot, dd:Googlebot,
  *   ua:empty, hdr:no-lang, net:dc:<name>, …).
  * - $referrer: host and path of another site's page, without the query.
+ * - $id: the row's id (32 hex), made before the response so the page can carry it for the beacon;
+ *   null lets the store make one. $sameSiteReferrer: whether the referrer is this site (null: no
+ *   referrer or not known). $script: whether the page was sent with the script that reports
+ *   time on page, so only such a row may take a beacon.
  *
  * @since 0.98.0
  */
@@ -42,6 +46,9 @@ final readonly class Hit
         public ?string $browser,
         public ?string $os,
         public ?string $device,
+        public ?string $id = null,
+        public ?bool $sameSiteReferrer = null,
+        public bool $script = false,
     ) {
     }
 }

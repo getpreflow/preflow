@@ -12,7 +12,7 @@ use Preflow\Analytics\Hit;
  *
  * @since 0.98.0
  */
-final class NullAnalyticsStore implements AnalyticsStore, VisitStats
+final class NullAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons
 {
     public function ready(): bool
     {
@@ -100,5 +100,15 @@ final class NullAnalyticsStore implements AnalyticsStore, VisitStats
     public function devices(string $from, string $to, string $dimension, int $limit): array
     {
         return [];
+    }
+
+    public function rawRows(string $day): \Generator
+    {
+        yield from [];
+    }
+
+    public function beacon(string $id, int $leftMs, bool $engaged): bool
+    {
+        return false;
     }
 }
