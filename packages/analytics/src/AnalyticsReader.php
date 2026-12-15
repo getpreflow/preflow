@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics;
 
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\Engagement;
 use Preflow\Analytics\Store\VisitStats;
 use Preflow\Analytics\Work\FinaliseDays;
 use Preflow\Core\Context\Contexts;
@@ -74,7 +75,9 @@ final class AnalyticsReader
      *     previous_totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
      *     visitors_counted_per_day: true,
      *     note: string,
-     *     provisional_days: list<string>
+     *     provisional_days: list<string>,
+     *     engagement: array{measured_visits: int, visits: int, measured_share: float, duration_seconds: float, bounce_rate: float}|null,
+     *     previous_engagement: array{measured_visits: int, visits: int, measured_share: float, duration_seconds: float, bounce_rate: float}|null
      * }
      */
     public function summary(string $from, string $to): array
@@ -96,7 +99,9 @@ final class AnalyticsReader
      *         previous_totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
      *         visitors_counted_per_day: true,
      *         note: string,
-     *         provisional_days: list<string>
+     *         provisional_days: list<string>,
+     *         engagement: array{measured_visits: int, visits: int, measured_share: float, duration_seconds: float, bounce_rate: float}|null,
+     *         previous_engagement: array{measured_visits: int, visits: int, measured_share: float, duration_seconds: float, bounce_rate: float}|null
      *     },
      *     timeline: list<array{day: string, final: bool, visitors: array<string, int>, visits: array<string, int>, page_views: array<string, int>, not_found: int}>,
      *     previous_timeline: list<array{day: string, final: bool, visitors: array<string, int>, visits: array<string, int>, page_views: array<string, int>, not_found: int}>
@@ -138,7 +143,9 @@ final class AnalyticsReader
      *     previous_totals: array<string, array{visitors: int, visits: int, page_views: int}|int>,
      *     visitors_counted_per_day: true,
      *     note: string,
-     *     provisional_days: list<string>
+     *     provisional_days: list<string>,
+     *     engagement: array{measured_visits: int, visits: int, measured_share: float, duration_seconds: float, bounce_rate: float}|null,
+     *     previous_engagement: array{measured_visits: int, visits: int, measured_share: float, duration_seconds: float, bounce_rate: float}|null
      * }
      */
     private function summarised(string $from, string $to, string $previousFrom, string $previousTo, array $timeline, array $previous): array
@@ -158,7 +165,55 @@ final class AnalyticsReader
             'visitors_counted_per_day' => true,
             'note' => self::NOTE,
             'provisional_days' => $provisional,
+            'engagement' => $this->engaged($from, $to, $timeline),
+            'previous_engagement' => $this->engaged($previousFrom, $previousTo, $previous),
         ];
+    }
+
+    /**
+     * Time on page and bounces of the period's visitor visits, only from the visits the script
+     * measured (a visit without a beacon says nothing about time). null when the store cannot
+     * tell or no visit of the period is measured: zero would read as "everyone left at once".
+     * measured_share says how much of the period's visits the numbers rest on.
+     *
+     * @since 0.106.0
+     * @param list<DayTotals> $days
+     * @return array{measured_visits: int, visits: int, measured_share: float, duration_seconds: float, bounce_rate: float}|null
+     */
+    private function engaged(string $from, string $to, array $days): ?array
+    {
+        if (!$this->store instanceof Engagement) {
+            return null;
+        }
+        $engagement = $this->store->engagement($from, $to);
+        $measured = $engagement['measured_visits'];
+        if ($measured < 1) {
+            return null;
+        }
+        $visits = self::totals($days)['visitor']['visits'];
+
+        return [
+            'measured_visits' => $measured,
+            'visits' => $visits,
+            'measured_share' => $visits > 0 ? round(min(1, $measured / $visits), 3) : 0.0,
+            'duration_seconds' => round($engagement['duration_ms'] / $measured / 1000, 1),
+            'bounce_rate' => round($engagement['bounces'] / $measured, 3),
+        ];
+    }
+
+    /**
+     * Why suspected page views were suspected: their count per group of SignalGroups::GROUPS, in
+     * that order, every group present. A page view with signals of two groups counts in both, so
+     * the numbers do not add up to the suspected total. A store without Engagement answers [].
+     *
+     * @since 0.106.0
+     * @return array<string, int>
+     */
+    public function suspectedReasons(string $from, string $to): array
+    {
+        $this->length($from, $to);
+
+        return $this->store instanceof Engagement ? $this->store->signalGroups($from, $to) : [];
     }
 
     /**

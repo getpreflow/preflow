@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Tests;
 
 use Preflow\Analytics\AnalyticsReader;
+use Preflow\Analytics\Behaviour\SignalGroups;
+use Preflow\Analytics\Hit;
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\Beacons;
 
 /** The stats a site reads: period totals, the comparison period, the timeline and the lists. */
 final class AnalyticsReaderTest extends AnalyticsAppTestCase
@@ -28,6 +31,88 @@ final class AnalyticsReaderTest extends AnalyticsAppTestCase
     private static function zero(): array
     {
         return ['visitors' => 0, 'visits' => 0, 'page_views' => 0];
+    }
+
+    /** Records one counted row straight in the store; $leftMs null means the page never reported. */
+    private function row(string $visitor, int $at, ?int $leftMs = null, bool $engaged = false, string $class = 'visitor', array $signals = [], string $path = '/'): void
+    {
+        $store = $this->app()->container()->get(AnalyticsStore::class);
+        $id = bin2hex(random_bytes(16));
+        $store->record(new Hit(
+            day: '2026-11-10',
+            at: $at,
+            host: 'example.test',
+            path: $path,
+            query: '',
+            kind: 'html',
+            visitor: md5($visitor),
+            class: $class,
+            family: null,
+            agentKind: null,
+            botName: null,
+            signals: $signals,
+            userAgent: self::BROWSER,
+            referrer: null,
+            network: null,
+            asn: null,
+            browser: 'Chrome',
+            os: 'Mac',
+            device: 'desktop',
+            id: $id,
+            script: $leftMs !== null,
+        ));
+        if ($leftMs !== null) {
+            $this->assertInstanceOf(Beacons::class, $store);
+            $this->assertTrue($store->beacon($id, $leftMs, $engaged));
+        }
+    }
+
+    public function test_engagement_is_null_without_measured_visits(): void
+    {
+        $this->migrate();
+        $this->hitAt('2026-11-10 10:00', self::A);
+
+        $summary = $this->atTime('2026-11-20 12:00', fn () => $this->reader()->summary('2026-11-10', '2026-11-10'));
+
+        $this->assertArrayHasKey('engagement', $summary);
+        $this->assertNull($summary['engagement']);
+        $this->assertNull($summary['previous_engagement']);
+    }
+
+    public function test_engagement_shares_and_rates(): void
+    {
+        $this->migrate();
+        $t = self::zurich('2026-11-10 10:00')->getTimestamp();
+        // 10 visits: 4 measured (one bounce), 60 000 ms in all.
+        $this->row('a', $t, 20000, true);
+        $this->row('a', $t + 10, 10000, true);
+        $this->row('b', $t, 5000, false); // the bounce
+        $this->row('c', $t, 15000, true);
+        $this->row('d', $t, 10000, true);
+        foreach (['e', 'f', 'g', 'h', 'i', 'j'] as $visitor) {
+            $this->row($visitor, $t);
+        }
+
+        $engagement = $this->atTime('2026-11-20 12:00', fn () => $this->reader()->summary('2026-11-10', '2026-11-10'))['engagement'];
+
+        $this->assertSame(['measured_visits' => 4, 'visits' => 10, 'measured_share' => 0.4, 'duration_seconds' => 15.0, 'bounce_rate' => 0.25], $engagement);
+        $this->assertNull($this->atTime('2026-11-20 12:00', fn () => $this->reader()->overview('2026-11-10', '2026-11-10'))['summary']['previous_engagement']);
+    }
+
+    public function test_suspected_reasons_lists_every_group(): void
+    {
+        $this->migrate();
+        $t = self::zurich('2026-11-10 10:00')->getTimestamp();
+        $this->row('a', $t, null, false, 'suspected', ['ua:short', 'beh:volume']);
+        $this->row('b', $t, null, false, 'suspected', ['net:dc:Cloud']);
+
+        $reasons = $this->atTime('2026-11-20 12:00', fn () => $this->reader()->suspectedReasons('2026-11-10', '2026-11-10'));
+
+        $this->assertSame(array_keys(SignalGroups::GROUPS), array_keys($reasons));
+        $this->assertSame(1, $reasons['user_agent']);
+        $this->assertSame(1, $reasons['volume']);
+        $this->assertSame(1, $reasons['datacenter']);
+        $this->assertSame(0, $reasons['swarm']);
     }
 
     public function test_summary_sums_daily_visitors_and_says_so(): void

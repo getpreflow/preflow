@@ -7,6 +7,7 @@ namespace Preflow\Analytics\Tests\Http;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Preflow\Analytics\AnalyticsReader;
+use Preflow\Analytics\Behaviour\SignalGroups;
 use Preflow\Analytics\Tests\AnalyticsAppTestCase;
 use Preflow\Auth\Access\Access;
 use Preflow\Auth\Access\PermissionResolver;
@@ -102,6 +103,7 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
             '/api/analytics/ai' . $range => [$reader->aiAgents(self::FROM, self::TO), $period],
             '/api/analytics/bots' . $range . '&limit=3' => [$reader->bots(self::FROM, self::TO, 3), $period],
             '/api/analytics/not-found' . $range => [$reader->notFound(self::FROM, self::TO), $period + $perDay],
+            '/api/analytics/suspected' . $range => [$reader->suspectedReasons(self::FROM, self::TO), $period],
         ];
         foreach ($routes as $path => [$data, $meta]) {
             $response = $this->get($path, 'viewer@example.test');
@@ -120,6 +122,40 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
         $summary = self::json($this->get('/api/analytics/summary', 'viewer@example.test'))['data'];
         [$from, $to] = $reader->range(null, null);
         $this->assertSame(['from' => $from, 'to' => $to], $summary['period']);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_suspected_route_answers_the_reader(): void
+    {
+        $app = $this->on();
+        $range = '?from=' . self::FROM . '&to=' . self::TO;
+
+        $data = self::json($this->get('/api/analytics/suspected' . $range, 'viewer@example.test'))['data'];
+
+        $this->assertSame(array_keys(SignalGroups::GROUPS), array_keys($data));
+        $this->assertSame($app->container()->get(AnalyticsReader::class)->suspectedReasons(self::FROM, self::TO), $data);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_summary_carries_engagement(): void
+    {
+        $this->on();
+        $this->hitAt('2026-01-10 10:00');
+
+        $data = self::json($this->get('/api/analytics/summary?from=' . self::FROM . '&to=' . self::TO, 'viewer@example.test'))['data'];
+
+        $this->assertArrayHasKey('engagement', $data);
+        $this->assertNull($data['engagement']);
+        $this->assertArrayHasKey('previous_engagement', $data);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_suspected_route_needs_analytics_view(): void
+    {
+        $this->on();
+
+        $this->assertSame(401, $this->get('/api/analytics/suspected')->getStatusCode());
+        $this->assertSame(403, $this->get('/api/analytics/suspected', 'editor@example.test')->getStatusCode());
     }
 
     #[RunInSeparateProcess]
@@ -164,7 +200,7 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
     public function test_401_signed_out_403_without_permission(): void
     {
         $this->on();
-        foreach (['summary', 'timeline', 'pages', 'ai', 'bots', 'not-found', 'entry-pages', 'exit-pages', 'devices'] as $route) {
+        foreach (['summary', 'timeline', 'pages', 'ai', 'bots', 'not-found', 'entry-pages', 'exit-pages', 'devices', 'suspected'] as $route) {
             $signedOut = $this->get('/api/analytics/' . $route);
             $this->assertSame(401, $signedOut->getStatusCode(), $route);
             $this->assertStringStartsWith('application/json', $signedOut->getHeaderLine('Content-Type'));

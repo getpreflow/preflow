@@ -17,7 +17,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * Answers the analytics routes (AnalyticsRoutes) with Json::data() of what AnalyticsReader
  * answers. The query takes from and to (Y-m-d; by default the last 30 days ending today), and
  * pages also class, family, limit and offset, entry-pages and exit-pages limit and offset,
- * devices dimension (device, browser or os) and limit, bots and not-found also limit. The lists carry
+ * devices dimension (device, browser or os) and limit, bots and not-found also limit; suspected answers the period only. The lists carry
  * the period in meta; pages and not-found also say that visitors are counted per day.
  *
  * Who asks must hold analytics.view: nobody signed in gets 401, someone signed in without it 403.
@@ -111,6 +111,12 @@ final class AnalyticsController
             $this->reader->notFound($from, $to, self::int($query, 'limit') ?? 20),
             self::period($from, $to) + self::perDay(),
         ]);
+    }
+
+    /** Why suspected page views were suspected, per signal group (AnalyticsReader::suspectedReasons()). @since 0.106.0 */
+    public function suspected(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->answer($request, fn (string $from, string $to): array => [$this->reader->suspectedReasons($from, $to), self::period($from, $to)]);
     }
 
     /**

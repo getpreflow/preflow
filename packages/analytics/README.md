@@ -1,7 +1,8 @@
 # preflow/analytics
 
 Counts the visits to your site on the server, so you can answer "how many people came, and what
-did the machines read?" without a cookie, a script in the page or a stored IP address.
+did the machines read?" without a cookie or a stored IP address. A small script that measures time
+on page is optional and off by default.
 
 ## The problem it solves
 
@@ -125,6 +126,76 @@ say who they are, and does not claim to find the ones that do not.
 Add agents the shipped list does not know with `ai_agents`, and network names with
 `datacenter_names`.
 
+## The page script (optional)
+
+Without it the package counts page views and visits, but cannot tell how long anyone stayed. Turn
+it on to get duration and bounce rate:
+
+```php
+// config/analytics.php
+return ['enabled' => true, 'script' => true];
+```
+
+Then print the tag once in your layout, before `</body>` or in `<head>`:
+
+```twig
+{{ analytics_script() }}
+```
+
+What it sends: `left`, the milliseconds the page was visible (at most 30 minutes), and `engaged`,
+whether the person scrolled, pressed a key, clicked or touched the page. It sends them once, when the page is hidden or left, with
+`sendBeacon` to `/--analytics/event`, together with a token that works once.
+
+What it never does: set a cookie, use `localStorage`, `sessionStorage` or IndexedDB, read the
+page's content, or count. A page view without the script is still a page view; the script only
+adds time to a row that already exists. The tag prints only on responses that are counted, so
+staff and excluded paths get none.
+
+Two things to know:
+
+- Each page carries its own token, so a CDN or shared cache in front of your HTML must not cache
+  the pages. The package's own page cache is safe: it fills the token in on every request.
+- The script is a separate file, served from your own domain (`/--analytics/script.js`). The tag
+  carries the request's CSP nonce when there is one.
+
+A visit is **measured** when the script reported for one of its pages. The reader says how large a
+share of the visits that is (`measured_share`), because duration and bounce rate only describe the
+measured ones. A **bounce** is a measured visit of one page that the person did not engage with.
+
+## Behaviour checks
+
+Some clients look like a browser but do not act like a person. After a day ends, and when you run
+`analytics:rescore`, five checks look at how each visitor-day behaved and move it from `visitor` to
+`suspected`. A check only ever moves `visitor` rows; `ai` and `bot` rows are never touched, and one
+page view alone is never evidence (apart from `swarm`, which looks across many visitors).
+
+| Signal | Check | Default |
+|---|---|---|
+| `beh:volume` | more page views than this in one day | `150` |
+| `beh:timing` | a visit of at least `views` page views whose gaps are very even or very short | `['views' => 10, 'median_gap' => 2.0, 'spread' => 0.10]` |
+| `beh:crawl` | this many different pages, none twice, none reached by a link on the site | `40` |
+| `beh:no_script` | this many pages sent with the script and not one report came back | `8` |
+| `beh:swarm` | one user agent made up almost only of single-page visitors without a referrer | `['visitor_days' => 30, 'share' => 0.9]` |
+
+```php
+'behaviour' => [
+    'volume' => 300,     // raise one threshold
+    'swarm' => null,     // turn one check off
+],
+// 'behaviour' => false, // turn all of them off
+```
+
+You name only what you change; the rest keeps its default. `no_script` only has something to judge
+with `script` on. A check cannot move a row without a reason: every move is written to the row as
+its signal.
+
+Preview a change before it counts: `preflow analytics:rescore 2026-12-01 2026-12-07 --dry-run`
+prints, per day, how many visitor-days and page views would move to suspected per check, how many
+would move back to visitor, and the rows classed again, and writes nothing.
+
+The user agent signals are `ua:declared` (a client that says it is a crawler), `ua:lib` (an HTTP
+library) and `ua:short` (a very short user agent). A declared crawler or library is now a `bot`.
+
 ## Days
 
 A day is the date in the analytics timezone. Its totals grow as requests come in. Two hours
@@ -167,6 +238,8 @@ Every key, with its default:
 | `lists_dir` | `'storage/analytics/lists'` | Where downloaded network lists are kept. |
 | `ai_agents` | `[]` | More AI agent tokens: `'Token' => ['family' => 'Name', 'kind' => 'crawler']` (or `'user'`). |
 | `datacenter_names` | `[]` | More network names that mark a datacenter. |
+| `script` | `false` | The optional page script that measures time on page, see below. |
+| `behaviour` | see below | Thresholds of the behaviour checks. `false` turns all of them off. |
 
 ## Reading the stats in PHP
 
@@ -188,6 +261,7 @@ $devices  = $reader->devices($from, $to, 'browser');  // 'device' (default), 'br
 $agents   = $reader->aiAgents($from, $to);
 $bots     = $reader->bots($from, $to);
 $missing  = $reader->notFound($from, $to);
+$why      = $reader->suspectedReasons($from, $to);    // suspected page views per signal group
 ```
 
 What to know about the numbers:
@@ -201,6 +275,16 @@ What to know about the numbers:
 - **`overview()`** answers `summary` together with `timeline` and `previous_timeline` (the
   previous period's days), from one read. Use it when a page shows the totals and a chart of both
   periods (Folio's Analytics page does), instead of `summary()` plus two `timeline()` calls.
+- **`engagement`** (in `summary()` and `overview()['summary']`, and `previous_engagement` for the
+  comparison period) is `null` when the store cannot measure or no visit of the period is
+  measured. Otherwise it has `measured_visits`, `visits` (the period's visitor visits, the number
+  in `totals`), `measured_share` (0 to 1), `duration_seconds` (mean per measured visit) and
+  `bounce_rate` (0 to 1, of the measured visits). Read the rates together with the share: with few
+  visits measured they are a hint, not a count.
+- **`suspectedReasons()`** answers, per group, how many suspected page views have a signal of it:
+  `datacenter`, `headers`, `user_agent`, `volume`, `timing`, `crawl`, `no_script`, `swarm`. All
+  keys are always there. A page view can have signals of two groups, so the numbers add up to
+  more than the suspected total. A store that cannot tell answers `[]`.
 - **`AnalyticsReader::change($now, $before)`** gives the change in percent, rounded to one
   decimal, or `null` when `$before` is 0 (show "new", not a percentage).
 - **`entryPages()`, `exitPages()` and `devices()`** count the visitor class only. A visit is one
@@ -231,11 +315,12 @@ the last 30 days ending today).
 | `/api/analytics/ai` | declared AI agents by family and kind | |
 | `/api/analytics/bots` | known bots | `limit` (20) |
 | `/api/analytics/not-found` | pages that answered not found to visitors | `limit` (20) |
+| `/api/analytics/suspected` | suspected page views per reason group (`suspectedReasons()`) | |
 
 The list routes (`timeline`, `pages`, `entry-pages`, `exit-pages`, `devices`, `ai`, `bots`,
-`not-found`) carry the period in `meta`;
+`not-found`, `suspected`) carry the period in `meta`;
 `pages`, `devices` and `not-found`, which count visitors, also carry
-`visitors_counted_per_day` and the note; `entry-pages` and `exit-pages` count visits and don't. `summary` has them in its data. A bad query answers 422 with the reason; a limit is 1 to 100.
+`visitors_counted_per_day` and the note; `entry-pages` and `exit-pages` count visits and don't. `summary` has them in its data, and so does `engagement`. A bad query answers 422 with the reason; a limit is 1 to 100.
 
 Nobody signed in gets 401, whatever the auth config says: the stats are never public. Someone
 signed in without `analytics.view` gets 403.
@@ -260,6 +345,29 @@ A resolver is a plain call to the reader. With any GraphQL library, a field reso
 },
 ```
 
+Engagement and the reasons are the same kind of call:
+
+```php
+'analyticsEngagement' => static function (array $args) use ($container, $access): ?array {
+    if (!$access->can('analytics.view')) {
+        throw new \RuntimeException('Not allowed.');
+    }
+    $reader = $container->get(AnalyticsReader::class);
+    [$from, $to] = $reader->range($args['from'] ?? null, $args['to'] ?? null);
+
+    return $reader->summary($from, $to)['engagement'];
+},
+'analyticsSuspectedReasons' => static function (array $args) use ($container, $access): array {
+    if (!$access->can('analytics.view')) {
+        throw new \RuntimeException('Not allowed.');
+    }
+    $reader = $container->get(AnalyticsReader::class);
+    [$from, $to] = $reader->range($args['from'] ?? null, $args['to'] ?? null);
+
+    return $reader->suspectedReasons($from, $to);
+},
+```
+
 The reader does not check who asks: the resolver does, as above.
 
 ## In Folio
@@ -270,8 +378,8 @@ migrated first (`php preflow migrate`); the screen says so in one line when it i
 
 Every number on the screen comes from an `AnalyticsReader` call, so a REST client or a GraphQL
 resolver sees the same. The screen shows visitors over time with the previous period, top pages, entry
-and exit pages, devices, AI agents and bots. It does not show sources yet (release 3) or duration and
-bounce rate (they need the script that comes after).
+and exit pages, devices, AI agents and bots. It does not show sources yet (release 3). Duration, bounce rate and the
+suspected reasons are in the reader; the screen shows them in a later release.
 
 Schema 2, which stores entry pages, exit pages and devices, is made by `preflow migrate`. It also fills
 past days that still have raw rows; older days stay without these three lists.
