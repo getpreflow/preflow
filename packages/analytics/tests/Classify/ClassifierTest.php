@@ -192,12 +192,20 @@ final class ClassifierTest extends TestCase
     /** A short user agent that names nothing is only a hint: suspected, signal ua:short (not ua:lib). */
     public function test_short_unknown_ua_stays_suspected_with_ua_short(): void
     {
-        foreach (['Spiderworld-LAB', 'SiteLinkDiscovery/0.1', 'Mozilla/5.0 (X11)'] as $ua) {
+        foreach (['Spiderworld-LAB', 'FetchThing/1', 'Mozilla/5.0 (X11)'] as $ua) {
             $c = $this->classify($ua);
             $this->assertSame('suspected', $c->class, $ua);
             $this->assertContains('ua:short', $c->signals, $ua);
             $this->assertNotContains('ua:lib', $c->signals, $ua);
         }
+    }
+
+    /** 21 characters is not short: with browser headers it carries no ua:* signal and stays a visitor. */
+    public function test_ua_of_twenty_one_characters_is_not_short(): void
+    {
+        $c = $this->classify('SiteLinkDiscovery/0.1');
+        $this->assertSame('visitor', $c->class);
+        $this->assertSame([], $c->signals);
     }
 
     public function test_real_browser_is_unchanged(): void

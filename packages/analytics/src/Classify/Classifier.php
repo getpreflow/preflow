@@ -41,9 +41,9 @@ final class Classifier
 
     /**
      * A user agent shorter than this names nothing a browser would: every real browser sends
-     * 60 characters or more. 25 (not 20) so a bare "Name/0.1" token of 21 characters counts.
+     * 60 characters or more.
      */
-    private const int SHORT = 25;
+    private const int SHORT = 20;
 
     private readonly DeviceDetector $detector;
 
