@@ -11,7 +11,8 @@ namespace Preflow\Analytics\Classify;
  * - $family and $agentKind (crawler or user) for an AI agent; $botName for a known bot, or the
  *   AI agent's name DeviceDetector gave;
  * - $signals: every signal found, also those of the classes after the one that won (ai:GPTBot,
- *   dd:Googlebot, ua:headless, ua:empty, net:dc:<name>, hdr:no-lang, hdr:no-accept, ua:lib), so a
+ *   dd:Googlebot, ua:headless, ua:empty, net:dc:<name>, hdr:no-lang, hdr:no-accept, ua:declared, ua:lib for an HTTP library, ua:short for a very short
+ *   user agent), so a
  *   re-score of the stored row knows what the request carried;
  * - $browser, $os and $device as DeviceDetector read them (null for a bot or when unknown).
  *

@@ -9,7 +9,8 @@ namespace Preflow\Analytics\Classify;
  * signal ua:<name>) and a class:
  *
  * - bot: the client names itself as a bot or tool (an automated browser, a monitoring service,
- *   a chat link preview, a contact address in the user agent);
+ *   a chat link preview, a contact address in the user agent, or a "+http://" address or
+ *   "compatible; Name/1.0; http..." comment that declares a crawler, rule "declared");
  * - suspected: an outdated or forged browser (old Internet Explorer, Windows, macOS or Opera,
  *   a Chrome user agent missing what every Chrome sends, client hints sent as the user agent, …):
  *   often a script, but it does not say so.
@@ -46,6 +47,10 @@ final readonly class UserAgentRules
         if ($bot !== null) {
             return ['rule' => $bot, 'name' => $bot, 'class' => 'bot'];
         }
+        $declared = self::declaredName($userAgent);
+        if ($declared !== null) {
+            return ['rule' => 'declared', 'name' => $declared, 'class' => 'bot'];
+        }
         $suspected = self::suspectedRule($userAgent, $mobileApp);
 
         return $suspected === null ? null : ['rule' => $suspected, 'name' => null, 'class' => 'suspected'];
@@ -64,6 +69,32 @@ final readonly class UserAgentRules
             str_contains($ua, 'chatlyio') || str_contains($ua, 'Slackbot') => 'chat-preview',
             default => null,
         };
+    }
+
+    /**
+     * A crawler that declares itself: a "+http://" or "+https://" contact address, or an
+     * "compatible; Name/1.0; ...http..." comment. Its name is the product token without the
+     * version: the one after "compatible;", else the first Name/version of the user agent that is
+     * not Mozilla. Null when the user agent declares nothing, or declares no name.
+     */
+    private static function declaredName(string $ua): ?string
+    {
+        $compatible = preg_match('/compatible;\s*([^\/;\s()]+)\/[^;)\s]*[^)]*http/i', $ua, $m) === 1;
+        if (!$compatible && !str_contains($ua, '+http://') && !str_contains($ua, '+https://')) {
+            return null;
+        }
+        if ($compatible) {
+            return $m[1];
+        }
+        if (preg_match_all('/(?<![\w.-])([A-Za-z][\w.-]*)\/\d[\w.]*/', $ua, $tokens) > 0) {
+            foreach ($tokens[1] as $token) {
+                if (strcasecmp($token, 'Mozilla') !== 0) {
+                    return $token;
+                }
+            }
+        }
+
+        return null;
     }
 
     /** Outdated or forged browsers. */

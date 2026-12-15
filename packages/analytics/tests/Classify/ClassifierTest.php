@@ -141,16 +141,70 @@ final class ClassifierTest extends TestCase
         $this->assertSame('bot', $this->classify('Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 6.1) HeadlessChrome/1.0')->class);
     }
 
-    public function test_curl_is_suspected(): void
+    public function test_declared_crawler_is_a_bot_named_by_its_product_token(): void
     {
-        foreach (['curl/8.4.0', 'python-requests/2.31.0', 'Go-http-client/1.1', 'okhttp/4.9.3', 'Java/17.0.2'] as $ua) {
+        $c = $this->classify('Mozilla/5.0 (compatible; ibou-search/1.0; +https://ibou.example/bot)');
+        $this->assertSame('bot', $c->class);
+        $this->assertSame('ibou-search', $c->botName);
+        $this->assertContains('ua:declared', $c->signals);
+    }
+
+    public function test_declared_crawler_without_compatible_comment(): void
+    {
+        $c = $this->classify('SiteCheck/2.3 (+http://check.example/about)');
+        $this->assertSame('bot', $c->class);
+        $this->assertSame('SiteCheck', $c->botName);
+        $this->assertContains('ua:declared', $c->signals);
+    }
+
+    public function test_known_bot_keeps_its_name(): void
+    {
+        $c = $this->classify('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)');
+        $this->assertSame('bot', $c->class);
+        $this->assertSame('Googlebot', $c->botName, "DeviceDetector's name, not the token rule's");
+    }
+
+    public function test_ai_agent_wins_over_declared(): void
+    {
+        $c = $this->classify('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)');
+        $this->assertSame('ai', $c->class);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function libraries(): iterable
+    {
+        yield 'curl' => ['curl/8.4.0', 'curl'];
+        yield 'python-requests' => ['python-requests/2.31.0', 'python-requests'];
+        yield 'go' => ['Go-http-client/1.1', 'go-http-client'];
+        yield 'okhttp' => ['okhttp/4.12.0', 'okhttp'];
+    }
+
+    /** An HTTP library says what it is: a script, so a bot (it used to be only suspected). */
+    #[DataProvider('libraries')]
+    public function test_libraries_are_bots_named_after_the_library(string $ua, string $name): void
+    {
+        $c = $this->classify($ua);
+        $this->assertSame('bot', $c->class, $ua);
+        $this->assertSame($name, $c->botName, $ua);
+        $this->assertContains('ua:lib', $c->signals, $ua);
+    }
+
+    /** A short user agent that names nothing is only a hint: suspected, signal ua:short (not ua:lib). */
+    public function test_short_unknown_ua_stays_suspected_with_ua_short(): void
+    {
+        foreach (['Spiderworld-LAB', 'SiteLinkDiscovery/0.1', 'Mozilla/5.0 (X11)'] as $ua) {
             $c = $this->classify($ua);
             $this->assertSame('suspected', $c->class, $ua);
-            $this->assertContains('ua:lib', $c->signals, $ua);
+            $this->assertContains('ua:short', $c->signals, $ua);
+            $this->assertNotContains('ua:lib', $c->signals, $ua);
         }
-        $short = $this->classify('Mozilla/5.0 (X11)');
-        $this->assertSame('suspected', $short->class);
-        $this->assertContains('ua:lib', $short->signals, 'shorter than 20 characters');
+    }
+
+    public function test_real_browser_is_unchanged(): void
+    {
+        $c = $this->classify(self::CHROME);
+        $this->assertSame('visitor', $c->class);
+        $this->assertSame([], array_values(array_filter($c->signals, static fn (string $s): bool => str_starts_with($s, 'ua:'))));
     }
 
     public function test_datacenter_network_is_suspected_unless_declared(): void

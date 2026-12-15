@@ -14,12 +14,14 @@ use DeviceDetector\DeviceDetector;
  * 1. ai: the user agent holds a token of AiAgents (signal ai:<token>), or DeviceDetector puts it
  *    in one of its AI categories (family "Other AI", kind crawler; signal dd:<name>);
  * 2. bot: DeviceDetector names a bot (dd:<name>), a bot rule of UserAgentRules matches (a client
- *    that names itself as a bot or tool, ua:<rule>), or the user agent is empty (ua:empty);
+ *    that names itself as a bot or tool, or declares itself a crawler with a contact address,
+ *    ua:<rule>), the user agent is an HTTP library such as curl that DeviceDetector did not name
+ *    as a bot (ua:lib, named after the library: it says it is a script), or it is empty
+ *    (ua:empty);
  * 3. suspected: a suspected rule of UserAgentRules matches (an outdated or forged browser,
  *    ua:<rule>), the network is a datacenter (net:dc:<name>), Accept-Language is missing
  *    (hdr:no-lang), Accept is missing (hdr:no-accept), or the user agent is implausible: shorter
- *    than 20 characters, or an HTTP library such as curl that DeviceDetector did not name as a
- *    bot (ua:lib);
+ *    than 20 characters and naming nothing (ua:short);
  * 4. visitor: everything else.
  *
  * Every signal found is kept, also those of the classes after the winner, so a re-score can
@@ -36,6 +38,12 @@ final class Classifier
 {
     /** User agents of HTTP libraries, matched without case. */
     private const string LIBRARIES = '#(?:curl/|python-requests|python-urllib|Go-http-client|Java/|okhttp|libwww-perl|Wget/|axios/|node-fetch|aiohttp|httpx)#i';
+
+    /**
+     * A user agent shorter than this names nothing a browser would: every real browser sends
+     * 60 characters or more. 25 (not 20) so a bare "Name/0.1" token of 21 characters counts.
+     */
+    private const int SHORT = 25;
 
     private readonly DeviceDetector $detector;
 
@@ -62,6 +70,9 @@ final class Classifier
         $this->detector->parse();
         $bot = $this->detector->isBot() ? $this->detector->getBot() : null;
         $botName = is_array($bot) && is_string($bot['name'] ?? null) && $bot['name'] !== '' ? $bot['name'] : null;
+        // DeviceDetector's catch-all for any user agent with "bot" or a URL in it; it names nothing,
+        // so a declared product token may give the better name.
+        $generic = $botName === 'Generic Bot';
         $client = $this->detector->getClient();
         $clientType = is_array($client) && is_string($client['type'] ?? null) ? $client['type'] : null;
         $clientName = is_array($client) ? ($client['name'] ?? null) : null;
@@ -92,9 +103,16 @@ final class Classifier
             $signals[] = 'ua:empty';
         }
         $botRule = $rule !== null && $rule['class'] === 'bot';
-        if ($class === null && ($bot !== null || $botRule || $userAgent === '')) {
+        $library = null;
+        if ($userAgent !== '' && $bot === null) {
+            $library = self::library($userAgent, $clientType, $clientName);
+            if ($library !== null) {
+                $signals[] = 'ua:lib';
+            }
+        }
+        if ($class === null && ($bot !== null || $botRule || $library !== null || $userAgent === '')) {
             $class = 'bot';
-            $name = $botName ?? ($botRule ? $rule['name'] : null);
+            $name = ($generic && $botRule ? null : $botName) ?? ($botRule ? $rule['name'] : $library);
         }
 
         // 3. suspected
@@ -109,9 +127,8 @@ final class Classifier
                 $suspected = true;
             }
         }
-        if ($userAgent !== '' && $bot === null
-            && (strlen($userAgent) < 20 || $clientType === 'library' || preg_match(self::LIBRARIES, $userAgent) === 1)) {
-            $signals[] = 'ua:lib';
+        if ($userAgent !== '' && $bot === null && $library === null && !$botRule && strlen($userAgent) < self::SHORT) {
+            $signals[] = 'ua:short';
             $suspected = true;
         }
         if ($class === null) {
@@ -128,6 +145,24 @@ final class Classifier
             os: $bot === null ? self::known($this->detector->getOs('name')) : null,
             device: $bot === null ? self::known($this->detector->getDeviceName()) : null,
         );
+    }
+
+    /**
+     * The library's name when the user agent is an HTTP library: the token LIBRARIES matched,
+     * lowercased without a trailing "/" (curl, python-requests, go-http-client), else
+     * DeviceDetector's client name when it typed the client a library. Null when it is none.
+     * The token comes first so one library has one name however DeviceDetector spells it.
+     */
+    private static function library(string $userAgent, ?string $clientType, mixed $clientName): ?string
+    {
+        if (preg_match(self::LIBRARIES, $userAgent, $m) === 1) {
+            return rtrim(strtolower($m[0]), '/');
+        }
+        if ($clientType === 'library') {
+            return is_string($clientName) && $clientName !== '' ? $clientName : 'library';
+        }
+
+        return null;
     }
 
     private static function present(mixed $value): bool
