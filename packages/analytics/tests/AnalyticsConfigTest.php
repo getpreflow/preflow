@@ -35,4 +35,32 @@ final class AnalyticsConfigTest extends TestCase
             }
         }
     }
+
+    public function test_behaviour_config_rejects_unknown_and_null_keys_naming_the_key(): void
+    {
+        $cases = [
+            'volum' => ['behaviour' => ['volum' => 100]],
+            'median_gapp' => ['behaviour' => ['timing' => ['median_gapp' => 1.0]]],
+            'share_x' => ['behaviour' => ['swarm' => ['share_x' => 0.5]]],
+            'timing views' => ['behaviour' => ['timing' => ['views' => null]]],
+            'swarm share' => ['behaviour' => ['swarm' => ['share' => null]]],
+        ];
+        foreach ($cases as $key => $config) {
+            try {
+                AnalyticsConfig::from($config, '/site');
+                $this->fail("{$key} was accepted");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($key, $e->getMessage());
+            }
+        }
+    }
+
+    public function test_a_top_level_null_turns_one_check_off(): void
+    {
+        $behaviour = AnalyticsConfig::from(['behaviour' => ['no_script' => null, 'swarm' => null]], '/site')->behaviour;
+
+        $this->assertNull($behaviour->noScript);
+        $this->assertNull($behaviour->swarm);
+        $this->assertSame(150, $behaviour->volume);
+    }
 }

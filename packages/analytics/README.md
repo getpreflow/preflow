@@ -157,6 +157,11 @@ Two things to know:
   the pages. The package's own page cache is safe: it fills the token in on every request.
 - The script is a separate file, served from your own domain (`/--analytics/script.js`). The tag
   carries the request's CSP nonce when there is one.
+- Content blockers and privacy filter lists may block `/--analytics/script.js`. A blocked script
+  leaves a page that printed its token without a beacon. With the script on, the `no_script`
+  check can then move a person who uses a blocker and reads 8 or more pages a day. After you turn
+  the script on, run `preflow analytics:rescore <from> <to> --dry-run` over a few days, and set
+  `'no_script' => null` if the check moves real people.
 
 A visit is **measured** when the script reported for one of its pages. The reader says how large a
 share of the visits that is (`measured_share`), because duration and bounce rate only describe the
@@ -189,6 +194,13 @@ You name only what you change; the rest keeps its default. `no_script` only has 
 with `script` on. A check cannot move a row without a reason: every move is written to the row as
 its signal.
 
+Two checks can be wrong about real people, so look before you trust them. If a blocker stops the
+script, `no_script` sees pages without a beacon (see "The page script"). And `swarm` can mistake a
+crowd of real people for one client: frozen user agents (iOS Safari, Chrome with a reduced user
+agent) plus clicks without a referrer from a newsletter or a messaging app look like many
+one-page visitors of one client. Use the dry run, and raise the `swarm` values or set it to `null`
+if it moves real people.
+
 Preview a change before it counts: `preflow analytics:rescore 2026-12-01 2026-12-07 --dry-run`
 prints, per day, how many visitor-days and page views would move to suspected per check, how many
 would move back to visitor, and the rows classed again, and writes nothing.
@@ -200,7 +212,7 @@ library) and `ua:short` (a very short user agent). A declared crawler or library
 
 A day is the date in the analytics timezone. Its totals grow as requests come in. Two hours
 after the day ends, `pages:work` finalises it: the totals are rebuilt from the raw rows, the day
-is marked final and its salt is deleted. `pages:work` also deletes raw rows older than
+is scored with the behaviour checks and marked final, and its salt is deleted. `pages:work` also deletes raw rows older than
 `retention_days`, but never those of a day that is still open.
 
 A day is **provisional** while its numbers may still change. A day without any hit is final once
@@ -216,8 +228,9 @@ its end plus 2 hours has passed. A date in the future comes back as a provisiona
   SQLite file a request counted during the import cannot write (it is not counted, and one
   warning is logged).
 - `preflow analytics:rescore <from> [<to>]` (days as `YYYY-MM-DD`) classes the raw rows of those
-  days again with the current lists and rules, then rebuilds their totals. A final day stays
-  final. If any day of the range has lost its raw rows to pruning, nothing is re-scored and the
+  days again with the current lists and rules, scores them with the current behaviour checks,
+  then rebuilds their totals. A final day stays final. Add `--dry-run` to see what would move
+  (including a `visitor page views: <now> → <after>` line per day) and change nothing. If any day of the range has lost its raw rows to pruning, nothing is re-scored and the
   command names the days. The IP is never stored, so a row keeps the network it had: it becomes a
   datacenter only when its stored network name matches a datacenter name now.
 - `preflow analytics:prune` deletes old raw rows now, by the same rule as `pages:work`.
@@ -383,8 +396,10 @@ with a line saying how many visits were measured, and a "Why suspected" panel wi
 suspected requests; these come from the reader's `engagement` and `suspectedReasons()`. It does not show
 sources yet (release 3).
 
-Schema 2, which stores entry pages, exit pages and devices, is made by `preflow migrate`. It also fills
-past days that still have raw rows; older days stay without these three lists.
+Schema 2 stores entry pages, exit pages and devices; schema 3 stores duration, bounces and the
+"Why suspected" groups. Both are made by `preflow migrate`. Migrating rebuilds the final days that still
+have raw rows, so they get the new data. Older days, whose raw rows are gone, have no duration, bounce or
+Why-suspected data and stay without it.
 
 ## Permissions
 

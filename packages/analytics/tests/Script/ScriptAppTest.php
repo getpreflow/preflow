@@ -21,6 +21,7 @@ use Preflow\Core\Container\ServiceProvider;
 use Preflow\Core\Http\NonPublicPaths;
 use Preflow\Core\Throttle\Throttle;
 use Preflow\Testing\AuthTestHelpers;
+use Preflow\Testing\ChecksFrameBalance;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -35,6 +36,7 @@ use Psr\Log\AbstractLogger;
 final class ScriptAppTest extends AnalyticsAppTestCase
 {
     use AuthTestHelpers;
+    use ChecksFrameBalance;
 
     private const string KEY = 'analytics-app-test-key-0123456789abcdef';
     private const string CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';

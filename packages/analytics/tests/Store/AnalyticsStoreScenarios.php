@@ -816,6 +816,27 @@ trait AnalyticsStoreScenarios
         $this->assertSame(['measured_visits' => 6, 'bounces' => 2, 'duration_ms' => 19800], $store->engagement('2026-11-29', self::DAY));
     }
 
+    public function test_rebuilding_a_final_day_keeps_it_final_and_fills_engagement_and_signal_groups(): void
+    {
+        $store = $this->store();
+        $this->recordEngagement($store);
+        $this->recordSuspects($store);
+        $engagement = $store->engagement(self::DAY, self::DAY);
+        $groups = $store->signalGroups(self::DAY, self::DAY);
+        $this->assertGreaterThan(0, $engagement['measured_visits']);
+        $store->finalise(self::DAY);
+        // The day as an older release left it: final, without engagement or signal-group totals.
+        $store->db()->execute('UPDATE analytics_days SET measured_visits = 0, bounces = 0, duration_ms = 0 WHERE day = ?', [self::DAY]);
+        $store->db()->execute('DELETE FROM analytics_signal_days WHERE day = ?', [self::DAY]);
+        $this->assertSame(0, array_sum($store->signalGroups(self::DAY, self::DAY)));
+
+        $store->rebuild(self::DAY);
+
+        $this->assertTrue($store->days(self::DAY, self::DAY)[0]->final, 'a rebuilt final day stays final');
+        $this->assertSame($engagement, $store->engagement(self::DAY, self::DAY));
+        $this->assertSame($groups, $store->signalGroups(self::DAY, self::DAY));
+    }
+
     /** @param list<string> $signals */
     private function suspected(SqlAnalyticsStore $store, string $visitor, array $signals, string $class = 'suspected', string $kind = 'html', string $day = self::DAY, int $base = self::T0): void
     {

@@ -134,6 +134,31 @@ final class RescoreCommandTest extends AnalyticsAppTestCase
         $this->assertSame(array_fill(0, 4, '[]'), $signals, 'no beh:* left');
     }
 
+    public function test_visitor_page_views_line_is_the_same_in_a_dry_run_and_what_the_real_run_leaves(): void
+    {
+        $this->finalisedWithoutBehaviour();
+        $this->assertSame(4, $this->day('2026-11-27')->pageViews['visitor']);
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => self::VOLUME_2]);
+
+        [$code, $dry] = $this->rescore(['2026-11-27', '--dry-run']);
+        $this->assertSame(0, $code, $dry);
+        $this->assertStringContainsString("  visitor page views: 4 → 1\n", $dry);
+        $this->assertSame(4, $this->day('2026-11-27')->pageViews['visitor'], 'the dry run changed nothing');
+
+        [$code, $real] = $this->rescore(['2026-11-27']);
+        $this->assertSame(0, $code, $real);
+        $this->assertStringContainsString("  visitor page views: 4 → 1\n", $real);
+        $this->assertSame(1, $this->day('2026-11-27')->pageViews['visitor']);
+
+        // Back the other way: behaviour off moves the three page views back.
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => false]);
+        [, $dry] = $this->rescore(['2026-11-27', '--dry-run']);
+        $this->assertStringContainsString("  visitor page views: 1 → 4\n", $dry);
+        [, $real] = $this->rescore(['2026-11-27']);
+        $this->assertStringContainsString("  visitor page views: 1 → 4\n", $real);
+        $this->assertSame(4, $this->day('2026-11-27')->pageViews['visitor']);
+    }
+
     public function test_dry_run_shows_rows_classed_again_and_changes_nothing(): void
     {
         // A library's request stored as suspected, as a release before ua:lib stored it.

@@ -46,6 +46,12 @@ final readonly class BehaviourConfig
         if (!is_array($value)) {
             throw new \InvalidArgumentException('config/analytics.php behaviour must be an array or false.');
         }
+        // A misspelt key would otherwise leave its check on at the default while the owner thinks it changed.
+        foreach (array_keys($value) as $key) {
+            if (!in_array($key, ['volume', 'timing', 'crawl', 'no_script', 'swarm'], true)) {
+                throw new \InvalidArgumentException("config/analytics.php behaviour has an unknown key {$key} (known: volume, timing, crawl, no_script, swarm).");
+            }
+        }
         $defaults = new self();
 
         return new self(
@@ -98,6 +104,14 @@ final readonly class BehaviourConfig
         }
         if (!is_array($value)) {
             throw new \InvalidArgumentException("config/analytics.php behaviour {$key} must be an array or null.");
+        }
+        foreach ($value as $name => $item) {
+            if (!array_key_exists($name, $fields)) {
+                throw new \InvalidArgumentException("config/analytics.php behaviour {$key} has an unknown key {$name} (known: " . implode(', ', array_keys($fields)) . ').');
+            }
+            if ($item === null) {
+                throw new \InvalidArgumentException("config/analytics.php behaviour {$key} {$name} cannot be null; set {$key} to null to turn the check off.");
+            }
         }
         $base = $default ?? self::fresh($key);
         $out = [];

@@ -125,7 +125,9 @@ final class RescoreCommand implements CommandInterface
             foreach ($rescore as $day) {
                 if ($dryRun) {
                     echo $day . " (dry run)\n";
-                    self::moves($store instanceof RawRows ? $scoring->plan($day) : null);
+                    $score = $store instanceof RawRows ? $scoring->plan($day) : null;
+                    self::moves($score);
+                    self::visitorViews($score, $before[$day] ?? null);
                     continue;
                 }
                 if ($store instanceof RawRows) {
@@ -139,6 +141,7 @@ final class RescoreCommand implements CommandInterface
                 $after = $store->days($day, $day)[0] ?? null;
                 echo $day . ($after?->final === true ? ' (final)' : ' (open)') . "\n";
                 self::moves($score);
+                self::visitorViews($score, $before[$day] ?? null);
                 self::report($before[$day] ?? null, $after);
             }
             if ($dryRun) {
@@ -185,6 +188,36 @@ final class RescoreCommand implements CommandInterface
                 printf("  classed again: %s → %s  %d visitor-days, %d page views\n", $from, $class, $moved['visitor_days'], $moved['page_views']);
             }
         }
+    }
+
+    /**
+     * The visitor page views stored now and what they will be after the re-score, worked out from
+     * the score alone so a dry run and a real run print the same line. Rows leave visitor through
+     * a check (toSuspected) or because the rules class them differently now (reclassed from
+     * visitor); they come back through toVisitor or reclassed to visitor. A row both reclassed to
+     * visitor and moved by a check is counted once in and once out, so it nets to nothing.
+     * Not printed without a score (a store without raw rows).
+     */
+    private static function visitorViews(?DayScore $score, ?DayTotals $before): void
+    {
+        if ($score === null) {
+            return;
+        }
+        $now = $before?->pageViews['visitor'] ?? 0;
+        $after = $now + $score->toVisitor['page_views'];
+        foreach ($score->toSuspected as $moved) {
+            $after -= $moved['page_views'];
+        }
+        foreach ($score->reclassed as $from => $to) {
+            foreach ($to as $class => $moved) {
+                if ($class === 'visitor' && $from !== 'visitor') {
+                    $after += $moved['page_views'];
+                } elseif ($from === 'visitor' && $class !== 'visitor') {
+                    $after -= $moved['page_views'];
+                }
+            }
+        }
+        printf("  visitor page views: %d → %d\n", $now, $after);
     }
 
     /** The visitors and page views by class, before and after. */
