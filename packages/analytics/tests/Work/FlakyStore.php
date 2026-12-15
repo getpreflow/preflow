@@ -8,7 +8,7 @@ use Preflow\Analytics\Hit;
 use Preflow\Analytics\Store\AnalyticsStore;
 
 /** Another store, except that finalising the day $broken throws (and pruning, with $pruneFails). */
-final class FlakyStore implements AnalyticsStore
+class FlakyStore implements AnalyticsStore
 {
     public function __construct(private readonly AnalyticsStore $inner, private readonly string $broken, private readonly bool $pruneFails = false)
     {

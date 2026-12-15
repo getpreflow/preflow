@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Preflow\Analytics;
 
+use Preflow\Analytics\Behaviour\Checks;
+use Preflow\Analytics\Behaviour\DayScoring;
 use Preflow\Analytics\Classify\AiAgents;
 use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\Classify\FileCache;
+use Preflow\Analytics\Classify\StoredRowClassifier;
 use Preflow\Analytics\Counting\AnalyticsObserver;
 use Preflow\Analytics\Counting\ExcludedPaths;
 use Preflow\Analytics\Counting\LeftOut;
 use Preflow\Analytics\Counting\Recorder;
 use Preflow\Analytics\Counting\WouldCount;
 use Preflow\Analytics\Http\AnalyticsRoutes;
+use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Script\ScriptController;
 use Preflow\Analytics\Script\ScriptRoutes;
 use Preflow\Analytics\Script\ScriptTokens;
@@ -54,7 +58,9 @@ use Preflow\View\TemplateFunctionDefinition;
  * On, AnalyticsObserver sees every response and hands what it counts to the Recorder, which
  * stores it after the response has gone out (Classifier classes it). FinaliseDays joins
  * pages:work's background work: it finalises the days whose end plus two hours has passed and
- * prunes the raw rows past retention_days.
+ * prunes the raw rows past retention_days. While a behaviour check is on (config `behaviour`), it
+ * scores each day first (DayScoring, with the rows classed again by StoredRowClassifier);
+ * analytics:rescore uses the same DayScoring.
  *
  * The store is SqlAnalyticsStore on the storage `storage` names: a storage of
  * config/data.php that runs SQL, or, for 'analytics' when no storage has that name, the package's
@@ -135,14 +141,25 @@ final class AnalyticsServiceProvider extends ServiceProvider
             },
             sqlOnly: false,
         );
+        $container->singleton(Classifier::class, static fn (): Classifier => new Classifier(
+            new AiAgents($config->aiAgents),
+            cache: new FileCache($basePath . '/storage/analytics/cache'),
+        ));
+        $container->singleton(StoredRowClassifier::class, static fn (Container $c): StoredRowClassifier => new StoredRowClassifier(
+            $c->get(Classifier::class),
+            new DatacenterNames($config->datacenterNames),
+        ));
+        $container->singleton(DayScoring::class, static fn (Container $c): DayScoring => new DayScoring(
+            $c->get(AnalyticsStore::class),
+            new Checks($config->behaviour),
+            $c->get(StoredRowClassifier::class),
+        ));
         $container->singleton(FinaliseDays::class, static fn (Container $c): FinaliseDays => new FinaliseDays(
             $c->get(AnalyticsStore::class),
             self::timezone($c, $config),
             $config->retentionDays,
-        ));
-        $container->singleton(Classifier::class, static fn (): Classifier => new Classifier(
-            new AiAgents($config->aiAgents),
-            cache: new FileCache($basePath . '/storage/analytics/cache'),
+            // With every check off a day is finalised as before 0.106: not classed again, not scored.
+            $config->behaviour->any() ? $c->get(DayScoring::class) : null,
         ));
         if ($config->script) {
             $container->singleton(ScriptTokens::class, static fn (): ScriptTokens => new ScriptTokens(

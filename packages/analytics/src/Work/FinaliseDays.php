@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Preflow\Analytics\Work;
 
+use Preflow\Analytics\Behaviour\DayScoring;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Core\Context\Contexts;
 use Preflow\Core\Work\BackgroundWork;
@@ -12,10 +13,12 @@ use Preflow\Core\Work\BackgroundWork;
  * The background work analytics adds to pages:work (only while analytics is on):
  *
  * 1. finalises each open day whose end plus two hours (GRACE, real seconds, whatever DST does)
- *    has passed in the analytics timezone, oldest first: its totals are rebuilt from the raw
- *    rows, it is marked final and its salt is deleted. It stops once the budget is spent; the
- *    rest waits for the next run. A day that fails is passed over (the next run tries it again)
- *    and the later days still finalise;
+ *    has passed in the analytics timezone, oldest first: with $scoring (given while a behaviour
+ *    check is on) the day is scored first (DayScoring, its rows classed again with the current
+ *    rules), then its totals are rebuilt from the raw rows, it is marked final and its salt is
+ *    deleted. It stops once the budget is spent; the rest waits for the next run. A day that
+ *    fails, in its scoring or its finalising, is passed over and stays open (the next run tries
+ *    it again), and the later days still finalise;
  * 2. deletes every salt of the days before that cut-off, also one left by a request that failed
  *    before it was stored;
  * 3. prunes the raw rows older than retention_days (prune()), which analytics:prune also runs.
@@ -36,6 +39,7 @@ final class FinaliseDays implements BackgroundWork
         private readonly AnalyticsStore $store,
         private readonly \DateTimeZone $timezone,
         private readonly int $retentionDays,
+        private readonly ?DayScoring $scoring = null,
     ) {
     }
 
@@ -56,6 +60,19 @@ final class FinaliseDays implements BackgroundWork
         foreach ($this->store->openDays($finalBefore) as $day) {
             if (hrtime(true) >= $deadline) {
                 break;
+            }
+            try {
+                // Scored before it is final: a final day's totals never change on their own again.
+                if ($this->scoring !== null) {
+                    $score = $this->scoring->plan($day);
+                    // Without changes there is nothing to write: finalise() rebuilds the totals anyway.
+                    if ($score->changes !== []) {
+                        $this->scoring->apply($day, $score);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $failed[] = sprintf('%s (behaviour scoring, %s: %s)', $day, $e::class, $e->getMessage());
+                continue;
             }
             try {
                 $this->store->finalise($day);

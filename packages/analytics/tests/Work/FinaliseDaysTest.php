@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Tests\Work;
 
 use Preflow\Analytics\AnalyticsConfig;
+use Preflow\Analytics\Behaviour\BehaviourConfig;
+use Preflow\Analytics\Behaviour\Checks;
+use Preflow\Analytics\Behaviour\DayScoring;
 use Preflow\Analytics\Console\PruneCommand;
 use Preflow\Analytics\DayTotals;
 use Preflow\Analytics\Store\AnalyticsStore;
@@ -207,6 +210,52 @@ final class FinaliseDaysTest extends AnalyticsAppTestCase
         $off->boot();
         $this->assertFalse($off->container()->get(AnalyticsConfig::class)->enabled);
         $this->assertNotContains('analytics.finalise', $names($off));
+    }
+
+    public function test_finalise_scores_before_marking_final(): void
+    {
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => [
+            'volume' => 2, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null,
+        ]]);
+        $this->migrate();
+        foreach (['10:00:00', '10:01:00', '10:02:00'] as $time) {
+            $this->hitAt('2026-11-27 ' . $time);
+        }
+        $this->hitAt('2026-11-27 11:00:00', '203.0.113.5');
+        $open = $this->days('2026-11-27', '2026-11-27')['2026-11-27'];
+        $this->assertSame(2, $open->visitors['visitor'], 'nothing is scored while the day is open');
+
+        $this->atTime('2026-11-28 03:00:00', fn () => $this->work()->run(10.0));
+
+        $day = $this->days('2026-11-27', '2026-11-27')['2026-11-27'];
+        $this->assertTrue($day->final);
+        $this->assertSame(['visitor' => 1, 'ai' => 0, 'bot' => 0, 'suspected' => 1], $day->visitors);
+        $this->assertSame(3, $day->pageViews['suspected']);
+        $signals = array_column($this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery("SELECT signals FROM analytics_hits WHERE class = 'suspected'"), 'signals');
+        $this->assertSame(array_fill(0, 3, '["beh:volume"]'), $signals);
+    }
+
+    public function test_scoring_failure_leaves_the_day_open(): void
+    {
+        $this->migrate();
+        foreach (['2026-11-25', '2026-11-26', '2026-11-27'] as $day) {
+            $this->hitAt($day . ' 12:00:00');
+        }
+        $store = new ScoringFailsStore($this->app()->container()->get(SqlAnalyticsStore::class), '2026-11-26');
+        $scoring = new DayScoring($store, new Checks(new BehaviourConfig()), null);
+        $work = new FinaliseDays($store, new \DateTimeZone('Europe/Zurich'), 3, $scoring);
+
+        try {
+            $this->atTime('2026-11-28 12:00:00', fn () => $work->run(10.0));
+            $this->fail('run() throws once at the end');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('2026-11-26', $e->getMessage());
+            $this->assertStringContainsString('disk I/O error while reading raw rows', $e->getMessage());
+        }
+        $days = $this->days('2026-11-25', '2026-11-27');
+        $this->assertTrue($days['2026-11-25']->final);
+        $this->assertFalse($days['2026-11-26']->final, 'a day that could not be scored is not finalised');
+        $this->assertTrue($days['2026-11-27']->final, 'the later days still finalise');
     }
 
     private function work(): FinaliseDays

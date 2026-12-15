@@ -87,6 +87,67 @@ final class RescoreCommandTest extends AnalyticsAppTestCase
         $this->assertStringContainsString('analytics:rescore <from> [<to>]', $out);
     }
 
+    public function test_dry_run_prints_moves_and_changes_nothing(): void
+    {
+        $this->finalisedWithoutBehaviour();
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => self::VOLUME_2]);
+
+        [$code, $out] = $this->rescore(['2026-11-27', '--dry-run']);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('2026-11-27', $out);
+        $this->assertStringContainsString('to suspected: volume 1 visitor-days, 3 page views', $out);
+        $this->assertStringContainsString('to suspected: timing 0 visitor-days, 0 page views', $out);
+        $this->assertStringContainsString('back to visitor: 0 visitor-days, 0 page views', $out);
+        $this->assertStringContainsString('nothing was changed', $out);
+        $this->assertSame(['visitor' => 2, 'ai' => 0, 'bot' => 0, 'suspected' => 0], $this->day('2026-11-27')->visitors);
+        $this->assertSame([], $this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery("SELECT id FROM analytics_hits WHERE class <> 'visitor'"));
+
+        [$code, $out] = $this->rescore(['2026-11-27', '2026-11-28', '2026-11-29', '--dry-run']);
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('analytics:rescore <from> [<to>] [--dry-run]', $out);
+    }
+
+    public function test_rescore_applies_behaviour(): void
+    {
+        $this->finalisedWithoutBehaviour();
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => self::VOLUME_2]);
+
+        [$code, $out] = $this->rescore(['2026-11-27']);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('to suspected: volume 1 visitor-days, 3 page views', $out);
+        $this->assertMatchesRegularExpression('/visitor 2 → 1/', $out);
+        $after = $this->day('2026-11-27');
+        $this->assertTrue($after->final, 'a final day stays final');
+        $this->assertSame(['visitor' => 1, 'ai' => 0, 'bot' => 0, 'suspected' => 1], $after->visitors);
+
+        // Behaviour off: a re-score takes the moves back.
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => false]);
+        [$code, $out] = $this->rescore(['2026-11-27']);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('back to visitor: 1 visitor-days, 3 page views', $out);
+        $this->assertSame(['visitor' => 2, 'ai' => 0, 'bot' => 0, 'suspected' => 0], $this->day('2026-11-27')->visitors);
+        $signals = array_column($this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery('SELECT signals FROM analytics_hits'), 'signals');
+        $this->assertSame(array_fill(0, 4, '[]'), $signals, 'no beh:* left');
+    }
+
+    private const array VOLUME_2 = ['volume' => 2, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null];
+
+    /** Three page views of one browser, one of another, on 2026-11-27, finalised with behaviour off. */
+    private function finalisedWithoutBehaviour(): void
+    {
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => false]);
+        $this->migrate();
+        foreach (['10:00:00', '10:01:00', '10:02:00'] as $time) {
+            $this->hitAt('2026-11-27 ' . $time);
+        }
+        $this->hitAt('2026-11-27 11:00:00', '203.0.113.5');
+        $this->atTime('2026-11-28 12:00:00', fn () => $this->app()->container()->get(FinaliseDays::class)->run(10.0));
+        $this->assertSame(['visitor' => 2, 'ai' => 0, 'bot' => 0, 'suspected' => 0], $this->day('2026-11-27')->visitors);
+    }
+
     private function day(string $day): DayTotals
     {
         $days = $this->app()->container()->get(AnalyticsStore::class)->days($day, $day);

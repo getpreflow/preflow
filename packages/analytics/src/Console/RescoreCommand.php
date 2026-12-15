@@ -5,19 +5,30 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Console;
 
 use Preflow\Analytics\AnalyticsConfig;
-use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Behaviour\DayScore;
+use Preflow\Analytics\Behaviour\DayScoring;
+use Preflow\Analytics\Classify\StoredRowClassifier;
 use Preflow\Analytics\DayTotals;
-use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\RawRows;
 use Preflow\Core\Application;
 use Preflow\DevTools\Command\CommandInterface;
 
 /**
- * analytics:rescore <from> [<to>]: classes every raw row of the days from <from> to <to>
- * (Y-m-d, both included; <to> defaults to <from>) again with the current lists and rules
- * (the site's ai_agents and datacenter_names, the shipped agents, rules and names), then rebuilds
- * the days' totals. A final day stays final. It prints, per day, the visitors and page views by
- * class before and after.
+ * analytics:rescore <from> [<to>] [--dry-run]: classes every raw row of the days from <from> to
+ * <to> (Y-m-d, both included; <to> defaults to <from>) again with the current lists and rules
+ * (the site's ai_agents and datacenter_names, the shipped agents, rules and names), scores the
+ * days with the current behaviour checks (DayScoring, as finalisation does), then rebuilds the
+ * days' totals. A final day stays final. It prints, per day, what scoring moves (to suspected,
+ * per check, and back to visitor, in visitor-days and page views), then the visitors and page
+ * views by class before and after.
+ *
+ * --dry-run prints what scoring would move and changes nothing, so a new threshold can be tried
+ * on past days first. Scoring starts each row again from what its request earned, so a check
+ * turned off or a threshold raised moves rows back to visitor on the next re-score.
+ *
+ * A store that cannot give raw rows one by one (no RawRows) is classed again as before, but not
+ * scored; the command says so.
  *
  * Raw rows are kept retention_days: a day in the range that has totals but no raw rows left is
  * refused, named, and then nothing is re-scored (narrow the range).
@@ -33,7 +44,7 @@ use Preflow\DevTools\Command\CommandInterface;
  */
 final class RescoreCommand implements CommandInterface
 {
-    private const string USAGE = 'Usage: preflow analytics:rescore <from> [<to>] (days as YYYY-MM-DD)';
+    private const string USAGE = 'Usage: preflow analytics:rescore <from> [<to>] [--dry-run] (days as YYYY-MM-DD)';
 
     /** @param (\Closure(): Application)|null $appFactory returns a booted application (tests) */
     public function __construct(
@@ -48,7 +59,7 @@ final class RescoreCommand implements CommandInterface
 
     public function getDescription(): string
     {
-        return 'Class the raw rows of past days again with the current lists and rules and rebuild their totals (analytics:rescore <from> [<to>]; networks as stored with each row)';
+        return 'Class and score the raw rows of past days again with the current lists, rules and behaviour checks and rebuild their totals (analytics:rescore <from> [<to>] [--dry-run]; networks as stored with each row)';
     }
 
     public function execute(array $args): int
@@ -58,6 +69,8 @@ final class RescoreCommand implements CommandInterface
 
             return 0;
         }
+        $dryRun = in_array('--dry-run', $args, true);
+        $args = array_values(array_filter($args, static fn (string $arg): bool => $arg !== '--dry-run'));
         $from = $args[0] ?? '';
         $to = $args[1] ?? $from;
         if (count($args) > 2 || !self::isDay($from) || !self::isDay($to) || $from > $to) {
@@ -75,7 +88,6 @@ final class RescoreCommand implements CommandInterface
                 return 1;
             }
             $store = $container->get(AnalyticsStore::class);
-            $classifier = $container->get(Classifier::class);
 
             $before = [];
             foreach ($store->days($from, $to) as $totals) {
@@ -107,16 +119,29 @@ final class RescoreCommand implements CommandInterface
                 return 0;
             }
 
-            $datacenters = new DatacenterNames($config->datacenterNames);
-            $reclassify = static fn (array $row): array => $classifier->classify(
-                (string) $row['userAgent'],
-                self::headers($row['signals']),
-                self::network($row, $datacenters),
-            )->toArray();
+            $scoring = $container->get(DayScoring::class);
+            $classifier = $container->get(StoredRowClassifier::class);
             foreach ($rescore as $day) {
-                $store->rebuild($day, $reclassify);
+                if ($dryRun) {
+                    echo $day . " (dry run)\n";
+                    self::moves($store instanceof RawRows ? $scoring->plan($day) : null);
+                    continue;
+                }
+                if ($store instanceof RawRows) {
+                    $score = $scoring->plan($day);
+                    $scoring->apply($day, $score);
+                } else {
+                    // Classed again row by row inside rebuild(), without a whole day to look at: not scored.
+                    $score = null;
+                    $store->rebuild($day, static fn (array $row): array => $classifier->classify($row)->toArray());
+                }
                 $after = $store->days($day, $day)[0] ?? null;
-                self::report($day, $before[$day] ?? null, $after);
+                echo $day . ($after?->final === true ? ' (final)' : ' (open)') . "\n";
+                self::moves($score);
+                self::report($before[$day] ?? null, $after);
+            }
+            if ($dryRun) {
+                echo "Dry run: nothing was changed.\n";
             }
         } catch (\Throwable $e) {
             echo 'analytics:rescore failed: ' . $e->getMessage() . "\n";
@@ -130,59 +155,32 @@ final class RescoreCommand implements CommandInterface
     /** The command's longer help (--help). */
     private static function help(): string
     {
-        return "Classes every raw row of the days again with the current lists and rules, then rebuilds the\n"
-            . "days' totals; a final day stays final. Raw rows are kept retention_days: a day without them is\n"
+        return "Classes every raw row of the days again with the current lists and rules, scores the days with\n"
+            . "the current behaviour checks, then rebuilds the days' totals; a final day stays final. It prints\n"
+            . "what scoring moves: to suspected per check and back to visitor, in visitor-days and page views.\n"
+            . "--dry-run prints only that and changes nothing. Raw rows are kept retention_days: a day without them is\n"
             . "refused. The address of a request is never stored, so its network is the one stored with the\n"
             . "row: a datacenter when it was one then, or when its name matches a datacenter name now. Cloud\n"
             . "ranges imported since reach past days only through those stored names.";
     }
 
-    /**
-     * The headers a row is classed with, as its signals say (only whether they were there counts).
-     *
-     * @param mixed $signals
-     * @return array<string, string>
-     */
-    private static function headers(mixed $signals): array
+    /** What scoring moves on a day: to suspected per check, and back to visitor (null: not scored). */
+    private static function moves(?DayScore $score): void
     {
-        $signals = is_array($signals) ? $signals : [];
-        $headers = [];
-        if (!in_array('hdr:no-lang', $signals, true)) {
-            $headers['accept-language'] = '*';
-        }
-        if (!in_array('hdr:no-accept', $signals, true)) {
-            $headers['accept'] = '*/*';
-        }
+        if ($score === null) {
+            echo "  not scored: this store cannot give a day's raw rows one by one\n";
 
-        return $headers;
+            return;
+        }
+        foreach ($score->toSuspected as $check => $moved) {
+            printf("  to suspected: %s %d visitor-days, %d page views\n", $check, $moved['visitor_days'], $moved['page_views']);
+        }
+        printf("  back to visitor: %d visitor-days, %d page views\n", $score->toVisitor['visitor_days'], $score->toVisitor['page_views']);
     }
 
-    /**
-     * The row's network as stored: its name and ASN, a datacenter when the row had a net:dc:
-     * signal or its name matches a datacenter name now.
-     *
-     * @param array<string, mixed> $row
-     * @return array{name: string, asn: ?int, datacenter: bool}|null
-     */
-    private static function network(array $row, DatacenterNames $datacenters): ?array
+    /** The visitors and page views by class, before and after. */
+    private static function report(?DayTotals $before, ?DayTotals $after): void
     {
-        $name = $row['network'] ?? null;
-        if (!is_string($name) || $name === '') {
-            return null;
-        }
-        $datacenter = $datacenters->matches($name);
-        foreach (is_array($row['signals'] ?? null) ? $row['signals'] : [] as $signal) {
-            if (is_string($signal) && str_starts_with($signal, 'net:dc:')) {
-                $datacenter = true;
-            }
-        }
-
-        return ['name' => $name, 'asn' => is_int($row['asn'] ?? null) ? $row['asn'] : null, 'datacenter' => $datacenter];
-    }
-
-    private static function report(string $day, ?DayTotals $before, ?DayTotals $after): void
-    {
-        echo $day . ($after?->final === true ? ' (final)' : ' (open)') . "\n";
         foreach (['visitors' => 'visitors', 'page views' => 'pageViews'] as $label => $property) {
             $parts = [];
             foreach (AnalyticsStore::CLASSES as $class) {

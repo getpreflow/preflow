@@ -17,6 +17,9 @@ namespace Preflow\Analytics\Behaviour;
  */
 final class Checks
 {
+    /** The checks by name, in the order they are tried; a row moved by one carries beh:<name>. */
+    public const array NAMES = ['volume', 'timing', 'crawl', 'no_script', 'swarm'];
+
     public function __construct(private readonly BehaviourConfig $config)
     {
     }
