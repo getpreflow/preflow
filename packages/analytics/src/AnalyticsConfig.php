@@ -27,6 +27,11 @@ use Preflow\Analytics\Behaviour\BehaviourConfig;
  *   downloads (since 0.107.0). Off, nothing is downloaded or looked up and the country stays empty.
  * - script (false): the optional page script that reports time on page and engagement
  *   (analytics_script() in a layout; since 0.106.0). Off, it prints nothing and has no route.
+ * - script_path ('/--p'): the neutral prefix the script and its beacon answer on, `{prefix}/s.js`
+ *   and `{prefix}/e` (since 0.107.0). It must match ^/--[a-z0-9][a-z0-9-]*$; only this prefix
+ *   answers, and it is a non-public path (never counted).
+ * - download_extensions (pdf zip docx xlsx pptx odt ods csv dmg exe pkg mp3 mp4): a click on a
+ *   link whose path ends in one of these is a `download` event, when the script is on (since 0.107.0).
  * - behaviour (see BehaviourConfig): thresholds of the behaviour checks that move visitor rows to
  *   suspected: volume, timing, crawl, no_script, swarm. A key set to null is off; false turns all off
  *   (since 0.106.0).
@@ -35,12 +40,18 @@ use Preflow\Analytics\Behaviour\BehaviourConfig;
  */
 final readonly class AnalyticsConfig
 {
+    public const string DEFAULT_SCRIPT_PATH = '/--p';
+
+    /** @var list<string> */
+    public const array DEFAULT_DOWNLOADS = ['pdf', 'zip', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'csv', 'dmg', 'exe', 'pkg', 'mp3', 'mp4'];
+
     /**
      * @param list<string> $excludePaths
      * @param list<string> $queryAllowlist
      * @param array<string, array{family: string, kind: string}> $aiAgents
      * @param list<string> $datacenterNames
      * @param array<string, string> $sourceGroups
+     * @param list<string> $downloadExtensions lower case, without the dot
      */
     public function __construct(
         public bool $enabled = false,
@@ -57,6 +68,8 @@ final readonly class AnalyticsConfig
         public array $sourceGroups = [],
         public BehaviourConfig $behaviour = new BehaviourConfig(),
         public bool $geo = true,
+        public string $scriptPath = self::DEFAULT_SCRIPT_PATH,
+        public array $downloadExtensions = self::DEFAULT_DOWNLOADS,
     ) {
     }
 
@@ -84,6 +97,18 @@ final readonly class AnalyticsConfig
             }
             $sourceGroups[$host] = $name;
         }
+        $scriptPath = self::string($config, 'script_path', self::DEFAULT_SCRIPT_PATH);
+        if (preg_match('#^/--[a-z0-9][a-z0-9-]*$#', $scriptPath) !== 1) {
+            throw new \InvalidArgumentException('config/analytics.php script_path must look like /--p: "/--", then lower-case letters, digits or dashes.');
+        }
+        $downloads = [];
+        foreach (array_key_exists('download_extensions', $config) ? self::strings($config, 'download_extensions') : self::DEFAULT_DOWNLOADS as $extension) {
+            $extension = strtolower(ltrim($extension, '.'));
+            if (preg_match('/^[a-z0-9]{1,10}$/', $extension) !== 1) {
+                throw new \InvalidArgumentException('config/analytics.php download_extensions must be file extensions such as "pdf" (letters and digits).');
+            }
+            $downloads[] = $extension;
+        }
         $timezone = $config['timezone'] ?? null;
         if ($timezone !== null && !is_string($timezone)) {
             throw new \InvalidArgumentException('config/analytics.php timezone must be a timezone name or null.');
@@ -108,6 +133,8 @@ final readonly class AnalyticsConfig
             sourceGroups: $sourceGroups,
             behaviour: BehaviourConfig::from($config['behaviour'] ?? null),
             geo: self::bool($config, 'geo', true),
+            scriptPath: $scriptPath,
+            downloadExtensions: array_values(array_unique($downloads)),
         );
     }
 

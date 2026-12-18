@@ -10,7 +10,7 @@ use Preflow\Core\Http\NonPublicPaths;
 
 /**
  * The paths that are never counted: those of NonPublicPaths (admin, the component endpoint,
- * /--analytics, …), the API prefixes and exclude_paths. A prefix covers whole path segments:
+ * the script's `script_path`, …), the API prefixes and exclude_paths. A prefix covers whole path segments:
  * /intern covers /intern/x, not /internal; it is trimmed and gets its leading slash, so
  * "intern/" means /intern too. AnalyticsObserver asks it for every response, and the page
  * script asks it while the page renders, so both draw the line in the same place.

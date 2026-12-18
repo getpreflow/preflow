@@ -99,7 +99,7 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
                     ($this->hook->fn)($this->app->container()->get(AnalyticsEvents::class));
                 }
                 $path = $request->getUri()->getPath();
-                if (in_array($path, ['/form', '/admin', '/intern', '/--component/signup', '/api/signups', '/--analytics/x'], true)) {
+                if (in_array($path, ['/form', '/admin', '/intern', '/--component/signup', '/api/signups', '/--p/x'], true)) {
                     return new Response(200, ['Content-Type' => 'text/html; charset=utf-8'], '<p>thanks</p>');
                 }
 
@@ -289,7 +289,7 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
         $this->hook->fn = null;
         // exclude_paths and the page script's own prefix record nothing.
         $this->send('/intern', 'POST', app: $record('excluded'));
-        $this->send('/--analytics/x', 'POST', app: $record('script_prefix'));
+        $this->send('/--p/x', 'POST', app: $record('script_prefix'));
         $this->assertSame([], $this->events());
 
         // A component action, an API route and a non-public path record their events (forms

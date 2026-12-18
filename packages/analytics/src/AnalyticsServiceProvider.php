@@ -79,12 +79,12 @@ use Preflow\View\TemplateFunctionDefinition;
  *
  * The page script (since 0.106.0) runs only while analytics and its `script` setting are on and
  * app.key can sign (AppKey::canSign()); otherwise nothing of it exists: no route, no per-request
- * value, and analytics_script() prints ''. On, it adds the script's two routes (ScriptRoutes), the
+ * value, and analytics_script() prints ''. On, it adds the script's two routes (ScriptRoutes, under `script_path`, default /--p), the
  * per-request value analytics_token (a page the page cache serves gets a fresh token on every
  * hit, never the one it was stored with) and hands ScriptTokens to the observer, which takes the
  * token at the end of every request. analytics_script() is added wherever preflow/view runs the
  * templates (a suggestion, not a requirement), so a layout can call it whether analytics is on
- * or not. /--analytics is a non-public path while analytics is on.
+ * or not. The script path is a non-public path while analytics is on.
  *
  * AnalyticsEvents (since 0.107.0) is bound either way, so an app's code can record events
  * whether analytics is on or not; off, record() does nothing. On, the observer takes the events
@@ -227,14 +227,14 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 siteHost: self::siteHost($container),
                 events: $container->get(AnalyticsEvents::class),
             ));
-            $container->get(NonPublicPaths::class)->add(ScriptRoutes::PREFIX);
+            $container->get(NonPublicPaths::class)->add($config->scriptPath);
             if ($tokens !== null) {
                 // A stored page holds a placeholder in place of the token; every hit fills in a fresh one.
                 // A request that would not be counted (staff on a cached page, …) gets none, so the script stays idle.
                 $container->get(PerRequestValues::class)->register('analytics_token', static fn (): ?string => $container->get(WouldCount::class)->current()
                     ? $tokens->current() ?? $tokens->issue()
                     : null);
-                self::scriptRoutes($container);
+                self::scriptRoutes($container, $config->scriptPath);
             }
             $container->get(BackgroundWorks::class)->add($container->get(FinaliseDays::class));
             self::routes($container);
@@ -292,23 +292,32 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 }
                 $nonce = class_exists(AssetCollector::class) && $c->has(AssetCollector::class) ? $c->get(AssetCollector::class)->getNonce() : '';
 
-                return '<script src="' . ScriptRoutes::SCRIPT . '"'
+                $config = $c->get(AnalyticsConfig::class);
+                // The hosts that are this site (the same two AnalyticsObserver treats as a same-site referrer).
+                $hosts = array_unique(array_filter([
+                    strtolower((string) Contexts::peek()?->request?->request?->getUri()->getHost()),
+                    self::siteHost($c),
+                ]));
+
+                return '<script src="' . $config->scriptPath . '/s.js"'
                     . ($nonce !== '' ? ' nonce="' . htmlspecialchars($nonce, ENT_QUOTES) . '"' : '')
-                    . ' data-analytics="' . htmlspecialchars($token, ENT_QUOTES) . '" defer></script>';
+                    . ' data-analytics="' . htmlspecialchars($token, ENT_QUOTES) . '"'
+                    . ' data-hosts="' . htmlspecialchars(implode(' ', $hosts), ENT_QUOTES) . '"'
+                    . ' data-downloads="' . htmlspecialchars(implode(' ', $config->downloadExtensions), ENT_QUOTES) . '" defer></script>';
             },
             isSafe: true,
         ));
     }
 
     /** The page script's routes (compiled once into the boot manifest, as the REST routes). */
-    private static function scriptRoutes(Container $c): void
+    private static function scriptRoutes(Container $c, string $prefix): void
     {
         if (!$c->has(RouterInterface::class)) {
             return;
         }
         $router = $c->get(RouterInterface::class);
         if ($router instanceof Router) {
-            $router->getCollection()->addMany($router->compiled('analytics.script', static fn (): array => ScriptRoutes::entries()));
+            $router->getCollection()->addMany($router->compiled('analytics.script' . $prefix, static fn (): array => ScriptRoutes::entries($prefix)));
         }
     }
 

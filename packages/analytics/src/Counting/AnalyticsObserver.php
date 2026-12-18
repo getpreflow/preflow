@@ -6,7 +6,6 @@ namespace Preflow\Analytics\Counting;
 
 use Preflow\Analytics\AnalyticsConfig;
 use Preflow\Analytics\Events\AnalyticsEvents;
-use Preflow\Analytics\Script\ScriptRoutes;
 use Preflow\Analytics\Script\ScriptTokens;
 use Preflow\Core\Application;
 use Preflow\Core\Context\Contexts;
@@ -88,7 +87,7 @@ final readonly class AnalyticsObserver implements ResponseObserver
         $path = $request->getUri()->getPath();
         $path = $path === '' ? '/' : $path;
         $kind = $request->getMethod() === 'GET' && !$this->excluded->matches($path) ? self::kind($path, $response) : null;
-        if ($events !== [] && $this->excluded->excludesEvents($path, ScriptRoutes::PREFIX)) {
+        if ($events !== [] && $this->excluded->excludesEvents($path, $this->config->scriptPath)) {
             $events = [];
         }
         if ($kind === null && $events === []) {

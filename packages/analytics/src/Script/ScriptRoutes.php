@@ -10,22 +10,22 @@ use Preflow\Routing\RoutePattern;
 
 /**
  * The page script's two routes, registered only while analytics and its `script` setting are on:
- * GET /--analytics/script.js (the script) and POST /--analytics/event (its beacon). /--analytics
- * is a non-public path, so neither is ever counted or treated as a page.
+ * GET {prefix}/s.js (the script) and POST {prefix}/e (its beacon). The prefix is the `script_path`
+ * setting (default /--p), a non-public path, so neither route is ever counted or treated as a
+ * page. Only that one prefix answers.
+ *
+ * Since 0.107.0 the prefix is a parameter; the constants PREFIX, SCRIPT and EVENT (the fixed
+ * /--analytics paths of 0.106) are gone.
  *
  * @since 0.106.0
  */
 final class ScriptRoutes
 {
-    public const string PREFIX = '/--analytics';
-    public const string SCRIPT = self::PREFIX . '/script.js';
-    public const string EVENT = self::PREFIX . '/event';
-
     /** @return list<RouteEntry> */
-    public static function entries(): array
+    public static function entries(string $prefix): array
     {
         $entries = [];
-        foreach ([[self::SCRIPT, 'GET', 'script'], [self::EVENT, 'POST', 'event']] as [$pattern, $method, $action]) {
+        foreach ([[$prefix . '/s.js', 'GET', 'script'], [$prefix . '/e', 'POST', 'event']] as [$pattern, $method, $action]) {
             $compiled = RoutePattern::compile($pattern);
             $entries[] = new RouteEntry(
                 pattern: $pattern,

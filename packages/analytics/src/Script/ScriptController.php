@@ -7,6 +7,7 @@ namespace Preflow\Analytics\Script;
 use Nyholm\Psr7\Response;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\Beacons;
+use Preflow\Analytics\Store\EventStore;
 use Preflow\Core\Http\Csrf\CsrfExempt;
 use Preflow\Core\Throttle\Throttle;
 use Psr\Http\Message\ResponseInterface;
@@ -17,8 +18,10 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * script(): resources/script.js, cached by browsers for a day.
  *
- * event(): the form fields t (the token), left (milliseconds visible) and engaged ('1' or not).
- * It counts the attempt against the client (Throttle, 'analytics.beacon', 120 a minute; over
+ * event(): the form fields t (the token) and either left (milliseconds visible) and engaged ('1'
+ * or not), or (since 0.107.0) ev ('outbound' or 'download') and url (host and path of the link
+ * clicked; the query is dropped here and the rest cut to 200 characters), which becomes an event
+ * on the page view (EventStore::scriptEvent(), at most 20 for one). It counts the attempt against the client (Throttle, 'analytics.beacon', 120 a minute; over
  * it the beacon is dropped), checks the token (ScriptTokens::verify()), cuts left to 0..30
  * minutes and hands the row id to the store (Beacons::beacon()), which writes only left_ms and
  * engaged of that one row, once. It answers 204 with an empty body whatever happened: a valid
@@ -42,6 +45,12 @@ final class ScriptController
 
     /** The longest time on page kept: 30 minutes, in milliseconds. */
     public const int MAX_LEFT_MS = 1_800_000;
+
+    /** The most script events one page view may carry. */
+    public const int MAX_EVENTS = 20;
+
+    /** The longest url kept for an event. */
+    public const int MAX_URL = 200;
 
     /** The largest beacon body read when the request was not parsed. */
     private const int MAX_BODY = 2048;
@@ -80,9 +89,6 @@ final class ScriptController
 
     private function take(ServerRequestInterface $request): void
     {
-        if (!$this->store instanceof Beacons) {
-            return;
-        }
         if ($this->throttle === null || !$this->throttle->hasKey()) {
             $this->warnOnce('Analytics drops every page script beacon: there is no usable throttle (it needs config/data.php and app.key).');
 
@@ -96,16 +102,38 @@ final class ScriptController
 
         $fields = self::fields($request);
         $token = $fields['t'] ?? null;
+        if (!is_string($token)) {
+            return;
+        }
+        $event = $fields['ev'] ?? null;
         $left = $fields['left'] ?? null;
-        if (!is_string($token) || !is_string($left) || !is_numeric($left)) {
+        $url = $fields['url'] ?? null;
+        if ($event !== null) {
+            if (!$this->store instanceof EventStore || !in_array($event, ['outbound', 'download'], true) || !is_string($url)) {
+                return;
+            }
+        } elseif (!$this->store instanceof Beacons || !is_string($left) || !is_numeric($left)) {
             return;
         }
         $id = $this->tokens->verify($token);
         if ($id === null) {
             return;
         }
+        if ($event !== null) {
+            $this->store->scriptEvent($id, $event, ['url' => self::cutUrl($url)], self::MAX_EVENTS);
+
+            return;
+        }
         $leftMs = (int) max(0, min((float) $left, self::MAX_LEFT_MS));
         $this->store->beacon($id, $leftMs, ($fields['engaged'] ?? null) === '1');
+    }
+
+    /** host and path only: no query, no fragment, at most MAX_URL characters */
+    private static function cutUrl(string $url): string
+    {
+        $url = preg_split('/[?#]/', $url, 2)[0];
+
+        return mb_substr($url, 0, self::MAX_URL);
     }
 
     private function warnOnce(string $message): void

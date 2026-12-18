@@ -144,7 +144,19 @@ Then print the tag once in your layout, before `</body>` or in `<head>`:
 
 What it sends: `left`, the milliseconds the page was visible (at most 30 minutes), and `engaged`,
 whether the person scrolled, pressed a key, clicked or touched the page. It sends them once, when the page is hidden or left, with
-`sendBeacon` to `/--analytics/event`, together with a token that works once.
+`sendBeacon` to `/--p/e`, together with a token that works once.
+
+Since 0.107 it also reports two kinds of click as events, so the navigation does not lose them
+(it sends them with `sendBeacon` at the click):
+
+- `outbound`: a click on a link to another host. The tag carries your site's own hosts (the
+  request's host and the host of `app.url`), and a link to one of them is never outbound.
+- `download`: a click on a link on your site whose path ends in one of `download_extensions`
+  (default `pdf zip docx xlsx pptx odt ods csv dmg exe pkg mp3 mp4`).
+
+Each carries one property, `url`: the host and path of the link, without the query (a query can
+hold names or ids) and cut to 200 characters. One page view may report up to 20 of these; more are
+dropped silently. A link that is not `http(s)` (`mailto:`, `tel:`, `#anchor`) sends nothing.
 
 What it never does: set a cookie, use `localStorage`, `sessionStorage` or IndexedDB, read the
 page's content, or count. A page view without the script is still a page view; the script only
@@ -155,10 +167,14 @@ Two things to know:
 
 - Each page carries its own token, so a CDN or shared cache in front of your HTML must not cache
   the pages. The package's own page cache is safe: it fills the token in on every request.
-- The script is a separate file, served from your own domain (`/--analytics/script.js`). The tag
-  carries the request's CSP nonce when there is one.
-- Content blockers and privacy filter lists may block `/--analytics/script.js`. A blocked script
-  leaves a page that printed its token without a beacon. With the script on, the `no_script`
+- The script is a separate file, served from your own domain (`/--p/s.js`; its beacon is
+  `/--p/e`). The tag carries the request's CSP nonce when there is one. Only that one prefix
+  answers; it is a non-public path, so it is never counted.
+- The prefix is neutral on purpose: the default `/--p` says nothing about analytics, because
+  blocker lists match names like `analytics`. Change it with `script_path` (it must match
+  `^/--[a-z0-9][a-z0-9-]*$`, for example `/--stats`; anything else stops the app at boot). A
+  blocker can still match a path it learns about, so a blocked script is possible on any name.
+- A blocked script leaves a page that printed its token without a beacon. With the script on, the `no_script`
   check can then move a person who uses a blocker and reads 8 or more pages a day. After you turn
   the script on, run `preflow analytics:rescore <from> <to> --dry-run` over a few days, and set
   `'no_script' => null` if the check moves real people.
@@ -255,6 +271,8 @@ Every key, with its default:
 | `datacenter_names` | `[]` | More network names that mark a datacenter. |
 | `geo` | `true` | Look up each visitor's country from DB-IP's country list (downloaded by `analytics:lists`). Off, nothing is downloaded or looked up. Only the two-letter country is stored, never the address. |
 | `script` | `false` | The optional page script that measures time on page, see below. |
+| `script_path` | `'/--p'` | The prefix the script and its beacon answer on: `/--p/s.js` and `/--p/e`. Must match `^/--[a-z0-9][a-z0-9-]*$`. |
+| `download_extensions` | `['pdf', 'zip', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'csv', 'dmg', 'exe', 'pkg', 'mp3', 'mp4']` | Links ending in one of these are reported as `download` events by the script. |
 | `behaviour` | see below | Thresholds of the behaviour checks. `false` turns all of them off. |
 
 ## Reading the stats in PHP

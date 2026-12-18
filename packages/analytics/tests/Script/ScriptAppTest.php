@@ -167,7 +167,7 @@ final class ScriptAppTest extends AnalyticsAppTestCase
     private function beacon(array $fields, string $ip = '192.0.2.4'): ResponseInterface
     {
         $body = http_build_query($fields);
-        $request = (new ServerRequest('POST', 'https://example.test/--analytics/event', [], null, '1.1', ['REMOTE_ADDR' => $ip]))
+        $request = (new ServerRequest('POST', 'https://example.test/--p/e', [], null, '1.1', ['REMOTE_ADDR' => $ip]))
             ->withHeader('User-Agent', self::CHROME)
             ->withHeader('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8')
             ->withHeader('Origin', 'https://example.test')
@@ -213,7 +213,7 @@ final class ScriptAppTest extends AnalyticsAppTestCase
 
         $response = $this->get('/with');
         $body = (string) $response->getBody();
-        $this->assertSame(1, preg_match('#<script src="/--analytics/script\.js" nonce="([^"]+)" data-analytics="([A-Za-z0-9_.-]+)" defer></script>#', $body, $m), $body);
+        $this->assertSame(1, preg_match('#<script src="/--p/s\.js" nonce="([^"]+)" data-analytics="([A-Za-z0-9_.-]+)" data-hosts="example\.test" data-downloads="[a-z0-9 ]+" defer></script>#', $body, $m), $body);
         $this->assertSame(1, preg_match("/'nonce-([^']+)'/", $response->getHeaderLine('Content-Security-Policy'), $csp));
         $this->assertSame($csp[1], $m[1], 'the CSP nonce');
         $this->assertSame($m[2], self::token($response));
@@ -227,9 +227,9 @@ final class ScriptAppTest extends AnalyticsAppTestCase
 
         $response = $this->get('/with');
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertStringNotContainsString('/--analytics/', (string) $response->getBody());
+        $this->assertStringNotContainsString('/--p/', (string) $response->getBody());
         $this->assertStringNotContainsString('data-analytics', (string) $response->getBody());
-        $this->assertSame(404, $this->get('/--analytics/script.js')->getStatusCode(), 'no route');
+        $this->assertSame(404, $this->get('/--p/s.js')->getStatusCode(), 'no route');
         $this->assertNotContains('analytics_token', $this->app()->container()->get(\Preflow\Core\PageCache\PerRequestValues::class)->names());
         $this->assertSame([0], array_map('intval', array_column($this->hits(), 'script')));
     }
@@ -242,7 +242,7 @@ final class ScriptAppTest extends AnalyticsAppTestCase
         $response = $this->get('/with');
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringNotContainsString('data-analytics', (string) $response->getBody());
-        $this->assertSame(404, $this->get('/--analytics/script.js')->getStatusCode());
+        $this->assertSame(404, $this->get('/--p/s.js')->getStatusCode());
     }
 
     #[RunInSeparateProcess]
@@ -423,7 +423,7 @@ final class ScriptAppTest extends AnalyticsAppTestCase
         $this->counting();
         $token = (string) self::token($this->get('/with'));
         $throttle = $this->app()->container()->get(Throttle::class);
-        $request = new ServerRequest('POST', 'https://example.test/--analytics/event', [], null, '1.1', ['REMOTE_ADDR' => '192.0.2.4']);
+        $request = new ServerRequest('POST', 'https://example.test/--p/e', [], null, '1.1', ['REMOTE_ADDR' => '192.0.2.4']);
         for ($i = 0; $i < 120; $i++) {
             $throttle->hit('analytics.beacon', $throttle->client($request), 60);
         }
@@ -441,27 +441,159 @@ final class ScriptAppTest extends AnalyticsAppTestCase
     {
         $this->counting();
 
-        $this->assertSame(200, $this->get('/--analytics/script.js')->getStatusCode());
+        $this->assertSame(200, $this->get('/--p/s.js')->getStatusCode());
         $this->beacon(['t' => 'x']);
-        $this->get('/--analytics/event');
-        $this->get('/--analytics/anything');
+        $this->get('/--p/e');
+        $this->get('/--p/anything');
         $this->assertSame([], $this->hits());
-        $this->assertTrue($this->app()->container()->get(\Preflow\Core\Http\NonPublicPaths::class)->matches('/--analytics/event'));
+        $this->assertTrue($this->app()->container()->get(\Preflow\Core\Http\NonPublicPaths::class)->matches('/--p/e'));
     }
 
     #[RunInSeparateProcess]
-    public function test_script_js_is_served_under_1_kb(): void
+    public function test_script_js_is_served_under_1536_bytes(): void
     {
         $this->counting();
 
-        $response = $this->get('/--analytics/script.js');
+        $response = $this->get('/--p/s.js');
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('text/javascript; charset=utf-8', $response->getHeaderLine('Content-Type'));
         $this->assertSame('public, max-age=86400', $response->getHeaderLine('Cache-Control'));
         $file = (string) file_get_contents(dirname(__DIR__, 2) . '/resources/script.js');
         $this->assertSame($file, (string) $response->getBody());
-        $this->assertLessThan(1024, strlen($file));
+        $this->assertLessThanOrEqual(1536, strlen($file));
         $this->assertSame([], $response->getHeader('Set-Cookie'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_script_and_beacon_answer_on_the_configured_path_only(): void
+    {
+        $this->counting();
+        $this->assertSame(200, $this->get('/--p/s.js')->getStatusCode());
+        $this->assertSame(404, $this->get('/--analytics/script.js')->getStatusCode());
+        $this->assertSame(404, $this->get('/--p/script.js')->getStatusCode());
+        $this->assertSame(404, $this->get('/--stats/s.js')->getStatusCode());
+        $this->assertSame(204, $this->beacon(['t' => 'x'])->getStatusCode());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_a_custom_script_path_replaces_the_default(): void
+    {
+        $this->counting(['script' => true, 'script_path' => '/--stats']);
+        $this->assertSame(200, $this->get('/--stats/s.js')->getStatusCode());
+        $this->assertSame(404, $this->get('/--p/s.js')->getStatusCode());
+        $this->assertStringContainsString('<script src="/--stats/s.js"', (string) $this->get('/with')->getBody());
+        $this->get('/--stats/anything');
+        $this->assertSame([], array_filter(array_column($this->hits(), 'path'), static fn (string $p): bool => str_starts_with($p, '/--stats')), 'never counted');
+        $this->assertTrue($this->app()->container()->get(NonPublicPaths::class)->matches('/--stats/e'));
+        $this->assertFalse($this->app()->container()->get(NonPublicPaths::class)->matches('/--p/e'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_invalid_script_path_is_rejected(): void
+    {
+        foreach (['/p', '/--', '/--P', '/--a/b', '/--a.b', '--p', '/--p/', '/-p'] as $path) {
+            try {
+                \Preflow\Analytics\AnalyticsConfig::from(['script_path' => $path], '/x');
+                $this->fail("'{$path}' was accepted");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('script_path', $e->getMessage());
+            }
+        }
+        $this->assertSame('/--a-b-1', \Preflow\Analytics\AnalyticsConfig::from(['script_path' => '/--a-b-1'], '/x')->scriptPath);
+        $this->analytics(['enabled' => true, 'script' => true, 'script_path' => '/nope']);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->app();
+    }
+
+    #[RunInSeparateProcess]
+    public function test_tag_carries_hosts_and_downloads(): void
+    {
+        $this->counting();
+        $body = (string) $this->get('/with', host: 'WWW.Example.test')->getBody();
+        $this->assertStringContainsString('data-hosts="www.example.test example.test"', $body, 'the request host and the site URL host, lower case');
+        $this->assertStringContainsString('data-downloads="pdf zip docx xlsx pptx odt ods csv dmg exe pkg mp3 mp4"', $body);
+
+        $this->assertStringContainsString('data-hosts="example.test"', (string) $this->get('/with')->getBody(), 'deduplicated');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_download_extensions_are_configurable(): void
+    {
+        $this->counting(['script' => true, 'download_extensions' => ['PDF', '.epub']]);
+        $this->assertStringContainsString('data-downloads="pdf epub"', (string) $this->get('/with')->getBody());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_outbound_and_download_events_are_recorded(): void
+    {
+        $this->counting();
+        $token = (string) self::token($this->get('/with'));
+
+        foreach ([['outbound', 'other.example/a/b?x=1#y'], ['download', 'example.test/files/r.pdf'], ['outbound', 'e.test/' . str_repeat('x', 300)]] as [$ev, $url]) {
+            $response = $this->beacon(['t' => $token, 'ev' => $ev, 'url' => $url]);
+            $this->assertSame(204, $response->getStatusCode());
+            $this->assertSame('', (string) $response->getBody());
+        }
+        $rows = $this->events();
+        $this->assertSame(['outbound', 'download', 'outbound'], array_column($rows, 'name'));
+        $this->assertSame(['other.example/a/b', 'example.test/files/r.pdf'], [json_decode((string) $rows[0]['props'], true)['url'], json_decode((string) $rows[1]['props'], true)['url']]);
+        $this->assertSame(200, strlen(json_decode((string) $rows[2]['props'], true)['url']));
+        $this->assertCount(1, $this->hits(), 'events are not counted as page views');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_event_cap_final_day_and_forged_token_answer_the_same(): void
+    {
+        $this->counting();
+        $token = (string) self::token($this->get('/with'));
+        $id = $this->idOf($token);
+
+        $answers = [];
+        for ($i = 1; $i <= 21; $i++) {
+            $r = $this->beacon(['t' => $token, 'ev' => 'outbound', 'url' => 'o.test/' . $i]);
+            $answers['event ' . $i] = [$r->getStatusCode(), (string) $r->getBody(), $r->getHeaderLine('Cache-Control')];
+        }
+        $this->assertCount(20, $this->events(), 'the 21st is not written');
+
+        // A final day writes nothing more.
+        $this->app()->container()->get(SqlAnalyticsStore::class)->finalise((string) $this->hits()[0]['day']);
+        $before = count($this->events());
+        $r = $this->beacon(['t' => $token, 'ev' => 'download', 'url' => 'example.test/a.pdf']);
+        $answers['final day'] = [$r->getStatusCode(), (string) $r->getBody(), $r->getHeaderLine('Cache-Control')];
+        $this->assertSame($before, count($this->events()));
+
+        // Forged tokens and bad fields write nothing.
+        foreach ([
+            'forged' => ['t' => self::sign($id, time() + 600, 'another-key-for-another-site-0123456789'), 'ev' => 'outbound', 'url' => 'o.test/x'],
+            'unknown row' => ['t' => self::sign(bin2hex(random_bytes(16)), time() + 600), 'ev' => 'outbound', 'url' => 'o.test/x'],
+            'other ev' => ['t' => $token, 'ev' => 'purchase', 'url' => 'o.test/x'],
+            'no url' => ['t' => $token, 'ev' => 'outbound'],
+            'array url' => ['t' => $token, 'ev' => 'outbound', 'url' => ['a']],
+        ] as $case => $fields) {
+            $r = $this->beacon($fields);
+            $answers[$case] = [$r->getStatusCode(), (string) $r->getBody(), $r->getHeaderLine('Cache-Control')];
+        }
+        $this->assertSame($before, count($this->events()));
+        $this->assertSame([[204, '', 'no-store']], array_values(array_unique($answers, SORT_REGULAR)));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_left_beacon_still_works_after_events(): void
+    {
+        $this->counting();
+        $token = (string) self::token($this->get('/with'));
+        $this->beacon(['t' => $token, 'ev' => 'outbound', 'url' => 'o.test/x']);
+        $this->beacon(['t' => $token, 'left' => '4200', 'engaged' => '1']);
+        $this->beacon(['t' => $token, 'ev' => 'download', 'url' => 'example.test/a.pdf']);
+
+        $this->assertSame([4200, 1], [(int) $this->hits()[0]['left_ms'], (int) $this->hits()[0]['engaged']]);
+        $this->assertSame(['outbound', 'download'], array_column($this->events(), 'name'));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function events(): array
+    {
+        return $this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery('SELECT * FROM analytics_events ORDER BY rowid');
     }
 
     #[RunInSeparateProcess]
