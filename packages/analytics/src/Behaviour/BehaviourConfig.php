@@ -13,24 +13,32 @@ namespace Preflow\Analytics\Behaviour;
  * - timing (views 10, median_gap 2.0 s, spread 0.10): in one visit, at least `views` page views
  *   whose gaps have a median under `median_gap` seconds or whose spread (stddev / mean) is under `spread`.
  * - crawl (40): this many distinct html paths, none twice, none reached from the site itself.
- * - no_script (8): this many pages that carried the page script, and not one beacon came back.
+ * - no_script (1): this many pages sent with the page script, and nothing came back from any page of the
+ *   visitor-day (no leave report, no script event). One page is enough: a browser that ran the script
+ *   reports back, one that did not is not a person's browser. Pages sent without the script never count.
  * - swarm (visitor_days 30, share 0.9): one user agent with this many single-page visitor-days
  *   without referrer, making up at least `share` of that user agent's visitor-days.
+ * - burst (factor 5.0, min 20): for sites without the script. Among the visitor-days nothing else moved,
+ *   those with one page view, no referrer, no campaign and no report back are counted per hour of the
+ *   analytics timezone; an hour with at least `factor` times the day's median hourly count (over all 24
+ *   hours) and at least `min` of them moves them all.
  *
- * @since 0.106.0
+ * @since 0.106.0 burst and the one-page no_script since 0.107.0
  */
 final readonly class BehaviourConfig
 {
     /**
      * @param array{views: int, median_gap: float, spread: float}|null $timing
      * @param array{visitor_days: int, share: float}|null $swarm
+     * @param array{factor: float, min: int}|null $burst
      */
     public function __construct(
         public ?int $volume = 150,
         public ?array $timing = ['views' => 10, 'median_gap' => 2.0, 'spread' => 0.10],
         public ?int $crawl = 40,
-        public ?int $noScript = 8,
+        public ?int $noScript = 1,
         public ?array $swarm = ['visitor_days' => 30, 'share' => 0.9],
+        public ?array $burst = ['factor' => 5.0, 'min' => 20],
     ) {
     }
 
@@ -38,7 +46,7 @@ final readonly class BehaviourConfig
     public static function from(mixed $value): self
     {
         if ($value === false) {
-            return new self(null, null, null, null, null);
+            return new self(null, null, null, null, null, null);
         }
         if ($value === null) {
             return new self();
@@ -48,8 +56,8 @@ final readonly class BehaviourConfig
         }
         // A misspelt key would otherwise leave its check on at the default while the owner thinks it changed.
         foreach (array_keys($value) as $key) {
-            if (!in_array($key, ['volume', 'timing', 'crawl', 'no_script', 'swarm'], true)) {
-                throw new \InvalidArgumentException("config/analytics.php behaviour has an unknown key {$key} (known: volume, timing, crawl, no_script, swarm).");
+            if (!in_array($key, ['volume', 'timing', 'crawl', 'no_script', 'swarm', 'burst'], true)) {
+                throw new \InvalidArgumentException("config/analytics.php behaviour has an unknown key {$key} (known: volume, timing, crawl, no_script, swarm, burst).");
             }
         }
         $defaults = new self();
@@ -60,6 +68,7 @@ final readonly class BehaviourConfig
             crawl: self::count($value, 'crawl', $defaults->crawl),
             noScript: self::count($value, 'no_script', $defaults->noScript),
             swarm: self::group($value, 'swarm', $defaults->swarm, ['visitor_days' => 'int', 'share' => 'number']),
+            burst: self::group($value, 'burst', $defaults->burst, ['factor' => 'number', 'min' => 'int']),
         );
     }
 
@@ -67,7 +76,7 @@ final readonly class BehaviourConfig
     public function any(): bool
     {
         return $this->volume !== null || $this->timing !== null || $this->crawl !== null
-            || $this->noScript !== null || $this->swarm !== null;
+            || $this->noScript !== null || $this->swarm !== null || $this->burst !== null;
     }
 
     /** @param array<string, mixed> $config */
@@ -119,9 +128,11 @@ final readonly class BehaviourConfig
             $item = $value[$name] ?? $base[$name];
             // timing views below 2 would leave a visit without a single gap to measure.
             $min = $key === 'timing' && $name === 'views' ? 2 : 1;
-            $ok = $type === 'int' ? is_int($item) && $item >= $min : (is_int($item) || is_float($item)) && $item > 0;
+            // A burst factor of 1 or less would call the median hour itself a burst.
+            $above = $key === 'burst' && $name === 'factor' ? 1 : 0;
+            $ok = $type === 'int' ? is_int($item) && $item >= $min : (is_int($item) || is_float($item)) && $item > $above;
             if (!$ok) {
-                throw new \InvalidArgumentException("config/analytics.php behaviour {$key} {$name} must be a " . ($type === 'int' ? "whole number, {$min} or more." : 'positive number.'));
+                throw new \InvalidArgumentException("config/analytics.php behaviour {$key} {$name} must be a " . ($type === 'int' ? "whole number, {$min} or more." : ($above > 0 ? "number greater than {$above}." : 'positive number.')));
             }
             $out[$name] = $type === 'int' ? $item : (float) $item;
         }
@@ -134,6 +145,10 @@ final readonly class BehaviourConfig
     {
         $defaults = new self();
 
-        return ($key === 'timing' ? $defaults->timing : $defaults->swarm) ?? [];
+        return match ($key) {
+            'timing' => $defaults->timing,
+            'burst' => $defaults->burst,
+            default => $defaults->swarm,
+        } ?? [];
     }
 }

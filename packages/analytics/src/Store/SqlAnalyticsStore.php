@@ -1081,8 +1081,9 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         do {
             // Keyset on (visitor, ts, id): each batch starts after the last row of the one before.
             $rows = $this->db->rawQuery(
-                'SELECT * FROM analytics_hits WHERE day = ? AND (visitor > ? OR (visitor = ? AND (ts > ? OR (ts = ? AND id > ?)))) '
-                . 'ORDER BY visitor, ts, id LIMIT ' . self::BATCH,
+                'SELECT h.*, EXISTS (SELECT 1 FROM analytics_events e WHERE e.page_view_id = h.id AND e.origin = \'script\') AS script_event '
+                . 'FROM analytics_hits h WHERE h.day = ? AND (h.visitor > ? OR (h.visitor = ? AND (h.ts > ? OR (h.ts = ? AND h.id > ?)))) '
+                . 'ORDER BY h.visitor, h.ts, h.id LIMIT ' . self::BATCH,
                 [$day, $visitor, $visitor, $ts, $ts, $id],
             );
             foreach ($rows as $row) {
@@ -1217,6 +1218,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             'script' => (int) ($row['script'] ?? 0) === 1,
             'leftMs' => ($row['left_ms'] ?? null) === null ? null : (int) $row['left_ms'],
             'engaged' => ($row['engaged'] ?? null) === null ? null : (int) $row['engaged'] === 1,
+            'scriptEvent' => (int) ($row['script_event'] ?? 0) === 1,
             'source' => self::stringOrNull($row['source'] ?? null),
             'utmMedium' => self::stringOrNull($row['utm_medium'] ?? null),
             'utmCampaign' => self::stringOrNull($row['utm_campaign'] ?? null),

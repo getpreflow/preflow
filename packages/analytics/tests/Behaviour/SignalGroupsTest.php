@@ -15,8 +15,8 @@ final class SignalGroupsTest extends TestCase
         $this->assertSame(['datacenter', 'headers'], SignalGroups::of(['net:dc:Example Cloud', 'hdr:no-lang']));
         $this->assertSame(['user_agent'], SignalGroups::of(['ua:lib', 'ua:short']), 'two signals of one group count the group once');
         $this->assertSame(
-            ['volume', 'timing', 'crawl', 'no_script', 'swarm'],
-            SignalGroups::of(['beh:swarm', 'beh:no_script', 'beh:crawl', 'beh:timing', 'beh:volume']),
+            ['volume', 'timing', 'crawl', 'no_script', 'swarm', 'burst'],
+            SignalGroups::of(['beh:burst', 'beh:swarm', 'beh:no_script', 'beh:crawl', 'beh:timing', 'beh:volume']),
             'in the order of GROUPS',
         );
         $this->assertSame([], SignalGroups::of(['ai:GPTBot', 'dd:Googlebot', 'beh:volume_x']), 'other signals and near misses are in no group');

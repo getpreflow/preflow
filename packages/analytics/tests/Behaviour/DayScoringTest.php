@@ -74,6 +74,69 @@ final class DayScoringTest extends TestCase
         $this->assertSame(array_fill(0, 6, ['visitor', []]), $this->stored($store, 'a'), 'back to visitor, no beh:* left');
         $this->assertSame([['bot', ['dd:Example Bot']]], $this->stored($store, 'c'));
         $this->assertSame(0, $store->days(self::DAY, self::DAY)[0]->visitors['suspected']);
+
+        // A burst day: 25 bare single views in one hour, the multi-page and bot rows around them stay.
+        for ($i = 0; $i < 25; $i++) {
+            $this->views($store, "q{$i}", 1);
+        }
+        $burst = new DayScoring($store, self::checks(['burst' => ['factor' => 5.0, 'min' => 20]]), null);
+        $plan = $burst->plan(self::DAY);
+        $this->assertSame(['visitor_days' => 25, 'page_views' => 25], $plan->toSuspected['burst']);
+        $burst->apply(self::DAY, $plan);
+        $this->assertSame(array_fill(0, 25, ['suspected', ['beh:burst']]), array_map(fn (int $i): array => $this->stored($store, "q{$i}")[0], range(0, 24)));
+        $this->assertSame(array_fill(0, 6, ['visitor', []]), $this->stored($store, 'a'));
+        $this->assertSame([], $burst->plan(self::DAY)->changes, 'scoring the burst day twice changes nothing the second time');
+
+        $strict = new DayScoring($store, self::checks(['burst' => ['factor' => 5.0, 'min' => 30]]), null);
+        $undo = $strict->plan(self::DAY);
+        $this->assertSame(['visitor_days' => 25, 'page_views' => 25], $undo->toVisitor);
+        $strict->apply(self::DAY, $undo);
+        $this->assertSame(['visitor', []], $this->stored($store, 'q0')[0], 'a raised min moves them back');
+    }
+
+    public function test_no_script_counts_a_script_event_but_not_an_app_event(): void
+    {
+        $store = $this->store();
+        $named = str_repeat('1', 32);
+        $appOnly = str_repeat('2', 32);
+        $this->views($store, 'a', 1, ['script' => true, 'id' => $named]);
+        $this->views($store, 'b', 1, ['script' => true, 'id' => $appOnly]);
+        $this->views($store, 'c', 1, ['script' => true]);
+        $this->views($store, 'd', 1);
+        $this->assertTrue($store->scriptEvent($named, 'outbound', ['url' => 'example.org/a'], 5));
+        $this->assertTrue($store->recordEvent(new \Preflow\Analytics\Events\EventHit(self::DAY, self::T0 + 5, self::vid('b'), 'visitor', [], 'app', 'signup', [], $appOnly)));
+
+        $scoring = new DayScoring($store, self::checks(['no_script' => 1]), null);
+        $scoring->apply(self::DAY, $scoring->plan(self::DAY));
+
+        $this->assertSame([['visitor', []]], $this->stored($store, 'a'), 'a script event reported back');
+        $this->assertSame([['suspected', ['beh:no_script']]], $this->stored($store, 'b'), 'an app event never counts');
+        $this->assertSame([['suspected', ['beh:no_script']]], $this->stored($store, 'c'));
+        $this->assertSame([['visitor', []]], $this->stored($store, 'd'), 'a page sent without the script never counts');
+    }
+
+    public function test_burst_counts_hours_in_the_analytics_timezone_and_skips_campaign_views(): void
+    {
+        $store = $this->store();
+        // 25 bare views spread over 10:00-10:58 UTC: one UTC hour, two hours at +05:30.
+        for ($i = 0; $i < 25; $i++) {
+            $this->views($store, "q{$i}", 1, ['at' => self::T0 + $i * 140]);
+        }
+        $checks = self::checks(['burst' => ['factor' => 5.0, 'min' => 20]]);
+
+        $this->assertSame(25, (new DayScoring($store, $checks, null, new \DateTimeZone('UTC')))->plan(self::DAY)->toSuspected['burst']['visitor_days']);
+        $this->assertSame(0, (new DayScoring($store, $checks, null, new \DateTimeZone('Asia/Kolkata')))->plan(self::DAY)->toSuspected['burst']['visitor_days'], 'two local hours, 12 and 13 views: under min');
+
+        // Campaign views (any utm_* or ref with a value) are not bare; an empty value and other keys are.
+        $store = $this->store();
+        $queries = ['utm_source=news', 'utm_medium=email', 'utm_campaign=x', 'ref=friend', '', 'utm_source=', 'page=2'];
+        foreach ($queries as $i => $query) {
+            for ($k = 0; $k < 3; $k++) {
+                $this->views($store, "w{$i}{$k}", 1, ['query' => $query]);
+            }
+        }
+        $plan = (new DayScoring($store, self::checks(['burst' => ['factor' => 5.0, 'min' => 9]]), null, new \DateTimeZone('UTC')))->plan(self::DAY);
+        $this->assertSame(9, $plan->toSuspected['burst']['visitor_days'], 'the empty, the empty utm_source and page=2 views: 3 x 3');
     }
 
     public function test_only_visitor_rows_are_scored(): void
@@ -111,7 +174,7 @@ final class DayScoringTest extends TestCase
 
         $this->assertSame(['visitor_days' => 1, 'page_views' => 5], $score->toSuspected['volume'], 'a not_found row moves but is no page view');
         $this->assertSame(['visitor_days' => 1, 'page_views' => 3], $score->toVisitor);
-        foreach (['timing', 'crawl', 'no_script', 'swarm'] as $check) {
+        foreach (['timing', 'crawl', 'no_script', 'swarm', 'burst'] as $check) {
             $this->assertSame(self::ZERO, $score->toSuspected[$check], $check);
         }
         $this->assertCount(9, $score->changes);
@@ -210,7 +273,7 @@ final class DayScoringTest extends TestCase
     /** @param array<string, mixed> $config only these checks on */
     private static function checks(array $config): Checks
     {
-        return new Checks(BehaviourConfig::from($config + ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null]));
+        return new Checks(BehaviourConfig::from($config + ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null, 'burst' => null]));
     }
 
     /**
@@ -225,28 +288,34 @@ final class DayScoringTest extends TestCase
             $class = $with['class'] ?? 'visitor';
             $store->record(new Hit(
                 day: self::DAY,
-                at: self::T0 + $n * 60,
+                at: $with['at'] ?? self::T0 + $n * 60,
                 host: 'example.test',
                 path: $with['path'] ?? '/p' . $n,
-                query: '',
+                query: $with['query'] ?? '',
                 kind: $with['kind'] ?? 'html',
-                visitor: str_repeat($v, 32),
+                visitor: self::vid($v),
                 class: $class,
                 family: null,
                 agentKind: null,
                 botName: $with['botName'] ?? null,
                 signals: $with['signals'] ?? [],
                 userAgent: $with['userAgent'] ?? self::SAFARI,
-                referrer: null,
+                referrer: $with['referrer'] ?? null,
                 network: null,
                 asn: null,
                 browser: $class === 'visitor' ? 'Safari' : null,
                 os: $class === 'visitor' ? 'Mac' : null,
                 device: $class === 'visitor' ? 'desktop' : null,
                 sameSiteReferrer: false,
+                id: $with['id'] ?? null,
                 script: $with['script'] ?? false,
             ));
         }
+    }
+
+    private static function vid(string $v): string
+    {
+        return strlen($v) === 1 ? str_repeat($v, 32) : md5($v);
     }
 
     /** @return list<array{string, list<string>}> class and signals of the visitor's rows, in time order */
@@ -254,7 +323,7 @@ final class DayScoringTest extends TestCase
     {
         $out = [];
         foreach ($store->rawRows(self::DAY) as $row) {
-            if ($row['visitor'] === str_repeat($v, 32)) {
+            if ($row['visitor'] === self::vid($v)) {
                 $out[] = [$row['class'], $row['signals']];
             }
         }

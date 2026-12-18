@@ -65,6 +65,7 @@ return [
         'crawl' => 'schéma d’exploration',
         'no_script' => 'pas de signal de script',
         'swarm' => 'foule de visiteurs d’une seule page',
+        'burst' => 'afflux de visites d’une seule page',
     ],
     'tabs' => ['pages' => 'Vue des pages', 'devices' => 'Vue des appareils'],
     'tab' => ['top' => 'Top', 'entry' => 'Entrée', 'exit' => 'Sortie', 'device' => 'Appareil', 'browser' => 'Navigateur', 'os' => 'Système'],

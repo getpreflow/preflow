@@ -169,6 +169,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
             $c->get(AnalyticsStore::class),
             new Checks($config->behaviour),
             $c->get(StoredRowClassifier::class),
+            self::timezone($c, $config),
         ));
         $container->singleton(FinaliseDays::class, static fn (Container $c): FinaliseDays => new FinaliseDays(
             $c->get(AnalyticsStore::class),

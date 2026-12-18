@@ -19,7 +19,9 @@ interface RawRows
      * host, path, query, kind, visitor, visit, class, family, agentKind, botName, signals,
      * userAgent, referrer, network, asn, browser, os, device) plus sameSite (?bool, null for a
      * row from before 0.106), script (bool), leftMs (?int) and engaged (?bool); the last two
-     * are null until the page's beacon arrived.
+     * are null until the page's beacon arrived. Since 0.107 also scriptEvent (bool): whether an
+     * event the page script sent names the row (origin script; an event the app recorded never
+     * counts). A store without events gives false.
      *
      * @return \Generator<int, array<string, mixed>>
      */

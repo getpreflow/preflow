@@ -65,6 +65,7 @@ return [
         'crawl' => 'Crawl-Muster',
         'no_script' => 'kein Skript-Signal',
         'swarm' => 'Schwarm von Einseiten-Besuchern',
+        'burst' => 'Ansturm von Einseiten-Besuchen',
     ],
     'tabs' => ['pages' => 'Seitenansicht', 'devices' => 'Geräteansicht'],
     'tab' => ['top' => 'Top', 'entry' => 'Einstieg', 'exit' => 'Ausstieg', 'device' => 'Gerät', 'browser' => 'Browser', 'os' => 'System'],

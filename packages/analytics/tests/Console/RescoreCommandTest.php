@@ -177,7 +177,65 @@ final class RescoreCommandTest extends AnalyticsAppTestCase
         $this->assertSame(['suspected'], array_column($this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery("SELECT class FROM analytics_hits WHERE user_agent = 'curl/8.4.0'"), 'class'));
     }
 
-    private const array VOLUME_2 = ['volume' => 2, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null];
+    public function test_dry_run_prints_burst_line(): void
+    {
+        $this->finalisedWithBurst();
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => self::ONLY_BURST]);
+
+        [$code, $out] = $this->rescore(['2026-11-27', '--dry-run']);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('to suspected: burst 25 visitor-days, 25 page views', $out);
+        $this->assertStringContainsString("  visitor page views: 28 → 3\n", $out);
+        $this->assertSame(28, $this->day('2026-11-27')->pageViews['visitor'], 'the dry run changed nothing');
+    }
+
+    public function test_a_burst_day_rescores_to_the_same_rows_and_back(): void
+    {
+        $this->finalisedWithBurst();
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => self::ONLY_BURST]);
+
+        [$code, $first] = $this->rescore(['2026-11-27']);
+        $this->assertSame(0, $code, $first);
+        $this->assertStringContainsString('to suspected: burst 25 visitor-days, 25 page views', $first);
+        $rows = $this->signals();
+        $this->assertSame(25, count(array_keys($rows, '["beh:burst"]', true)));
+        $this->assertSame(['visitor' => 1, 'ai' => 0, 'bot' => 0, 'suspected' => 25], $this->day('2026-11-27')->visitors);
+
+        [, $again] = $this->rescore(['2026-11-27']);
+        $this->assertStringContainsString('to suspected: burst 0 visitor-days, 0 page views', $again, 'nothing new the second time');
+        $this->assertSame($rows, $this->signals(), 'scoring twice leaves the same rows');
+
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => false]);
+        [, $back] = $this->rescore(['2026-11-27']);
+        $this->assertStringContainsString('back to visitor: 25 visitor-days, 25 page views', $back);
+        $this->assertSame(['visitor' => 26, 'ai' => 0, 'bot' => 0, 'suspected' => 0], $this->day('2026-11-27')->visitors);
+    }
+
+    /** @return list<string> the stored signals of every row, in id order */
+    private function signals(): array
+    {
+        return array_column($this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery('SELECT signals FROM analytics_hits ORDER BY id'), 'signals');
+    }
+
+    private const array ONLY_BURST = ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null];
+
+    /** Three visitors with several or no bare views, and 25 bare single views in one hour, finalised with behaviour off. */
+    private function finalisedWithBurst(): void
+    {
+        $this->analytics(['enabled' => true, 'timezone' => 'Europe/Zurich', 'retention_days' => 3, 'behaviour' => false]);
+        $this->migrate();
+        foreach (['10:00:00', '10:01:00', '10:02:00'] as $time) {
+            $this->hitAt('2026-11-27 ' . $time);
+        }
+        for ($i = 1; $i <= 25; $i++) {
+            $this->hitAt('2026-11-27 12:' . sprintf('%02d', $i) . ':00', '203.0.113.' . $i);
+        }
+        $this->atTime('2026-11-28 12:00:00', fn () => $this->app()->container()->get(FinaliseDays::class)->run(10.0));
+        $this->assertSame(26, $this->day('2026-11-27')->visitors['visitor']);
+    }
+
+    private const array VOLUME_2 = ['volume' => 2, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null, 'burst' => null];
 
     /**
      * Three page views of one browser, one of another, on 2026-11-27, finalised with behaviour off.

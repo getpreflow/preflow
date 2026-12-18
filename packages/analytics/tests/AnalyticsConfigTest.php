@@ -25,6 +25,8 @@ final class AnalyticsConfigTest extends TestCase
             'crawl' => ['behaviour' => ['crawl' => 1.5]],
             'no_script' => ['behaviour' => ['no_script' => true]],
             'swarm' => ['behaviour' => ['swarm' => ['share' => 'all']]],
+            'burst factor' => ['behaviour' => ['burst' => ['factor' => 'big']]],
+            'burst min' => ['behaviour' => ['burst' => ['min' => 2.5]]],
         ];
         foreach ($cases as $key => $config) {
             try {
@@ -44,6 +46,7 @@ final class AnalyticsConfigTest extends TestCase
             'share_x' => ['behaviour' => ['swarm' => ['share_x' => 0.5]]],
             'timing views' => ['behaviour' => ['timing' => ['views' => null]]],
             'swarm share' => ['behaviour' => ['swarm' => ['share' => null]]],
+            'burst_x' => ['behaviour' => ['burst' => ['burst_x' => 5]]],
         ];
         foreach ($cases as $key => $config) {
             try {
@@ -62,6 +65,25 @@ final class AnalyticsConfigTest extends TestCase
         $this->assertNull($behaviour->noScript);
         $this->assertNull($behaviour->swarm);
         $this->assertSame(150, $behaviour->volume);
+    }
+
+    public function test_burst_group_is_validated_and_can_be_turned_off(): void
+    {
+        $this->assertSame(['factor' => 5.0, 'min' => 20], AnalyticsConfig::from([], '/site')->behaviour->burst);
+        $this->assertSame(1, AnalyticsConfig::from([], '/site')->behaviour->noScript);
+        $this->assertSame(['factor' => 3.0, 'min' => 20], AnalyticsConfig::from(['behaviour' => ['burst' => ['factor' => 3]]], '/site')->behaviour->burst, 'merged over the defaults');
+        $this->assertNull(AnalyticsConfig::from(['behaviour' => ['burst' => null]], '/site')->behaviour->burst);
+        foreach ([['factor' => 1], ['factor' => 0.5], ['min' => 0], ['min' => null], ['factor' => null], ['what' => 1]] as $burst) {
+            try {
+                AnalyticsConfig::from(['behaviour' => ['burst' => $burst]], '/site');
+                $this->fail('burst ' . json_encode($burst) . ' was accepted');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('burst', $e->getMessage());
+            }
+        }
+        // Set back on after null, the group has its defaults again.
+        $this->assertNull(AnalyticsConfig::from(['behaviour' => false], '/site')->behaviour->burst);
+        $this->assertTrue(AnalyticsConfig::from(['behaviour' => ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null]], '/site')->behaviour->any(), 'burst alone keeps the checks on');
     }
 
     public function test_source_groups_default_to_none_and_reject_wrong_types(): void

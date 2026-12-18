@@ -175,7 +175,7 @@ Two things to know:
   `^/--[a-z0-9][a-z0-9-]*$`, for example `/--stats`; anything else stops the app at boot). A
   blocker can still match a path it learns about, so a blocked script is possible on any name.
 - A blocked script leaves a page that printed its token without a beacon. With the script on, the `no_script`
-  check can then move a person who uses a blocker and reads 8 or more pages a day. After you turn
+  check can then move a person who uses a blocker, even from one page. After you turn
   the script on, run `preflow analytics:rescore <from> <to> --dry-run` over a few days, and set
   `'no_script' => null` if the check moves real people.
 
@@ -186,17 +186,19 @@ measured ones. A **bounce** is a measured visit of one page that the person did 
 ## Behaviour checks
 
 Some clients look like a browser but do not act like a person. After a day ends, and when you run
-`analytics:rescore`, five checks look at how each visitor-day behaved and move it from `visitor` to
+`analytics:rescore`, six checks look at how each visitor-day behaved and move it from `visitor` to
 `suspected`. A check only ever moves `visitor` rows; `ai` and `bot` rows are never touched, and one
-page view alone is never evidence (apart from `swarm`, which looks across many visitors).
+page view alone is never evidence on its own (apart from `no_script`, below, and `swarm` and `burst`,
+which look across many visitors).
 
 | Signal | Check | Default |
 |---|---|---|
 | `beh:volume` | more page views than this in one day | `150` |
 | `beh:timing` | a visit of at least `views` page views whose gaps are very even or very short | `['views' => 10, 'median_gap' => 2.0, 'spread' => 0.10]` |
 | `beh:crawl` | this many different pages, none twice, none reached by a link on the site | `40` |
-| `beh:no_script` | this many pages sent with the script and not one report came back | `8` |
+| `beh:no_script` | this many pages sent with the script and nothing came back from any of them | `1` |
 | `beh:swarm` | one user agent made up almost only of single-page visitors without a referrer | `['visitor_days' => 30, 'share' => 0.9]` |
+| `beh:burst` | an hour with `factor` times the usual number of one-page visits without referrer or campaign, and at least `min` | `['factor' => 5.0, 'min' => 20]` |
 
 ```php
 'behaviour' => [
@@ -210,8 +212,27 @@ You name only what you change; the rest keeps its default. `no_script` only has 
 with `script` on. A check cannot move a row without a reason: every move is written to the row as
 its signal.
 
-Two checks can be wrong about real people, so look before you trust them. If a blocker stops the
-script, `no_script` sees pages without a beacon (see "The page script"). And `swarm` can mistake a
+`no_script` judges from one page because a browser that ran the script always reports back (the
+leave report, or an outbound or download event); a client that loaded the page and never did is not
+a person's browser. Only the script counts: an event your app records with `record()` does not, so a
+bot that loads a page and then posts a form is still caught. Pages sent without the script (script
+off, or rows from before you turned it on) never count, so the check changes nothing until a site
+turns the script on.
+
+`burst` is for sites without the script. A crawler that fetches single pages from many addresses
+shows up as a spike: at one hour of the day there are far more one-page visits than at any other.
+After the other checks, it counts the visitor-days left that are bare single views (one page view, no
+referrer, no `utm_*` or `ref` in the query, nothing reported back) per hour of your analytics
+timezone. An hour fires when it has at least `factor` times the day's median hourly count (empty hours
+count as 0, so on a quiet day the median is 0) and at least `min`; every bare single view of that hour
+moves. On a day with a repeated or skipped hour (daylight saving) the 24 hours are still the 24
+clock hours: the repeated hour counts both passes together.
+
+Three checks can be wrong about real people, so look before you trust them. If a blocker stops the
+script, `no_script` sees pages without a beacon (see "The page script"). `burst` can mistake a real
+crowd for a crawler: a link shared in a chat app or a newsletter without tracking parameters brings
+many people at once, each reading one page, and that is a burst. Add `utm_source` or `ref` to such
+links so they count as a campaign, or set `burst` to `null`. And `swarm` can mistake a
 crowd of real people for one client: frozen user agents (iOS Safari, Chrome with a reduced user
 agent) plus clicks without a referrer from a newsletter or a messaging app look like many
 one-page visitors of one client. Use the dry run, and raise the `swarm` values or set it to `null`
@@ -316,7 +337,7 @@ What to know about the numbers:
   `bounce_rate` (0 to 1, of the measured visits). Read the rates together with the share: with few
   visits measured they are a hint, not a count.
 - **`suspectedReasons()`** answers, per group, how many suspected page views have a signal of it:
-  `datacenter`, `headers`, `user_agent`, `volume`, `timing`, `crawl`, `no_script`, `swarm`. All
+  `datacenter`, `headers`, `user_agent`, `volume`, `timing`, `crawl`, `no_script`, `swarm`, `burst`. All
   keys are always there. A page view can have signals of two groups, so the numbers add up to
   more than the suspected total. A store that cannot tell answers `[]`.
 - **`AnalyticsReader::change($now, $before)`** gives the change in percent, rounded to one

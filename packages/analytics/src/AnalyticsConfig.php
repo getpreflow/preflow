@@ -33,7 +33,7 @@ use Preflow\Analytics\Behaviour\BehaviourConfig;
  * - download_extensions (pdf zip docx xlsx pptx odt ods csv dmg exe pkg mp3 mp4): a click on a
  *   link whose path ends in one of these is a `download` event, when the script is on (since 0.107.0).
  * - behaviour (see BehaviourConfig): thresholds of the behaviour checks that move visitor rows to
- *   suspected: volume, timing, crawl, no_script, swarm. A key set to null is off; false turns all off
+ *   suspected: volume, timing, crawl, no_script, swarm, burst. A key set to null is off; false turns all off
  *   (since 0.106.0).
  *
  * @since 0.98.0

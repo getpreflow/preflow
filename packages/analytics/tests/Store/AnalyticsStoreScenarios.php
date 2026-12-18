@@ -899,7 +899,7 @@ trait AnalyticsStoreScenarios
         $this->recordSuspects($store);
 
         $this->assertSame(
-            ['datacenter' => 1, 'headers' => 1, 'user_agent' => 2, 'volume' => 1, 'timing' => 0, 'crawl' => 0, 'no_script' => 1, 'swarm' => 0],
+            ['datacenter' => 1, 'headers' => 1, 'user_agent' => 2, 'volume' => 1, 'timing' => 0, 'crawl' => 0, 'no_script' => 1, 'swarm' => 0, 'burst' => 0],
             $store->signalGroups(self::DAY, self::DAY),
         );
         $none = $store->signalGroups('2026-12-01', '2026-12-02');
@@ -1310,6 +1310,26 @@ trait AnalyticsStoreScenarios
             'no_views' => ['bot', ['ua:lib']],
         ], array_map(static fn (string $key): array => $classes[hash('xxh128', $key)], array_combine(array_keys($events), array_keys($events))));
         $this->assertSame([['name' => 'signup', 'count' => 2, 'visitors' => 1]], $store->events(self::DAY, self::DAY, 10, 0));
+    }
+
+    public function test_raw_rows_say_whether_a_script_event_names_them(): void
+    {
+        $store = $this->store();
+        $named = str_repeat('6', 32);
+        $appOnly = str_repeat('7', 32);
+        $silent = str_repeat('8', 32);
+        $store->record($this->hit(['id' => $named, 'script' => true, 'visitor' => self::visitor('b'), 'at' => self::T0]));
+        $store->record($this->hit(['id' => $appOnly, 'script' => true, 'visitor' => self::visitor('b'), 'at' => self::T0 + 1]));
+        $store->record($this->hit(['id' => $silent, 'script' => true, 'visitor' => self::visitor('b'), 'at' => self::T0 + 2]));
+        $this->assertTrue($store->scriptEvent($named, 'outbound', ['url' => 'example.org/a'], 5));
+        $this->assertTrue($store->recordEvent($this->event(['pageViewId' => $appOnly, 'visitor' => self::visitor('b')])));
+
+        $flags = [];
+        foreach ($store->rawRows(self::DAY) as $row) {
+            $flags[$row['id']] = $row['scriptEvent'];
+        }
+
+        $this->assertSame([$named => true, $appOnly => false, $silent => false], $flags, 'only a script event counts, never an app event');
     }
 
     public function test_script_event_needs_its_page_view_an_open_day_and_room_under_the_cap(): void

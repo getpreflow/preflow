@@ -24,6 +24,7 @@ final class SignalGroups
         'crawl' => '"beh:crawl"',
         'no_script' => '"beh:no_script"',
         'swarm' => '"beh:swarm"',
+        'burst' => '"beh:burst"',
     ];
 
     /**

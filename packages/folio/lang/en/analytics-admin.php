@@ -65,6 +65,7 @@ return [
         'crawl' => 'crawl pattern',
         'no_script' => 'no script signal',
         'swarm' => 'crowd of one-page visitors',
+        'burst' => 'burst of one-page visits',
     ],
     'tabs' => ['pages' => 'Pages view', 'devices' => 'Devices view'],
     'tab' => ['top' => 'Top', 'entry' => 'Entry', 'exit' => 'Exit', 'device' => 'Device', 'browser' => 'Browser', 'os' => 'OS'],

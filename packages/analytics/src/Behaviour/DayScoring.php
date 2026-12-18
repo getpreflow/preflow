@@ -30,6 +30,11 @@ use Preflow\Analytics\Store\RawRows;
  * is no change the next time. Besides the check moves, plan() counts the rows the rules class
  * differently now (DayScore::$reclassed).
  *
+ * Besides what the stored row says, each row given to the checks has `reported` (a leave report came
+ * back, or a script event names it: RawRows' `scriptEvent`; an app event never counts), `hour` (the local
+ * hour in the analytics timezone, which a DayScoring is given) and `campaign` (the query has a
+ * non-empty utm_* or ref).
+ *
  * A day is read once, row by row (RawRows::rawRows()); per visitor row it holds only what the
  * checks read and what is needed to compare, so a busy day of a few thousand rows stays small.
  * A store without RawRows gets an empty score: nothing is scored, nothing changes.
@@ -42,11 +47,16 @@ use Preflow\Analytics\Store\RawRows;
  */
 final class DayScoring
 {
+    /** The analytics timezone: the hours `burst` counts in. */
+    private readonly \DateTimeZone $timezone;
+
     public function __construct(
         private readonly AnalyticsStore $store,
         private readonly Checks $checks,
         private readonly ?StoredRowClassifier $reclassify,
+        ?\DateTimeZone $timezone = null,
     ) {
+        $this->timezone = $timezone ?? new \DateTimeZone('UTC');
     }
 
     public function plan(string $day): DayScore
@@ -95,6 +105,10 @@ final class DayScoring
                 'sameSite' => $row['sameSite'] ?? null,
                 'script' => (bool) ($row['script'] ?? false),
                 'leftMs' => $row['leftMs'] ?? null,
+                // Reported back: the page's leave report arrived, or a script event names the page view.
+                'reported' => ($row['leftMs'] ?? null) !== null || ($row['scriptEvent'] ?? false) === true,
+                'hour' => (int) (new \DateTimeImmutable('@' . $row['at']))->setTimezone($this->timezone)->format('G'),
+                'campaign' => self::campaign((string) ($row['query'] ?? '')),
             ];
             $held[$row['id']] = [$request, serialize($stored), $moved];
         }
@@ -172,6 +186,23 @@ final class DayScoring
             'botName' => $row['botName'],
             'signals' => array_values($row['signals']),
         ];
+    }
+
+    /** Whether the stored query names a campaign: any utm_* or ref with a value. */
+    private static function campaign(string $query): bool
+    {
+        if ($query === '') {
+            return false;
+        }
+        parse_str(ltrim($query, '?'), $params);
+        foreach ($params as $key => $value) {
+            $key = strtolower((string) $key);
+            if (($key === 'ref' || str_starts_with($key, 'utm_')) && $value !== '' && $value !== []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param list<string> $signals */
