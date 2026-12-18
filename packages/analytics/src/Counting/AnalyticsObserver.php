@@ -6,6 +6,7 @@ namespace Preflow\Analytics\Counting;
 
 use Preflow\Analytics\AnalyticsConfig;
 use Preflow\Analytics\Events\AnalyticsEvents;
+use Preflow\Analytics\Script\ScriptRoutes;
 use Preflow\Analytics\Script\ScriptTokens;
 use Preflow\Core\Application;
 use Preflow\Core\Context\Contexts;
@@ -39,8 +40,11 @@ use Psr\Http\Message\ServerRequestInterface;
  * token: a token the page cache issued for a page without the script is dropped.
  *
  * Since 0.107.0 it also takes the events the app recorded (AnalyticsEvents) on every request, as
- * the token, and hands them to the Recorder for every request on a path that is not excluded,
- * whatever its method and answer (a form post). kind is null for a request that is no counted
+ * the token, and hands them to the Recorder whatever the request's method and answer (a form
+ * post). Events have their own, narrower line (ExcludedPaths::excludesEvents()): only
+ * exclude_paths and the page script's prefix drop them, not NonPublicPaths or the API prefixes,
+ * because forms usually post to the component endpoint (/--component) and a members area or an
+ * API handler records what happened there too. kind is null for a request that is no counted
  * answer: then only its events are stored. A counted page view with events gets its row id here
  * (unless the script token gave one), so its events can name it.
  *
@@ -83,8 +87,11 @@ final readonly class AnalyticsObserver implements ResponseObserver
         $events = $this->events?->take() ?? [];
         $path = $request->getUri()->getPath();
         $path = $path === '' ? '/' : $path;
-        $kind = $request->getMethod() === 'GET' ? self::kind($path, $response) : null;
-        if (($kind === null && $events === []) || $this->excluded->matches($path)) {
+        $kind = $request->getMethod() === 'GET' && !$this->excluded->matches($path) ? self::kind($path, $response) : null;
+        if ($events !== [] && $this->excluded->excludesEvents($path, ScriptRoutes::PREFIX)) {
+            $events = [];
+        }
+        if ($kind === null && $events === []) {
             return;
         }
         $host = strtolower($request->getUri()->getHost());

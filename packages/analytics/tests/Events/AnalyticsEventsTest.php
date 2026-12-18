@@ -86,7 +86,8 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
             }
         });
         // The app's own code: runs the hook (as a page, a controller or a form handler would),
-        // then answers /form and /admin itself, whatever the method; other paths go to the pages.
+        // then answers /form, /admin, /intern, a component action, an API route and the script's
+        // prefix itself, whatever the method; other paths go to the pages.
         $app->addMiddleware(new class($this->hook, $app) implements MiddlewareInterface {
             public function __construct(private readonly object $hook, private readonly Application $app)
             {
@@ -98,7 +99,7 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
                     ($this->hook->fn)($this->app->container()->get(AnalyticsEvents::class));
                 }
                 $path = $request->getUri()->getPath();
-                if (in_array($path, ['/form', '/admin', '/intern'], true)) {
+                if (in_array($path, ['/form', '/admin', '/intern', '/--component/signup', '/api/signups', '/--analytics/x'], true)) {
                     return new Response(200, ['Content-Type' => 'text/html; charset=utf-8'], '<p>thanks</p>');
                 }
 
@@ -278,18 +279,30 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
                 return true;
             }
         });
-        $signup = static fn (AnalyticsEvents $events) => $events->record('signup');
+        $record = static fn (string $name): \Closure => static fn (AnalyticsEvents $events) => $events->record($name);
+        $staff = new ArrayUser('staff@example.test', 'staff@example.test', '', []);
 
-        $this->hook->fn = $signup;
-        $app->handle($this->actingAs(new ArrayUser('staff@example.test', 'staff@example.test', '', []), $this->request('/about'), 'session'));
-        $app->handle($this->actingAs(new ArrayUser('staff@example.test', 'staff@example.test', '', []), $this->request('/form', 'POST'), 'session'));
+        // Staff (analytics.view) record nothing, on a page or a form post.
+        $this->hook->fn = $record('staff');
+        $app->handle($this->actingAs($staff, $this->request('/about'), 'session'));
+        $app->handle($this->actingAs($staff, $this->request('/--component/signup', 'POST'), 'session'));
         $this->hook->fn = null;
-        $this->send('/admin', 'POST', app: $signup);
-        $this->send('/admin', app: $signup);
-        $this->send('/intern', 'POST', app: $signup);
+        // exclude_paths and the page script's own prefix record nothing.
+        $this->send('/intern', 'POST', app: $record('excluded'));
+        $this->send('/--analytics/x', 'POST', app: $record('script_prefix'));
         $this->assertSame([], $this->events());
-        $this->send('/form', 'POST', app: $signup);
-        $this->assertCount(1, $this->events(), 'a guest\'s form post on a public path is recorded');
+
+        // A component action, an API route and a non-public path record their events (forms
+        // usually post to /--component), though none of them is ever a page view.
+        $this->send('/--component/signup', 'POST', app: $record('component'));
+        $this->send('/api/signups', 'POST', app: $record('api'));
+        $this->send('/admin', 'POST', app: $record('admin'));
+        $this->send('/form', 'POST', app: $record('form'));
+        $this->assertSame(['component', 'api', 'admin', 'form'], array_column($this->events(), 'name'));
+        $this->assertSame([], $this->hits());
+        $this->send('/admin', app: $record('admin_page'));
+        $this->assertSame([], $this->hits(), 'a non-public GET is still no page view');
+        $this->assertNull($this->events()[4]['page_view_id']);
 
         // Off: the service is still there for the app's code, and records nothing.
         $this->analytics(['enabled' => false]);
@@ -297,25 +310,25 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
         $this->beforeBoot($off);
         $off->boot();
         $off->runAfterResponseInHandle();
-        $this->hook->fn = $signup;
+        $this->hook->fn = $record('off');
         $response = $off->handle($this->request('/form', 'POST'));
         $this->hook->fn = null;
         $this->assertSame(200, $response->getStatusCode());
         $this->assertNotInstanceOf(EventStore::class, $off->container()->get(\Preflow\Analytics\Store\AnalyticsStore::class));
-        $this->assertCount(1, $this->events());
+        $this->assertCount(5, $this->events());
         $this->assertSame([], $this->warnings());
     }
 
     #[RunInSeparateProcess]
     public function test_events_never_leak_to_the_next_request(): void
     {
-        $this->counting();
+        $this->counting(['exclude_paths' => ['/intern']]);
         $events = $this->app()->container()->get(AnalyticsEvents::class);
 
         // Outside every request: nothing to tie it to, dropped.
         $events->record('outside');
         // On an excluded path: dropped with its request.
-        $this->send('/admin', 'POST', app: static fn (AnalyticsEvents $e) => $e->record('excluded'));
+        $this->send('/intern', 'POST', app: static fn (AnalyticsEvents $e) => $e->record('excluded'));
         // A request that fails after recording is still answered (its error page): its events go with it, once.
         $failed = $this->send('/form', 'POST', app: static function (AnalyticsEvents $e): void {
             $e->record('failed');

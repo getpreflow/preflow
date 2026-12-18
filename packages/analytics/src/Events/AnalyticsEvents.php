@@ -18,8 +18,11 @@ use Preflow\Core\Context\RenderFrame;
  * An event belongs to the request it was recorded in: the same visitor (the day's hash) and,
  * when that request is a counted page view, that page view. It is held in memory until the
  * response is out, then stored with the request's own class (Counting\Recorder), on any method
- * and any answer, so a form post counts. Nothing is stored where a page view would not be
- * counted: an excluded or non-public path, staff the counting leaves out (Counting\LeftOut).
+ * and any answer, so a form post counts. Unlike page views, events are recorded on non-public
+ * paths and under the API prefixes: forms usually post to the component endpoint (/--component),
+ * and a members area or an API handler records what happened there too. Nothing is stored on a
+ * path of exclude_paths or the page script's own prefix, or for staff the counting leaves out
+ * (Counting\LeftOut: analytics.view, or anyone signed in with exclude_signed_in).
  *
  * Only a request from outside counts: record() outside every request (a command), in a render the
  * app makes of itself (a page cache rebuild, a preview, GEO) or in a nested render drops the

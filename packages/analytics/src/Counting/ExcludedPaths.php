@@ -28,10 +28,26 @@ final readonly class ExcludedPaths
 
     public function matches(string $path): bool
     {
-        if ($this->nonPublic->matches($path)) {
-            return true;
-        }
-        foreach ([...$this->api->prefixes, ...$this->config->excludePaths] as $prefix) {
+        return $this->nonPublic->matches($path) || self::under($path, [...$this->api->prefixes, ...$this->config->excludePaths]);
+    }
+
+    /**
+     * Where the app's own events (AnalyticsEvents) are not recorded: exclude_paths and the
+     * page script's prefix only (since 0.107.0). Not NonPublicPaths or the API prefixes: forms
+     * usually post to the component endpoint (/--component), and a members area or an API
+     * handler records what happened there too. Staff stay left out by LeftOut.
+     *
+     * @param string $scriptPrefix the page script's path prefix, which never records app events
+     */
+    public function excludesEvents(string $path, string $scriptPrefix): bool
+    {
+        return self::under($path, [...$this->config->excludePaths, $scriptPrefix]);
+    }
+
+    /** @param list<string> $prefixes */
+    private static function under(string $path, array $prefixes): bool
+    {
+        foreach ($prefixes as $prefix) {
             // ' intern/' and 'intern' mean /intern, as a site writes them in its config.
             $prefix = '/' . trim(trim($prefix), '/');
             if ($prefix !== '/' && ($path === $prefix || str_starts_with($path, $prefix . '/'))) {
