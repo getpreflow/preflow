@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Classify;
 
 use Preflow\Analytics\Lists\DatacenterNames;
+use Preflow\Analytics\Sources\Sources;
 
 /**
  * Classes a stored raw row again with the current lists and rules, from what the row kept of its
@@ -22,6 +23,10 @@ use Preflow\Analytics\Lists\DatacenterNames;
  *
  * Behaviour signals (beh:*) play no part: the classifier never reads them.
  *
+ * derived() works out the row's source and campaign again (Sources, from its stored query,
+ * referrer and same-site flag), and values() gives both in the shape of rebuild()'s closure, so a
+ * rescore fills them on rows recorded before 0.107 and applies a source group changed since.
+ *
  * @since 0.106.0
  */
 final class StoredRowClassifier
@@ -29,7 +34,35 @@ final class StoredRowClassifier
     public function __construct(
         private readonly Classifier $classifier,
         private readonly DatacenterNames $datacenters,
+        private readonly Sources $sources = new Sources(),
     ) {
+    }
+
+    /**
+     * The row classed again and its source and campaign worked out again, as rebuild()'s
+     * closure returns them.
+     *
+     * @param array<string, mixed> $row
+     * @return array{class: string, family: ?string, agentKind: ?string, botName: ?string, signals: list<string>, derived: array{source: string, utm_medium: ?string, utm_campaign: ?string, utm_content: ?string, utm_term: ?string}}
+     */
+    public function values(array $row): array
+    {
+        return [...$this->classify($row)->toArray(), 'derived' => $this->derived($row)];
+    }
+
+    /**
+     * The row's source and campaign from what it stored.
+     *
+     * @param array<string, mixed> $row
+     * @return array{source: string, utm_medium: ?string, utm_campaign: ?string, utm_content: ?string, utm_term: ?string}
+     */
+    public function derived(array $row): array
+    {
+        return $this->sources->of(
+            is_string($row['query'] ?? null) ? $row['query'] : '',
+            is_string($row['referrer'] ?? null) ? $row['referrer'] : null,
+            is_bool($row['sameSite'] ?? null) ? $row['sameSite'] : null,
+        );
     }
 
     /** @param array<string, mixed> $row a raw row (RawRows::rawRows(), or rebuild()'s closure) */

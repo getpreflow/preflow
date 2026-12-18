@@ -34,7 +34,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $this->analytics(['enabled' => true]);
         $step = $this->app()->container()->get(MigrationRegistry::class)->steps()['analytics.tables'];
 
-        $this->assertSame(['created the analytics tables (schema 3)'], $step());
+        $this->assertSame(['created the analytics tables (schema 4)'], $step());
         $this->assertSame([], $step(), 'current tables: nothing to say');
     }
 
@@ -56,7 +56,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $db->execute('UPDATE analytics_meta SET value = ? WHERE name = ?', ['1', 'schema_version']);
 
         $this->assertSame(
-            ['upgraded the analytics tables from schema 1 to 3', 'rebuilt the totals (entry, exit, device, visit time and signal groups) for 1 day'],
+            ['upgraded the analytics tables from schema 1 to 4', 'rebuilt the totals (entry, exit, device, visit time, signal groups, sources and countries) for 1 day'],
             $step(),
             'only the final day that still has raw rows is rebuilt',
         );
@@ -79,7 +79,7 @@ final class AnalyticsServiceProviderTest extends AnalyticsAppTestCase
         $db->execute('UPDATE analytics_meta SET value = ? WHERE name = ?', ['2', 'schema_version']);
 
         $this->assertSame(
-            ['upgraded the analytics tables from schema 2 to 3', 'rebuilt the totals (entry, exit, device, visit time and signal groups) for 1 day'],
+            ['upgraded the analytics tables from schema 2 to 4', 'rebuilt the totals (entry, exit, device, visit time, signal groups, sources and countries) for 1 day'],
             $step(),
         );
         $day = $db->rawQuery('SELECT measured_visits, bounces, duration_ms FROM analytics_days WHERE day = ?', ['2026-11-21'])[0];

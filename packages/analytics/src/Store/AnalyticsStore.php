@@ -63,9 +63,13 @@ interface AnalyticsStore
      * each raw row is classed again first and its new class is stored on the row. The closure
      * gets the row with the keys of Hit (and id and visit), signals as a list, and returns
      * ['class' => …, 'family' => …, 'agentKind' => …, 'botName' => …, 'signals' => list<string>].
+     * Since 0.107.0 it may also return 'derived' => ['source' => …, 'utm_medium' => …,
+     * 'utm_campaign' => …, 'utm_content' => …, 'utm_term' => …]: the row's source and campaign
+     * worked out again (StoredRowClassifier::values()), which a store that keeps them stores on
+     * the row; a store that does not may ignore it. Without the key they stay as they are.
      * Throws when the day has no raw rows left (pruned): its totals then stay as they are.
      *
-     * @param (\Closure(array<string, mixed>): array{class: string, family: ?string, agentKind: ?string, botName: ?string, signals: list<string>})|null $reclassify
+     * @param (\Closure(array<string, mixed>): array{class: string, family: ?string, agentKind: ?string, botName: ?string, signals: list<string>, derived?: array{source: string, utm_medium: ?string, utm_campaign: ?string, utm_content: ?string, utm_term: ?string}})|null $reclassify
      */
     public function rebuild(string $day, ?\Closure $reclassify = null): void;
 

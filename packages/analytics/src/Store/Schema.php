@@ -30,6 +30,13 @@ use Preflow\Data\RunsSql;
  * - analytics_visit_page_days: per day and role (entry or exit), the visits that began or ended on a page (schema 2).
  * - analytics_device_days: per day and dimension (device, browser, os), the visitors per name (schema 2).
  * - analytics_signal_days: per day and group of visitors with a behaviour signal, the page views (schema 3).
+ * - analytics_dimension_days: per day, dimension (Dimensions::NAMES) and name, the visitors and
+ *   visits (schema 4). One table for every such breakdown, so a new one is a new value, not a table.
+ * - analytics_events: the raw events (schema 4), kept retention_days like the hits. Index
+ *   (day, visitor, ts) to read a visitor-day with its page views, (page_view_id) to count the
+ *   events of one page view.
+ * - analytics_event_days: per day, event name, property and value ('' and '' for the name's
+ *   total), the events and visitors (schema 4).
  * - analytics_salts: the salt of each day not yet final.
  * - analytics_networks: the imported ranges, split into disjoint segments per source and
  *   numbered (seq), looked up by (source, start_hex); width_hex is the width of the narrowest
@@ -39,7 +46,7 @@ use Preflow\Data\RunsSql;
  */
 final class Schema
 {
-    public const int VERSION = 3;
+    public const int VERSION = 4;
 
     private const array TABLES = [
         'analytics_meta' => 'name VARCHAR(64) NOT NULL PRIMARY KEY, value VARCHAR(255) NOT NULL',
@@ -50,7 +57,9 @@ final class Schema
             . 'family VARCHAR(64) NULL, agent_kind VARCHAR(16) NULL, bot_name VARCHAR(128) NULL, signals TEXT NOT NULL, '
             . 'user_agent TEXT NOT NULL, referrer TEXT NULL, network VARCHAR(255) NULL, asn BIGINT NULL, '
             . 'browser VARCHAR(64) NULL, os VARCHAR(64) NULL, device VARCHAR(64) NULL, '
-            . 'same_site_ref SMALLINT NULL, script SMALLINT NOT NULL DEFAULT 0, left_ms INT NULL, engaged SMALLINT NULL',
+            . 'same_site_ref SMALLINT NULL, script SMALLINT NOT NULL DEFAULT 0, left_ms INT NULL, engaged SMALLINT NULL, '
+            . 'source VARCHAR(128) NULL, utm_medium VARCHAR(128) NULL, utm_campaign VARCHAR(128) NULL, utm_content VARCHAR(128) NULL, '
+            . 'utm_term VARCHAR(128) NULL, country CHAR(2) NULL',
         'analytics_days' => 'day VARCHAR(10) NOT NULL PRIMARY KEY, is_final SMALLINT NOT NULL, not_found INT NOT NULL, '
             . 'measured_visits INT NOT NULL DEFAULT 0, bounces INT NOT NULL DEFAULT 0, duration_ms BIGINT NOT NULL DEFAULT 0',
         'analytics_day_classes' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, class VARCHAR(16) NOT NULL, '
@@ -69,14 +78,22 @@ final class Schema
             . 'name VARCHAR(64) NOT NULL, visitors INT NOT NULL',
         'analytics_signal_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, grp VARCHAR(32) NOT NULL, '
             . 'page_views INT NOT NULL',
+        'analytics_dimension_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, dimension VARCHAR(16) NOT NULL, '
+            . 'name VARCHAR(255) NOT NULL, visitors INT NOT NULL, visits INT NOT NULL',
+        'analytics_events' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, ts BIGINT NOT NULL, page_view_id VARCHAR(32) NULL, '
+            . 'visitor VARCHAR(32) NOT NULL, class VARCHAR(16) NOT NULL, signals TEXT NOT NULL, origin VARCHAR(8) NOT NULL, '
+            . 'name VARCHAR(64) NOT NULL, props TEXT NOT NULL',
+        'analytics_event_days' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, name VARCHAR(64) NOT NULL, '
+            . 'property VARCHAR(32) NOT NULL, value VARCHAR(200) NOT NULL, count INT NOT NULL, visitors INT NOT NULL',
         'analytics_networks' => 'source VARCHAR(32) NOT NULL, seq INT NOT NULL, start_hex VARCHAR(32) NOT NULL, end_hex VARCHAR(32) NOT NULL, '
             . 'asn BIGINT NULL, name VARCHAR(255) NOT NULL, datacenter SMALLINT NOT NULL, width_hex VARCHAR(32) NOT NULL, PRIMARY KEY (source, seq)',
     ];
 
     /**
-     * Columns schema 3 added to tables that version 2 already had. A new database gets them from
-     * TABLES; an old one gets an ALTER TABLE here, which leaves its rows as they are (NULL or the
-     * default stands for "recorded before 0.106").
+     * Columns later schemas added to tables an older one already had. A new database gets them
+     * from TABLES; an old one gets an ALTER TABLE here, which leaves its rows as they are (NULL or
+     * the default stands for "recorded before": schema 3 is 0.106, schema 4 is 0.107). A NULL
+     * source is a row recorded before 0.107 that analytics:rescore has not filled yet.
      */
     private const array ADDED = [
         'analytics_hits' => [
@@ -84,6 +101,12 @@ final class Schema
             'script' => 'SMALLINT NOT NULL DEFAULT 0',
             'left_ms' => 'INT NULL',
             'engaged' => 'SMALLINT NULL',
+            'source' => 'VARCHAR(128) NULL',
+            'utm_medium' => 'VARCHAR(128) NULL',
+            'utm_campaign' => 'VARCHAR(128) NULL',
+            'utm_content' => 'VARCHAR(128) NULL',
+            'utm_term' => 'VARCHAR(128) NULL',
+            'country' => 'CHAR(2) NULL',
         ],
         'analytics_days' => [
             'measured_visits' => 'INT NOT NULL DEFAULT 0',
@@ -103,6 +126,10 @@ final class Schema
         'analytics_visit_page_days_day' => 'analytics_visit_page_days (day, role)',
         'analytics_device_days_day' => 'analytics_device_days (day, dimension)',
         'analytics_signal_days_day' => 'analytics_signal_days (day)',
+        'analytics_dimension_days_day' => 'analytics_dimension_days (day, dimension)',
+        'analytics_events_visitor' => 'analytics_events (day, visitor, ts)',
+        'analytics_events_page_view' => 'analytics_events (page_view_id)',
+        'analytics_event_days_day' => 'analytics_event_days (day, name)',
         'analytics_networks_start' => 'analytics_networks (source, start_hex)',
     ];
 

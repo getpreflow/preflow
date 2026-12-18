@@ -20,6 +20,11 @@ namespace Preflow\Analytics;
  *   null lets the store make one. $sameSiteReferrer: whether the referrer is this site (null: no
  *   referrer or not known). $script: whether the page was sent with the script that reports
  *   time on page, so only such a row may take a beacon.
+ * - $source, $utmMedium, $utmCampaign, $utmContent, $utmTerm (since 0.107.0): where the request
+ *   came from, as Sources::of() works it out from the query and the referrer; null source: not
+ *   worked out (a row recorded before 0.107, until analytics:rescore fills it).
+ * - $country (since 0.107.0): the two-letter country code of the client's address, looked up while
+ *   the request ran; null when not known or no country list is installed.
  *
  * @since 0.98.0
  */
@@ -49,6 +54,12 @@ final readonly class Hit
         public ?string $id = null,
         public ?bool $sameSiteReferrer = null,
         public bool $script = false,
+        public ?string $source = null,
+        public ?string $utmMedium = null,
+        public ?string $utmCampaign = null,
+        public ?string $utmContent = null,
+        public ?string $utmTerm = null,
+        public ?string $country = null,
     ) {
     }
 }

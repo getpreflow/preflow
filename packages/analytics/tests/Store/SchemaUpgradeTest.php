@@ -25,6 +25,20 @@ final class SchemaUpgradeTest extends TestCase
         'analytics_days' => 'day VARCHAR(10) NOT NULL PRIMARY KEY, is_final SMALLINT NOT NULL, not_found INT NOT NULL',
     ];
 
+    /** The version 3 tables a 0.106 database has rows in: the fixture of the upgrade to 4. */
+    public const array V3 = [
+        'analytics_meta' => 'name VARCHAR(64) NOT NULL PRIMARY KEY, value VARCHAR(255) NOT NULL',
+        'analytics_hits' => 'id VARCHAR(32) NOT NULL PRIMARY KEY, day VARCHAR(10) NOT NULL, ts BIGINT NOT NULL, '
+            . 'host VARCHAR(255) NOT NULL, path TEXT NOT NULL, page_key VARCHAR(32) NOT NULL, query_string TEXT NOT NULL, '
+            . 'kind VARCHAR(16) NOT NULL, visitor VARCHAR(32) NOT NULL, visit_no INT NOT NULL, class VARCHAR(16) NOT NULL, '
+            . 'family VARCHAR(64) NULL, agent_kind VARCHAR(16) NULL, bot_name VARCHAR(128) NULL, signals TEXT NOT NULL, '
+            . 'user_agent TEXT NOT NULL, referrer TEXT NULL, network VARCHAR(255) NULL, asn BIGINT NULL, '
+            . 'browser VARCHAR(64) NULL, os VARCHAR(64) NULL, device VARCHAR(64) NULL, '
+            . 'same_site_ref SMALLINT NULL, script SMALLINT NOT NULL DEFAULT 0, left_ms INT NULL, engaged SMALLINT NULL',
+        'analytics_days' => 'day VARCHAR(10) NOT NULL PRIMARY KEY, is_final SMALLINT NOT NULL, not_found INT NOT NULL, '
+            . 'measured_visits INT NOT NULL DEFAULT 0, bounces INT NOT NULL DEFAULT 0, duration_ms BIGINT NOT NULL DEFAULT 0',
+    ];
+
     public function test_version_2_tables_upgrade_without_losing_rows(): void
     {
         $this->dir = sys_get_temp_dir() . '/analytics_upgrade_' . bin2hex(random_bytes(4));
@@ -46,7 +60,7 @@ final class SchemaUpgradeTest extends TestCase
         $this->assertTrue(Schema::ensure($db));
         $this->assertFalse(Schema::ensure($db));
 
-        $this->assertSame(3, Schema::version($db));
+        $this->assertSame(Schema::VERSION, Schema::version($db));
         $rows = $db->rawQuery('SELECT same_site_ref, script, left_ms, engaged FROM analytics_hits ORDER BY id');
         $this->assertCount(2, $rows);
         foreach ($rows as $row) {
@@ -71,7 +85,7 @@ final class SchemaUpgradeTest extends TestCase
         $db->execute('ALTER TABLE analytics_hits ADD COLUMN same_site_ref SMALLINT NULL');
 
         $this->assertTrue(Schema::ensure($db));
-        $this->assertSame(3, Schema::version($db));
+        $this->assertSame(Schema::VERSION, Schema::version($db));
         $this->assertSame([], $db->rawQuery('SELECT script, left_ms, engaged FROM analytics_hits'));
     }
 

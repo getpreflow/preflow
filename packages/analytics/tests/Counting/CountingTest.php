@@ -265,6 +265,27 @@ final class CountingTest extends AnalyticsAppTestCase
         $this->assertSame([0], array_values(array_unique(array_map('intval', array_column($this->hits(), 'script')))), 'no script without the setting');
     }
 
+    #[RunInSeparateProcess]
+    public function test_counted_request_stores_source_and_utm(): void
+    {
+        $this->counting(['source_groups' => ['news.example.org' => 'Example News']]);
+
+        $this->get('/about?utm_source=letter&utm_medium=email&utm_campaign=winter&ref=friend');
+        $this->get('/about?ref=friend');
+        $this->get('/about', ['Referer' => 'https://www.google.ch/search?q=dice']);
+        $this->get('/about', ['Referer' => 'https://news.example.org/story/1']);
+        $this->get('/about', ['Referer' => 'https://example.test/other']);
+        $this->get('/about');
+
+        $hits = $this->hits();
+        $this->assertSame(['letter', 'friend', 'Google', 'Example News', '(direct)', '(direct)'], array_column($hits, 'source'));
+        $this->assertSame(['email', null, null, null, null, null], array_column($hits, 'utm_medium'));
+        $this->assertSame(['winter', null, null, null, null, null], array_column($hits, 'utm_campaign'));
+        $this->assertSame([null], array_values(array_unique(array_merge(array_column($hits, 'utm_content'), array_column($hits, 'utm_term')))));
+        $this->assertSame([null], array_values(array_unique(array_column($hits, 'country'))), 'no country file: no country');
+        $this->assertSame([], $this->warnings());
+    }
+
     /** @param list<string>|null $sessionPaths session.paths: where a new session starts (null: every request) */
     private function auth(?array $sessionPaths = null): void
     {

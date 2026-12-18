@@ -136,7 +136,7 @@ final class RescoreCommand implements CommandInterface
                 } else {
                     // Classed again row by row inside rebuild(), without a whole day to look at: not scored.
                     $score = null;
-                    $store->rebuild($day, static fn (array $row): array => $classifier->classify($row)->toArray());
+                    $store->rebuild($day, $classifier->values(...));
                 }
                 $after = $store->days($day, $day)[0] ?? null;
                 echo $day . ($after?->final === true ? ' (final)' : ' (open)') . "\n";

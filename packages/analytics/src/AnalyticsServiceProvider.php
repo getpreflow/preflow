@@ -21,6 +21,8 @@ use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Script\ScriptController;
 use Preflow\Analytics\Script\ScriptRoutes;
 use Preflow\Analytics\Script\ScriptTokens;
+use Preflow\Analytics\Sources\SourceGroups;
+use Preflow\Analytics\Sources\Sources;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\NullAnalyticsStore;
 use Preflow\Analytics\Store\Schema;
@@ -125,8 +127,9 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 $lines = [$before === 0
                     ? 'created the analytics tables (schema ' . Schema::VERSION . ')'
                     : "upgraded the analytics tables from schema {$before} to " . Schema::VERSION];
-                // Final days from an older schema lack the totals it added (entry, exit and device from 2; visit time, bounces and signal groups from 3): rebuild
-                // those whose raw rows are still kept. Older days stay without them (read as 0).
+                // Final days from an older schema lack the totals it added (entry, exit and device from 2; visit time, bounces and signal groups from 3;
+                // sources, campaigns and countries from 4, "(not recorded)" until analytics:rescore fills them): rebuild those whose raw rows are still
+                // kept. Older days stay without them (read as 0).
                 $filled = 0;
                 foreach ($store->db()->rawQuery('SELECT day FROM analytics_days WHERE is_final = 1 ORDER BY day') as $row) {
                     if ($store->hasRawRows((string) $row['day'])) {
@@ -135,7 +138,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
                     }
                 }
                 if ($filled > 0) {
-                    $lines[] = "rebuilt the totals (entry, exit, device, visit time and signal groups) for {$filled} " . ($filled === 1 ? 'day' : 'days');
+                    $lines[] = "rebuilt the totals (entry, exit, device, visit time, signal groups, sources and countries) for {$filled} " . ($filled === 1 ? 'day' : 'days');
                 }
 
                 return $lines;
@@ -147,9 +150,11 @@ final class AnalyticsServiceProvider extends ServiceProvider
             cache: new FileCache($basePath . '/storage/analytics/cache'),
             spam: ReferrerSpam::fromFile($config->listsDir . '/referrer-spam.txt'),
         ));
+        $container->singleton(Sources::class, static fn (): Sources => new Sources(new SourceGroups($config->sourceGroups)));
         $container->singleton(StoredRowClassifier::class, static fn (Container $c): StoredRowClassifier => new StoredRowClassifier(
             $c->get(Classifier::class),
             new DatacenterNames($config->datacenterNames),
+            $c->get(Sources::class),
         ));
         $container->singleton(DayScoring::class, static fn (Container $c): DayScoring => new DayScoring(
             $c->get(AnalyticsStore::class),
@@ -190,6 +195,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
             warn: self::warner($c),
             auth: self::auth($c),
             access: self::access($c),
+            sources: $c->get(Sources::class),
         ));
     }
 

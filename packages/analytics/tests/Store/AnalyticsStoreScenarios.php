@@ -7,10 +7,16 @@ namespace Preflow\Analytics\Tests\Store;
 use Preflow\Analytics\AgentRow;
 use Preflow\Analytics\Behaviour\SignalGroups;
 use Preflow\Analytics\BotRow;
+use Preflow\Analytics\Classify\AiAgents;
+use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Classify\StoredRowClassifier;
 use Preflow\Analytics\DayTotals;
 use Preflow\Analytics\Hit;
+use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\PageRow;
+use Preflow\Analytics\Sources\Sources;
 use Preflow\Analytics\Store\DayIsFinal;
+use Preflow\Analytics\Store\Dimensions;
 use Preflow\Analytics\Store\Schema;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Data\RunsSql;
@@ -65,6 +71,12 @@ trait AnalyticsStoreScenarios
             id: $with['id'] ?? null,
             sameSiteReferrer: $with['sameSiteReferrer'] ?? null,
             script: $with['script'] ?? false,
+            source: $with['source'] ?? null,
+            utmMedium: $with['utmMedium'] ?? null,
+            utmCampaign: $with['utmCampaign'] ?? null,
+            utmContent: $with['utmContent'] ?? null,
+            utmTerm: $with['utmTerm'] ?? null,
+            country: $with['country'] ?? null,
         );
     }
 
@@ -902,7 +914,7 @@ trait AnalyticsStoreScenarios
         $this->assertSame(2, Schema::version($db));
         $this->assertTrue(Schema::ensure($db));
         $this->assertFalse(Schema::ensure($db));
-        $this->assertSame(3, Schema::version($db));
+        $this->assertSame(Schema::VERSION, Schema::version($db));
 
         $rows = $db->rawQuery('SELECT same_site_ref, script, left_ms, engaged FROM analytics_hits');
         $this->assertCount(3, $rows);
@@ -918,5 +930,213 @@ trait AnalyticsStoreScenarios
         $store = new SqlAnalyticsStore($db);
         $this->assertSame(['measured_visits' => 0, 'bounces' => 0, 'duration_ms' => 0], $store->engagement(self::DAY, self::DAY));
         $this->assertCount(3, iterator_to_array($store->rawRows(self::DAY), false));
+    }
+
+    /** @return list<array{name: string, visitors: int, visits: int}> */
+    private function dimension(SqlAnalyticsStore $store, string $dimension, string $from = self::DAY, string $to = self::DAY): array
+    {
+        return $store->dimension($from, $to, $dimension, 50, 0);
+    }
+
+    /** @return array<string, list<array{name: string, visitors: int, visits: int}>> */
+    private function allDimensions(SqlAnalyticsStore $store): array
+    {
+        $out = [];
+        foreach (Dimensions::NAMES as $dimension) {
+            $out[$dimension] = $this->dimension($store, $dimension);
+        }
+
+        return $out;
+    }
+
+    /** Review focus 1: a later page view's referrer never changes where the visit came from. */
+    public function test_source_comes_from_the_first_page_view_of_the_visit(): void
+    {
+        $store = $this->store();
+        $a = self::visitor('a');
+        // Visit 1: first view without a referrer, the second from Google.
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0, 'source' => '(direct)']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 60, 'path' => '/b', 'referrer' => 'www.google.ch/', 'sameSiteReferrer' => false, 'source' => 'Google']));
+        // Visit 2, 40 minutes later: from t.co.
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 60 + 2400, 'referrer' => 't.co/x', 'sameSiteReferrer' => false, 'source' => 'X']));
+        // Visit 3, 40 minutes later: a same-site referrer is never a source or a referrer.
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 60 + 4800, 'referrer' => 'example.test/b', 'sameSiteReferrer' => true, 'source' => '(direct)']));
+
+        $this->assertSame([
+            ['name' => '(direct)', 'visitors' => 1, 'visits' => 2],
+            ['name' => 'X', 'visitors' => 1, 'visits' => 1],
+        ], $this->dimension($store, 'source'));
+        $this->assertSame([['name' => 't.co/x', 'visitors' => 1, 'visits' => 1]], $this->dimension($store, 'referrer'));
+    }
+
+    public function test_dimensions_count_visitor_class_only(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['visitor' => self::visitor('a'), 'source' => '(direct)', 'country' => 'CH']));
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'class' => 'bot', 'botName' => 'Spam', 'source' => 'Google', 'referrer' => 'google.com/', 'utmCampaign' => 'x', 'country' => 'US']));
+        $store->record($this->hit(['visitor' => self::visitor('c'), 'class' => 'suspected', 'source' => 'Google', 'referrer' => 'google.com/', 'utmCampaign' => 'x', 'country' => 'US']));
+        $store->record($this->hit(['visitor' => self::visitor('d'), 'kind' => 'not_found', 'source' => 'Bing', 'country' => 'DE']));
+
+        $expected = [
+            'source' => [['name' => '(direct)', 'visitors' => 1, 'visits' => 1]],
+            'referrer' => [], 'utm_medium' => [], 'utm_campaign' => [], 'utm_content' => [], 'utm_term' => [],
+            'country' => [['name' => 'CH', 'visitors' => 1, 'visits' => 1]],
+        ];
+        $this->assertSame($expected, $this->allDimensions($store));
+        $store->finalise(self::DAY);
+        $this->assertSame($expected, $this->allDimensions($store));
+    }
+
+    /** A day of sources, campaigns and countries, for the open and final reads. */
+    private function recordSources(SqlAnalyticsStore $store, string $day = self::DAY, int $base = self::T0): void
+    {
+        $campaign = ['source' => 'news', 'utmMedium' => 'email', 'utmCampaign' => 'winter', 'utmContent' => 'top', 'utmTerm' => 'dice'];
+        $store->record($this->hit(['day' => $day, 'visitor' => self::visitor('a'), 'at' => $base, 'country' => 'CH', ...$campaign]));
+        $store->record($this->hit(['day' => $day, 'visitor' => self::visitor('a'), 'at' => $base + 3000, 'country' => 'CH', 'source' => 'Google', 'referrer' => 'www.google.ch/']));
+        $store->record($this->hit(['day' => $day, 'visitor' => self::visitor('b'), 'at' => $base + 10, 'country' => 'DE', 'source' => 'Google', 'referrer' => 'google.de/']));
+        $store->record($this->hit(['day' => $day, 'visitor' => self::visitor('c'), 'at' => $base + 20, 'source' => null]));
+        $store->record($this->hit(['day' => $day, 'visitor' => self::visitor('d'), 'at' => $base + 30, 'source' => '(direct)', 'country' => 'CH']));
+    }
+
+    public function test_dimension_totals_match_open_day_reads_after_finalise(): void
+    {
+        $store = $this->store();
+        $this->recordSources($store);
+        $open = $this->allDimensions($store);
+
+        $this->assertSame([
+            ['name' => 'Google', 'visitors' => 2, 'visits' => 2],
+            ['name' => '(direct)', 'visitors' => 1, 'visits' => 1],
+            ['name' => '(not recorded)', 'visitors' => 1, 'visits' => 1],
+            ['name' => 'news', 'visitors' => 1, 'visits' => 1],
+        ], $open['source']);
+        $this->assertSame([
+            ['name' => 'CH', 'visitors' => 2, 'visits' => 3],
+            ['name' => 'DE', 'visitors' => 1, 'visits' => 1],
+            ['name' => 'unknown', 'visitors' => 1, 'visits' => 1],
+        ], $open['country']);
+
+        $store->finalise(self::DAY);
+        $this->assertGreaterThan(0, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_dimension_days')[0]['n']);
+        $this->assertSame($open, $this->allDimensions($store));
+        $store->pruneRawRows('2026-12-01');
+        $this->assertSame($open, $this->allDimensions($store), 'a final day reads its stored totals');
+
+        // A period adds a final day and an open one; offset and limit page through it.
+        $this->recordSources($store, '2026-12-01', self::T0 + 86400);
+        $this->assertSame(
+            [['name' => 'Google', 'visitors' => 4, 'visits' => 4], ['name' => '(direct)', 'visitors' => 2, 'visits' => 2]],
+            $store->dimension(self::DAY, '2026-12-01', 'source', 2, 0),
+        );
+        $this->assertSame(
+            [['name' => '(not recorded)', 'visitors' => 2, 'visits' => 2]],
+            $store->dimension(self::DAY, '2026-12-01', 'source', 1, 2),
+        );
+    }
+
+    public function test_campaign_dimensions_list_only_visits_with_a_value(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['visitor' => self::visitor('a'), 'source' => 'news', 'utmMedium' => 'email', 'utmCampaign' => 'winter']));
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'source' => '(direct)']));
+        // A campaign on a later page view of the visit is not the visit's.
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'at' => self::T0 + 60, 'source' => 'other', 'utmCampaign' => 'later', 'utmTerm' => 'later']));
+
+        $this->assertSame([['name' => 'email', 'visitors' => 1, 'visits' => 1]], $this->dimension($store, 'utm_medium'));
+        $this->assertSame([['name' => 'winter', 'visitors' => 1, 'visits' => 1]], $this->dimension($store, 'utm_campaign'));
+        $this->assertSame([], $this->dimension($store, 'utm_content'));
+        $this->assertSame([], $this->dimension($store, 'utm_term'));
+        $this->assertSame([], $this->dimension($store, 'referrer'));
+    }
+
+    public function test_country_counts_each_visitor_day_by_its_first_page_view(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['visitor' => self::visitor('a'), 'country' => 'CH']));
+        $store->record($this->hit(['visitor' => self::visitor('a'), 'at' => self::T0 + 3000, 'country' => 'DE']));
+
+        $this->assertSame([['name' => 'CH', 'visitors' => 1, 'visits' => 2]], $this->dimension($store, 'country'));
+    }
+
+    public function test_unknown_dimension_is_rejected(): void
+    {
+        $store = $this->store();
+
+        $this->expectException(\InvalidArgumentException::class);
+        $store->dimension(self::DAY, self::DAY, 'device', 10, 0);
+    }
+
+    public function test_rescore_backfills_source_of_old_rows(): void
+    {
+        $store = $this->store();
+        $store->record($this->hit(['query' => 'utm_campaign=spring&utm_source=x']));
+        $store->record($this->hit(['at' => self::T0 + 5000, 'referrer' => 'www.google.ch/', 'sameSiteReferrer' => false]));
+        $this->assertSame([['name' => '(not recorded)', 'visitors' => 1, 'visits' => 2]], $this->dimension($store, 'source'));
+
+        $classifier = new StoredRowClassifier(new Classifier(new AiAgents()), new DatacenterNames(), new Sources());
+        $store->rebuild(self::DAY, $classifier->values(...));
+
+        $rows = iterator_to_array($store->rawRows(self::DAY), false);
+        $this->assertSame(['x', 'Google'], array_column($rows, 'source'));
+        $this->assertSame(['spring', null], array_column($rows, 'utmCampaign'));
+        $this->assertSame([null, null], array_column($rows, 'utmMedium'));
+        $this->assertSame(
+            [['name' => 'Google', 'visitors' => 1, 'visits' => 1], ['name' => 'x', 'visitors' => 1, 'visits' => 1]],
+            $this->dimension($store, 'source'),
+        );
+    }
+
+    /** A version 3 database (0.106) with rows upgrades to 4 without losing a row; the new columns read empty. */
+    public function test_schema_3_database_upgrades_to_4_without_losing_rows(): void
+    {
+        $db = $this->db();
+        foreach (SchemaUpgradeTest::V3 as $table => $columns) {
+            $db->execute("CREATE TABLE {$table} ({$columns})");
+        }
+        $db->execute('INSERT INTO analytics_meta (name, value) VALUES (?, ?)', ['schema_version', '3']);
+        $db->execute('INSERT INTO analytics_days (day, is_final, not_found) VALUES (?, ?, ?)', [self::DAY, 0, 0]);
+        foreach (['1', '2', '3'] as $n) {
+            $db->execute(
+                'INSERT INTO analytics_hits (id, day, ts, host, path, page_key, query_string, kind, visitor, visit_no, class, signals, user_agent, script) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [str_repeat($n, 32), self::DAY, self::T0 + (int) $n, 'example.test', '/', str_repeat('k', 32), '', 'html', str_repeat('a', 32), 1, 'visitor', '[]', 'UA', 1],
+            );
+        }
+
+        $this->assertSame(3, Schema::version($db));
+        $this->assertTrue(Schema::ensure($db));
+        $this->assertFalse(Schema::ensure($db), 'a second run finds it current');
+        $this->assertSame(4, Schema::version($db));
+
+        $rows = $db->rawQuery('SELECT source, utm_medium, utm_campaign, utm_content, utm_term, country, script FROM analytics_hits');
+        $this->assertCount(3, $rows);
+        foreach ($rows as $row) {
+            $this->assertSame([null, null, null, null, null, null], [$row['source'], $row['utm_medium'], $row['utm_campaign'], $row['utm_content'], $row['utm_term'], $row['country']]);
+            $this->assertSame(1, (int) $row['script']);
+        }
+        foreach (['analytics_dimension_days', 'analytics_events', 'analytics_event_days'] as $table) {
+            $this->assertSame([], $db->rawQuery("SELECT * FROM {$table}"), $table);
+        }
+        $store = new SqlAnalyticsStore($db);
+        $this->assertSame([['name' => '(not recorded)', 'visitors' => 1, 'visits' => 1]], $store->dimension(self::DAY, self::DAY, 'source', 10, 0));
+        $this->assertSame([['name' => 'unknown', 'visitors' => 1, 'visits' => 1]], $store->dimension(self::DAY, self::DAY, 'country', 10, 0));
+        $store->finalise(self::DAY);
+        $this->assertSame([['name' => '(not recorded)', 'visitors' => 1, 'visits' => 1]], $store->dimension(self::DAY, self::DAY, 'source', 10, 0));
+    }
+
+    public function test_events_tables_take_rows_on_both_databases(): void
+    {
+        $db = $this->store()->db();
+        $db->execute(
+            'INSERT INTO analytics_events (id, day, ts, page_view_id, visitor, class, signals, origin, name, props) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [str_repeat('e', 32), self::DAY, self::T0, null, str_repeat('a', 32), 'visitor', '[]', 'app', 'signup', '{}'],
+        );
+        $db->execute(
+            'INSERT INTO analytics_event_days (id, day, name, property, value, count, visitors) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [str_repeat('f', 32), self::DAY, 'signup', '', '', 1, 1],
+        );
+
+        $this->assertSame('signup', $db->rawQuery('SELECT name FROM analytics_events')[0]['name']);
+        $this->assertSame(1, (int) $db->rawQuery('SELECT count FROM analytics_event_days')[0]['count']);
     }
 }

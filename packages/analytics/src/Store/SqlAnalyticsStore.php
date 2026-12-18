@@ -37,7 +37,7 @@ use Preflow\Data\Transactions;
  *
  * @since 0.98.0
  */
-final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement
+final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions
 {
     /** Rows per multi-row INSERT. */
     private const int BATCH = 200;
@@ -57,6 +57,17 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
     /** @var array<string, string> dimension => hit column */
     private const array DIMENSIONS = ['device' => 'device', 'browser' => 'browser', 'os' => 'os'];
+
+    /** The longest source or campaign value a row keeps (Sources cuts to the same). */
+    private const int SOURCE = 128;
+
+    /** The longest name analytics_dimension_days keeps (a referrer is cut to it). */
+    private const int DIMENSION_NAME = 255;
+
+    /** The columns reclassify() writes: the class values, and with derived values those too. */
+    private const string CLASS_UPDATE = 'class = ?, family = ?, agent_kind = ?, bot_name = ?, signals = ?';
+
+    private const string DERIVED_UPDATE = self::CLASS_UPDATE . ', source = ?, utm_medium = ?, utm_campaign = ?, utm_content = ?, utm_term = ?';
 
     /** The source a list is staged under while it is split into disjoint segments. */
     private const string STAGING = '~import:';
@@ -151,7 +162,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             $this->insertRows('analytics_hits', [
                 'id', 'day', 'ts', 'host', 'path', 'page_key', 'query_string', 'kind', 'visitor', 'visit_no', 'class', 'family',
                 'agent_kind', 'bot_name', 'signals', 'user_agent', 'referrer', 'network', 'asn', 'browser', 'os', 'device',
-                'same_site_ref', 'script',
+                'same_site_ref', 'script', 'source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'country',
             ], [[
                 $hit->id !== null && self::isHex($hit->id) ? $hit->id : bin2hex(random_bytes(16)), $hit->day, $hit->at, self::cut($hit->host, 255), $hit->path, $pageKey, $hit->query, $hit->kind,
                 $hit->visitor, $visit, $hit->class, $hit->family === null ? null : $family, self::cutOrNull($hit->agentKind, ClassColumns::AGENT_KIND),
@@ -159,6 +170,8 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 $hit->userAgent, $hit->referrer, self::cutOrNull($hit->network, 255), $hit->asn,
                 self::cutOrNull($hit->browser, 64), self::cutOrNull($hit->os, 64), self::cutOrNull($hit->device, 64),
                 $hit->sameSiteReferrer === null ? null : (int) $hit->sameSiteReferrer, (int) $hit->script,
+                self::cutOrNull($hit->source, self::SOURCE), self::cutOrNull($hit->utmMedium, self::SOURCE), self::cutOrNull($hit->utmCampaign, self::SOURCE),
+                self::cutOrNull($hit->utmContent, self::SOURCE), self::cutOrNull($hit->utmTerm, self::SOURCE), self::country($hit->country),
             ]]);
 
             $notFound = !$pageView && $hit->class === 'visitor' ? 1 : 0;
@@ -493,6 +506,55 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         return array_values(array_map(static fn (array $r): array => ['name' => (string) $r['name'], 'visitors' => (int) $r['total']], $rows));
     }
 
+    public function dimension(string $from, string $to, string $dimension, int $limit, int $offset): array
+    {
+        if (!in_array($dimension, self::NAMES, true)) {
+            throw new \InvalidArgumentException("Unknown analytics dimension \"{$dimension}\".");
+        }
+        $union = 'SELECT name, visitors, visits FROM analytics_dimension_days WHERE dimension = ? AND day >= ? AND day <= ? AND ' . self::FINAL_DAY;
+        $bindings = [$dimension, $from, $to];
+        $open = $this->openDaysOf($from, $to);
+        if ($open !== []) {
+            $union .= ' UNION ALL ' . $this->dimensionSql('h.day IN (' . self::marks($open) . ') AND ' . self::STILL_OPEN, $dimension);
+            $bindings = [...$bindings, ...$open];
+        }
+        $name = $this->exact('u.name');
+        $rows = $this->db->rawQuery(
+            "SELECT {$name} AS name, SUM(u.visitors) AS total_visitors, SUM(u.visits) AS total_visits FROM ({$union}) u GROUP BY {$name}
+             ORDER BY total_visits DESC, {$name} ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
+            $bindings,
+        );
+
+        return array_values(array_map(static fn (array $r): array => ['name' => (string) $r['name'], 'visitors' => (int) $r['total_visitors'], 'visits' => (int) $r['total_visits']], $rows));
+    }
+
+    /**
+     * Per day and name of $dimension, the visitors and visits of the visitor-class page views
+     * $where picks (an alias h), as Dimensions describes. One window pass numbers each visit's
+     * rows (as visitPagesSql()); the visit's first row names it. country takes the visitor-day's
+     * first row instead (FIRST_VALUE over the day), so all of a visitor-day's visits count under
+     * one country. Rows without a value for a campaign or referrer are left out.
+     */
+    private function dimensionSql(string $where, string $dimension): string
+    {
+        $value = match ($dimension) {
+            'source' => "COALESCE(h.source, '(not recorded)')",
+            // Only another site's page: a same-site referrer (stored before it was dropped) is no referrer.
+            'referrer' => "CASE WHEN h.same_site_ref = 1 THEN NULL ELSE SUBSTR(NULLIF(h.referrer, ''), 1, " . self::DIMENSION_NAME . ') END',
+            'country' => "COALESCE(FIRST_VALUE(h.country) OVER (PARTITION BY h.day, h.visitor ORDER BY h.ts, h.id), 'unknown')",
+            default => "NULLIF(h.{$dimension}, '')",
+        };
+        $name = $this->exact('v.name');
+
+        return "SELECT {$name} AS name, COUNT(DISTINCT v.visitor) AS visitors, COUNT(*) AS visits
+                FROM (SELECT h.day, h.visitor, {$value} AS name,
+                             ROW_NUMBER() OVER (PARTITION BY h.day, h.visitor, h.visit_no ORDER BY h.ts, h.id) AS n
+                      FROM analytics_hits h
+                      WHERE {$where} AND h.class = 'visitor' AND h.kind <> 'not_found') v
+                WHERE v.n = 1 AND v.name IS NOT NULL
+                GROUP BY v.day, {$name}";
+    }
+
     public function engagement(string $from, string $to): array
     {
         $final = $this->db->rawQuery(
@@ -615,7 +677,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     /** Recomputes the day's totals from its raw rows. Runs inside locked(). */
     private function rebuildTotals(string $day, bool $final): void
     {
-        foreach (['analytics_visit_page_days', 'analytics_device_days', 'analytics_day_classes', 'analytics_page_days', 'analytics_not_found_days', 'analytics_agent_days', 'analytics_bot_days', 'analytics_signal_days', 'analytics_days'] as $table) {
+        foreach (['analytics_visit_page_days', 'analytics_device_days', 'analytics_dimension_days', 'analytics_day_classes', 'analytics_page_days', 'analytics_not_found_days', 'analytics_agent_days', 'analytics_bot_days', 'analytics_signal_days', 'analytics_days'] as $table) {
             $this->db->execute("DELETE FROM {$table} WHERE day = ?", [$day]);
         }
 
@@ -696,6 +758,13 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             ));
         }
 
+        foreach (self::NAMES as $dimension) {
+            $this->insertRows('analytics_dimension_days', ['id', 'day', 'dimension', 'name', 'visitors', 'visits'], array_map(
+                static fn (array $r): array => [self::id($day, $dimension, (string) $r['name']), $day, $dimension, $r['name'], (int) $r['visitors'], (int) $r['visits']],
+                $this->db->rawQuery($this->dimensionSql('h.day = ?', $dimension), [$day]),
+            ));
+        }
+
         $groups = array_keys(SignalGroups::GROUPS);
         $counts = $this->db->rawQuery($this->signalGroupsSql('h.day = ?'), [...$this->signalPatterns(), $day])[0] ?? [];
         $this->insertRows('analytics_signal_days', ['id', 'day', 'grp', 'page_views'], array_values(array_filter(array_map(
@@ -768,18 +837,55 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                     self::cutOrNull(isset($new['botName']) ? (string) $new['botName'] : null, ClassColumns::BOT_NAME),
                     $signals,
                 ];
-                if ($values !== [$row['class'], $row['family'], $row['agent_kind'], $row['bot_name'], $row['signals']]) {
-                    $changes[] = [...$values, $after];
+                $stored = [$row['class'], $row['family'], $row['agent_kind'], $row['bot_name'], $row['signals']];
+                $columns = self::CLASS_UPDATE;
+                if (array_key_exists('derived', $new)) {
+                    $values = [...$values, ...self::derived($new['derived'], $day)];
+                    $stored = [...$stored, $row['source'], $row['utm_medium'], $row['utm_campaign'], $row['utm_content'], $row['utm_term']];
+                    $columns = self::DERIVED_UPDATE;
+                }
+                if ($values !== $stored) {
+                    $changes[] = [$columns, [...$values, $after]];
                 }
             }
             if ($changes !== []) {
                 $this->locked(function () use ($changes): void {
-                    foreach ($changes as $change) {
-                        $this->db->execute('UPDATE analytics_hits SET class = ?, family = ?, agent_kind = ?, bot_name = ?, signals = ? WHERE id = ?', $change);
+                    foreach ($changes as [$columns, $bindings]) {
+                        $this->db->execute("UPDATE analytics_hits SET {$columns} WHERE id = ?", $bindings);
                     }
                 });
             }
         } while (count($rows) === self::BATCH);
+    }
+
+    /**
+     * The derived values a reclassifier returned, as the row stores them.
+     *
+     * @return list<?string> source, utm_medium, utm_campaign, utm_content, utm_term
+     */
+    private static function derived(mixed $derived, string $day): array
+    {
+        if (!is_array($derived) || !is_string($derived['source'] ?? null) || $derived['source'] === '') {
+            throw new \UnexpectedValueException("The reclassifier returned derived values without a source for a row of {$day}.");
+        }
+        $values = [self::cut($derived['source'], self::SOURCE)];
+        foreach (['utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as $key) {
+            $value = $derived[$key] ?? null;
+            $values[] = is_string($value) && $value !== '' ? self::cut($value, self::SOURCE) : null;
+        }
+
+        return $values;
+    }
+
+    /** A two-letter country code in capitals, or null for anything else. */
+    private static function country(?string $code): ?string
+    {
+        if ($code === null) {
+            return null;
+        }
+        $code = strtoupper(trim($code));
+
+        return preg_match('/^[A-Z]{2}$/', $code) === 1 ? $code : null;
     }
 
     /**
@@ -818,7 +924,18 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             'script' => (int) ($row['script'] ?? 0) === 1,
             'leftMs' => ($row['left_ms'] ?? null) === null ? null : (int) $row['left_ms'],
             'engaged' => ($row['engaged'] ?? null) === null ? null : (int) $row['engaged'] === 1,
+            'source' => self::stringOrNull($row['source'] ?? null),
+            'utmMedium' => self::stringOrNull($row['utm_medium'] ?? null),
+            'utmCampaign' => self::stringOrNull($row['utm_campaign'] ?? null),
+            'utmContent' => self::stringOrNull($row['utm_content'] ?? null),
+            'utmTerm' => self::stringOrNull($row['utm_term'] ?? null),
+            'country' => self::stringOrNull($row['country'] ?? null),
         ];
+    }
+
+    private static function stringOrNull(mixed $value): ?string
+    {
+        return $value === null ? null : (string) $value;
     }
 
     /**

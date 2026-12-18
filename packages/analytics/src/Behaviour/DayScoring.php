@@ -34,6 +34,10 @@ use Preflow\Analytics\Store\RawRows;
  * checks read and what is needed to compare, so a busy day of a few thousand rows stays small.
  * A store without RawRows gets an empty score: nothing is scored, nothing changes.
  *
+ * With a StoredRowClassifier, apply() also hands rebuild() each row's source and campaign worked
+ * out again (StoredRowClassifier::derived()), so scoring a day fills them on rows recorded before
+ * 0.107. They play no part in the checks.
+ *
  * @since 0.106.0
  */
 final class DayScoring
@@ -147,7 +151,12 @@ final class DayScoring
     public function apply(string $day, DayScore $score): void
     {
         $changes = $score->changes;
-        $this->store->rebuild($day, static fn (array $row): array => $changes[$row['id']] ?? self::values($row));
+        $reclassify = $this->reclassify;
+        $this->store->rebuild($day, static function (array $row) use ($changes, $reclassify): array {
+            $values = $changes[$row['id']] ?? self::values($row);
+
+            return $reclassify === null ? $values : [...$values, 'derived' => $reclassify->derived($row)];
+        });
     }
 
     /**

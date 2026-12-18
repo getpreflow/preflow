@@ -7,6 +7,8 @@ namespace Preflow\Analytics\Counting;
 use Preflow\Analytics\AnalyticsConfig;
 use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\Hit;
+use Preflow\Analytics\Sources\SourceGroups;
+use Preflow\Analytics\Sources\Sources;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\DayIsFinal;
 use Preflow\Auth\Access\Access;
@@ -21,7 +23,8 @@ use Preflow\Core\Http\ClientIp;
  *    nobody is signed in, so nobody is left out;
  * 2. works out the day (the date in the analytics timezone), the day's visitor hash
  *    (hash_hmac of the client's network and user agent, keyed with the day's salt and the site's
- *    origin, never the request's host), the network the address belongs to and the class;
+ *    origin, never the request's host), the network the address belongs to, the class, and
+ *    where it came from (Sources: utm_source, ref or the referrer's host, and the campaign);
  * 3. stores it (AnalyticsStore::record()). A request timed on a day that is already final is
  *    skipped quietly (DayIsFinal): final totals never change.
  *
@@ -38,6 +41,8 @@ final class Recorder
 
     private readonly LeftOut $leftOut;
 
+    private readonly Sources $sources;
+
     /** @param \Closure(string): void $warn logs a warning (the app's logger, or PHP's error log) */
     public function __construct(
         private readonly AnalyticsStore $store,
@@ -48,8 +53,10 @@ final class Recorder
         private readonly \Closure $warn,
         ?AuthManager $auth = null,
         ?Access $access = null,
+        ?Sources $sources = null,
     ) {
         $this->leftOut = new LeftOut($config, $auth, $access);
+        $this->sources = $sources ?? new Sources(new SourceGroups($config->sourceGroups));
     }
 
     /**
@@ -86,6 +93,7 @@ final class Recorder
                 $network,
                 $fields['referrer'],
             );
+            $source = $this->sources->of($fields['query'], $fields['referrer'], $fields['sameSite'] ?? null);
 
             $this->store->record(new Hit(
                 day: $day,
@@ -110,6 +118,11 @@ final class Recorder
                 id: $fields['id'] ?? null,
                 sameSiteReferrer: $fields['sameSite'] ?? null,
                 script: $fields['script'] ?? false,
+                source: $source['source'],
+                utmMedium: $source['utm_medium'],
+                utmCampaign: $source['utm_campaign'],
+                utmContent: $source['utm_content'],
+                utmTerm: $source['utm_term'],
             ));
         } catch (DayIsFinal) {
             // A request timed on a day already final (a slow request, a clock step back): its
