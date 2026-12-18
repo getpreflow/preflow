@@ -139,6 +139,34 @@ final class DayScoringTest extends TestCase
         $this->assertSame(9, $plan->toSuspected['burst']['visitor_days'], 'the empty, the empty utm_source and page=2 views: 3 x 3');
     }
 
+    public function test_burst_buckets_the_hours_of_real_dst_days(): void
+    {
+        $zurich = new \DateTimeZone('Europe/Zurich');
+        $checks = self::checks(['burst' => ['factor' => 5.0, 'min' => 20]]);
+        $at = static fn (string $utc): int => (new \DateTimeImmutable($utc, new \DateTimeZone('UTC')))->getTimestamp();
+
+        // 2026-10-25, a 25-hour day: 00:xx UTC and 01:xx UTC are both local 02:xx. 12 + 12 reach min 20 together.
+        $store = $this->store();
+        for ($i = 0; $i < 12; $i++) {
+            $this->views($store, "x{$i}", 1, ['day' => '2026-10-25', 'at' => $at('2026-10-25 00:00:00') + $i * 60]);
+            $this->views($store, "y{$i}", 1, ['day' => '2026-10-25', 'at' => $at('2026-10-25 01:00:00') + $i * 60]);
+        }
+        $this->assertSame(24, (new DayScoring($store, $checks, null, $zurich))->plan('2026-10-25')->toSuspected['burst']['visitor_days'], 'the repeated hour fills one bucket');
+        $this->assertSame(0, (new DayScoring($store, $checks, null, new \DateTimeZone('UTC')))->plan('2026-10-25')->toSuspected['burst']['visitor_days'], 'two UTC hours of 12 stay under min');
+
+        // 2026-03-29, a 23-hour day: 00:xx UTC is local 01:xx, 01:xx UTC is local 03:xx; local 02 never occurs.
+        $store = $this->store();
+        for ($i = 0; $i < 19; $i++) {
+            $this->views($store, "x{$i}", 1, ['day' => '2026-03-29', 'at' => $at('2026-03-29 00:00:00') + $i * 60]);
+            $this->views($store, "y{$i}", 1, ['day' => '2026-03-29', 'at' => $at('2026-03-29 01:00:00') + $i * 60]);
+        }
+        $this->assertSame(0, (new DayScoring($store, $checks, null, $zurich))->plan('2026-03-29')->toSuspected['burst']['visitor_days'], 'local 01 and 03 are two buckets of 19, never one of 38');
+        $this->views($store, 'z1', 1, ['day' => '2026-03-29', 'at' => $at('2026-03-29 01:30:00')]);
+        $plan = (new DayScoring($store, $checks, null, $zurich))->plan('2026-03-29');
+        $this->assertSame(20, $plan->toSuspected['burst']['visitor_days'], 'the 20th view of local 03 makes a burst of that hour only');
+        $this->assertSame($plan->changes, (new DayScoring($store, $checks, null, $zurich))->plan('2026-03-29')->changes, 'scoring twice gives the same rows');
+    }
+
     public function test_only_visitor_rows_are_scored(): void
     {
         $store = $this->store();
@@ -287,7 +315,7 @@ final class DayScoringTest extends TestCase
             $n = ++$this->n;
             $class = $with['class'] ?? 'visitor';
             $store->record(new Hit(
-                day: self::DAY,
+                day: $with['day'] ?? self::DAY,
                 at: $with['at'] ?? self::T0 + $n * 60,
                 host: 'example.test',
                 path: $with['path'] ?? '/p' . $n,
