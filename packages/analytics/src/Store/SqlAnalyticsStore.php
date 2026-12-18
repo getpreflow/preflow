@@ -954,7 +954,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
      * Every row of a list a batch at a time: $page(limit, offset) answers a batch in the list's
      * stable order (ties broken by name), and a short batch ends it.
      *
-     * @template T of array
+     * @template T of array<string, mixed>
      * @param \Closure(int, int): list<T> $page
      * @return \Generator<int, T>
      */
@@ -991,7 +991,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         );
     }
 
-    /** @param list<array<string, mixed>> ...$results each one row with the day "d" or null */
+    /** @param array<int, array<string, mixed>> ...$results each one row with the day "d" or null */
     private static function earliest(array ...$results): ?string
     {
         $days = [];

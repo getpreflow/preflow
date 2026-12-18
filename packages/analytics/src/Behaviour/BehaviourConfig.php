@@ -64,12 +64,63 @@ final readonly class BehaviourConfig
 
         return new self(
             volume: self::count($value, 'volume', $defaults->volume),
-            timing: self::group($value, 'timing', $defaults->timing, ['views' => 'int', 'median_gap' => 'number', 'spread' => 'number']),
+            timing: self::timing(self::group($value, 'timing', $defaults->timing, ['views' => 'int', 'median_gap' => 'number', 'spread' => 'number'])),
             crawl: self::count($value, 'crawl', $defaults->crawl),
             noScript: self::count($value, 'no_script', $defaults->noScript),
-            swarm: self::group($value, 'swarm', $defaults->swarm, ['visitor_days' => 'int', 'share' => 'number']),
-            burst: self::group($value, 'burst', $defaults->burst, ['factor' => 'number', 'min' => 'int']),
+            swarm: self::swarm(self::group($value, 'swarm', $defaults->swarm, ['visitor_days' => 'int', 'share' => 'number'])),
+            burst: self::burst(self::group($value, 'burst', $defaults->burst, ['factor' => 'number', 'min' => 'int'])),
         );
+    }
+
+    /**
+     * The checked group in the shape the constructor takes (group() has made sure each value is there with its type).
+     *
+     * @param array<string, int|float>|null $group
+     * @return array{views: int, median_gap: float, spread: float}|null
+     */
+    private static function timing(?array $group): ?array
+    {
+        return $group === null ? null : ['views' => self::int($group, 'views'), 'median_gap' => self::number($group, 'median_gap'), 'spread' => self::number($group, 'spread')];
+    }
+
+    /**
+     * @param array<string, int|float>|null $group
+     * @return array{visitor_days: int, share: float}|null
+     */
+    private static function swarm(?array $group): ?array
+    {
+        return $group === null ? null : ['visitor_days' => self::int($group, 'visitor_days'), 'share' => self::number($group, 'share')];
+    }
+
+    /**
+     * @param array<string, int|float>|null $group
+     * @return array{factor: float, min: int}|null
+     */
+    private static function burst(?array $group): ?array
+    {
+        return $group === null ? null : ['factor' => self::number($group, 'factor'), 'min' => self::int($group, 'min')];
+    }
+
+    /** @param array<string, int|float> $group */
+    private static function int(array $group, string $name): int
+    {
+        $value = $group[$name] ?? null;
+        if (!is_int($value)) {
+            throw new \LogicException("behaviour value {$name} was not checked as a whole number.");
+        }
+
+        return $value;
+    }
+
+    /** @param array<string, int|float> $group */
+    private static function number(array $group, string $name): float
+    {
+        $value = $group[$name] ?? null;
+        if (!is_float($value)) {
+            throw new \LogicException("behaviour value {$name} was not checked as a number.");
+        }
+
+        return $value;
     }
 
     /** True while at least one check is on. */

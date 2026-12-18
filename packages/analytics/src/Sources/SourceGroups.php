@@ -46,8 +46,10 @@ final class SourceGroups
     public function __construct(array $site = [])
     {
         $groups = self::DEFAULTS;
+        // AnalyticsConfig has checked the entries (non-empty host and name); an empty name still adds nothing.
         foreach ($site as $host => $name) {
-            if (is_string($host) && is_string($name) && $name !== '') {
+            if ($name !== '') {
+                // (string): a host of digits only became an int key.
                 $groups[self::host((string) $host)] = $name;
             }
         }

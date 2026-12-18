@@ -131,7 +131,9 @@ final class ScriptController
     /** host and path only: no query, no fragment, at most MAX_URL characters */
     private static function cutUrl(string $url): string
     {
-        $url = preg_split('/[?#]/', $url, 2)[0];
+        // Everything before the first ? or #: the whole URL when it has neither.
+        $end = strcspn($url, '?#');
+        $url = substr($url, 0, $end);
 
         return mb_substr($url, 0, self::MAX_URL);
     }

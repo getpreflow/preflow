@@ -57,7 +57,7 @@ final class Checks
         }
 
         if ($this->config->swarm !== null) {
-            foreach ($this->swarm($rest) as $visitor => $ids) {
+            foreach ($this->swarm($rest, $this->config->swarm) as $visitor => $ids) {
                 foreach ($ids as $id) {
                     $moved[$id] = 'swarm';
                 }
@@ -65,7 +65,7 @@ final class Checks
             }
         }
         if ($this->config->burst !== null) {
-            foreach ($this->burst($rest) as $id) {
+            foreach ($this->burst($rest, $this->config->burst) as $id) {
                 $moved[$id] = 'burst';
             }
         }
@@ -169,11 +169,11 @@ final class Checks
 
     /**
      * @param array<string, list<array<string, mixed>>> $days visitor-days that no other check named
+     * @param array{visitor_days: int, share: float} $limits the swarm check's values (it is on)
      * @return array<string, list<string>> row ids by visitor, of the single visitor-days of swarming user agents
      */
-    private function swarm(array $days): array
+    private function swarm(array $days, array $limits): array
     {
-        $limits = $this->config->swarm;
         $perAgent = [];
         foreach ($days as $rows) {
             $html = array_filter($rows, static fn (array $r): bool => $r['kind'] === 'html');
@@ -209,11 +209,11 @@ final class Checks
      * median is always over 24 numbers and a day without bare views has no burst.
      *
      * @param array<string, list<array<string, mixed>>> $days visitor-days that no other check named
+     * @param array{factor: float, min: int} $limits the burst check's values (it is on)
      * @return list<string> ids of the rows of the bare single views in the burst hours
      */
-    private function burst(array $days): array
+    private function burst(array $days, array $limits): array
     {
-        $limits = $this->config->burst;
         $perHour = array_fill(0, 24, []);
         $counts = array_fill(0, 24, 0);
         foreach ($days as $rows) {
