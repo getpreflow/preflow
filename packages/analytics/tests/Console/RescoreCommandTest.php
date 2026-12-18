@@ -218,7 +218,8 @@ final class RescoreCommandTest extends AnalyticsAppTestCase
         return array_column($this->app()->container()->get(SqlAnalyticsStore::class)->db()->rawQuery('SELECT signals FROM analytics_hits ORDER BY id'), 'signals');
     }
 
-    private const array ONLY_BURST = ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null];
+    /** burst is off by default: these tests turn it on with its starting values ('burst' => []). */
+    private const array ONLY_BURST = ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null, 'burst' => []];
 
     /** Three visitors with several or no bare views, and 25 bare single views in one hour, finalised with behaviour off. */
     private function finalisedWithBurst(): void

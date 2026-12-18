@@ -18,15 +18,21 @@ namespace Preflow\Analytics\Behaviour;
  *   reports back, one that did not is not a person's browser. Pages sent without the script never count.
  * - swarm (visitor_days 30, share 0.9): one user agent with this many single-page visitor-days
  *   without referrer, making up at least `share` of that user agent's visitor-days.
- * - burst (factor 5.0, min 20): for sites without the script. Among the visitor-days nothing else moved,
- *   those with one page view, no referrer, no campaign and no report back are counted per hour of the
- *   analytics timezone; an hour with at least `factor` times the day's median hourly count (over all 24
- *   hours) and at least `min` of them moves them all.
+ * - burst (off; starting values factor 5.0, min 20): for sites without the script. Among the
+ *   visitor-days nothing else moved, those with one page view, no referrer, no campaign and no report
+ *   back are counted per hour of the analytics timezone; an hour with at least `factor` times the day's
+ *   median hourly count (over all 24 hours) and at least `min` of them moves them all. Off by default:
+ *   on a real site it also moved real people (a shared link without a campaign brings many one-page
+ *   visits in one hour), so a site turns it on knowingly, with `'burst' => []` (the starting values)
+ *   or its own values, after a dry run.
  *
  * @since 0.106.0 burst and the one-page no_script since 0.107.0
  */
 final readonly class BehaviourConfig
 {
+    /** burst's values when a site turns it on without naming them all (`'burst' => []`). */
+    public const array BURST_START = ['factor' => 5.0, 'min' => 20];
+
     /**
      * @param array{views: int, median_gap: float, spread: float}|null $timing
      * @param array{visitor_days: int, share: float}|null $swarm
@@ -38,7 +44,7 @@ final readonly class BehaviourConfig
         public ?int $crawl = 40,
         public ?int $noScript = 1,
         public ?array $swarm = ['visitor_days' => 30, 'share' => 0.9],
-        public ?array $burst = ['factor' => 5.0, 'min' => 20],
+        public ?array $burst = null,
     ) {
     }
 
@@ -191,14 +197,19 @@ final readonly class BehaviourConfig
         return $out;
     }
 
-    /** @return array<string, int|float> the default of a group, for a group set back on after null */
+    /**
+     * The values a group starts from when it is on but has no default (burst, off by default) or is
+     * set back on after null.
+     *
+     * @return array<string, int|float>
+     */
     private static function fresh(string $key): array
     {
         $defaults = new self();
 
         return match ($key) {
             'timing' => $defaults->timing,
-            'burst' => $defaults->burst,
+            'burst' => self::BURST_START,
             default => $defaults->swarm,
         } ?? [];
     }

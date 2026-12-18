@@ -6,6 +6,7 @@ namespace Preflow\Analytics\Tests;
 
 use PHPUnit\Framework\TestCase;
 use Preflow\Analytics\AnalyticsConfig;
+use Preflow\Analytics\Behaviour\BehaviourConfig;
 
 final class AnalyticsConfigTest extends TestCase
 {
@@ -69,9 +70,13 @@ final class AnalyticsConfigTest extends TestCase
 
     public function test_burst_group_is_validated_and_can_be_turned_off(): void
     {
-        $this->assertSame(['factor' => 5.0, 'min' => 20], AnalyticsConfig::from([], '/site')->behaviour->burst);
+        $this->assertNull(AnalyticsConfig::from([], '/site')->behaviour->burst, 'off by default (the release gate: it moved real people)');
+        $this->assertNull(AnalyticsConfig::from(['behaviour' => ['volume' => 300]], '/site')->behaviour->burst, 'naming other checks leaves it off');
+        $this->assertSame(['factor' => 5.0, 'min' => 20], AnalyticsConfig::from(['behaviour' => ['burst' => []]], '/site')->behaviour->burst, "'burst' => [] turns it on with the starting values");
+        $this->assertSame(BehaviourConfig::BURST_START, AnalyticsConfig::from(['behaviour' => ['burst' => []]], '/site')->behaviour->burst);
+        $this->assertSame(['factor' => 5.0, 'min' => 40], AnalyticsConfig::from(['behaviour' => ['burst' => ['min' => 40]]], '/site')->behaviour->burst);
         $this->assertSame(1, AnalyticsConfig::from([], '/site')->behaviour->noScript);
-        $this->assertSame(['factor' => 3.0, 'min' => 20], AnalyticsConfig::from(['behaviour' => ['burst' => ['factor' => 3]]], '/site')->behaviour->burst, 'merged over the defaults');
+        $this->assertSame(['factor' => 3.0, 'min' => 20], AnalyticsConfig::from(['behaviour' => ['burst' => ['factor' => 3]]], '/site')->behaviour->burst, 'merged over the starting values');
         $this->assertNull(AnalyticsConfig::from(['behaviour' => ['burst' => null]], '/site')->behaviour->burst);
         foreach ([['factor' => 1], ['factor' => 0.5], ['min' => 0], ['min' => null], ['factor' => null], ['what' => 1]] as $burst) {
             try {
@@ -83,7 +88,8 @@ final class AnalyticsConfigTest extends TestCase
         }
         // Set back on after null, the group has its defaults again.
         $this->assertNull(AnalyticsConfig::from(['behaviour' => false], '/site')->behaviour->burst);
-        $this->assertTrue(AnalyticsConfig::from(['behaviour' => ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null]], '/site')->behaviour->any(), 'burst alone keeps the checks on');
+        $this->assertTrue(AnalyticsConfig::from(['behaviour' => ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null, 'burst' => []]], '/site')->behaviour->any(), 'burst alone keeps the checks on');
+        $this->assertFalse(AnalyticsConfig::from(['behaviour' => ['volume' => null, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null]], '/site')->behaviour->any(), 'burst is off unless named');
     }
 
     public function test_source_groups_default_to_none_and_reject_wrong_types(): void

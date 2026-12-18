@@ -325,7 +325,7 @@ final class ChecksTest extends TestCase
 
     public function test_burst_leaves_visitor_days_that_another_check_moved(): void
     {
-        $c = new Checks(BehaviourConfig::from(['volume' => 1, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null]));
+        $c = new Checks(BehaviourConfig::from(['volume' => 1, 'timing' => null, 'crawl' => null, 'no_script' => null, 'swarm' => null, 'burst' => []]));
         $heavy = $this->rows('h', 2, ['hour' => 9]);
         $result = $c->score(array_merge($heavy, $this->bare('b', 25, 9)));
         $this->assertSame('volume', $result[$heavy[0]['id']]);

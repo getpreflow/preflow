@@ -291,7 +291,7 @@ lists count visitor events only.
 ## Behaviour checks
 
 Some clients look like a browser but do not act like a person. After a day ends, and when you run
-`analytics:rescore`, six checks look at how each visitor-day behaved and move it from `visitor` to
+`analytics:rescore`, up to six checks look at how each visitor-day behaved and move it from `visitor` to
 `suspected`. A check only ever moves `visitor` rows; `ai` and `bot` rows are never touched, and one
 page view alone is never evidence on its own (apart from `no_script`, below, and `swarm` and `burst`,
 which look across many visitors).
@@ -303,7 +303,7 @@ which look across many visitors).
 | `beh:crawl` | this many different pages, none twice, none reached by a link on the site | `40` |
 | `beh:no_script` | this many pages sent with the script and nothing came back from any of them | `1` |
 | `beh:swarm` | one user agent made up almost only of single-page visitors without a referrer | `['visitor_days' => 30, 'share' => 0.9]` |
-| `beh:burst` | an hour with `factor` times the usual number of one-page visits without referrer or campaign, and at least `min` | `['factor' => 5.0, 'min' => 20]` |
+| `beh:burst` | an hour with `factor` times the usual number of one-page visits without referrer or campaign, and at least `min` | off (`null`); `'burst' => []` turns it on with `['factor' => 5.0, 'min' => 20]` |
 
 ```php
 'behaviour' => [
@@ -313,7 +313,8 @@ which look across many visitors).
 // 'behaviour' => false, // turn all of them off
 ```
 
-You name only what you change; the rest keeps its default. `no_script` only has something to judge
+You name only what you change; the rest keeps its default. Five checks are on by default; `burst` is
+off until you name it (see below). `no_script` only has something to judge
 with `script` on. A check cannot move a row without a reason: every move is written to the row as
 its signal.
 
@@ -324,9 +325,23 @@ bot that loads a page and then posts a form is still caught. Pages sent without 
 off, or rows from before you turned it on) never count, so the check changes nothing until a site
 turns the script on.
 
-`burst` is for sites without the script. A crawler that fetches single pages from many addresses
-shows up as a spike: at one hour of the day there are far more one-page visits than at any other.
-After the other checks, it counts the visitor-days left that are bare single views (one page view, no
+`burst` is **off by default**. It is for sites without the script that see crawlers come in hourly
+bursts: a crawler that fetches single pages from many addresses shows up as a spike, at one hour of
+the day there are far more one-page visits than at any other. On a real site it also moved many real
+people (a newsletter or a shared link brings a crowd of one-page visits in one hour), so it only runs
+when you ask for it. Turn it on, then run `analytics:rescore <from> <to> --dry-run` over a few kept
+days right away: it shows what the check would move. Leave it on only if that is crawlers, not people.
+
+To turn it on:
+
+```php
+'behaviour' => [
+    'burst' => [],                  // on, with factor 5.0 and min 20
+    // 'burst' => ['min' => 40],    // or with your own values; the rest are the starting values
+],
+```
+
+How it works: after the other checks, it counts the visitor-days left that are bare single views (one page view, no
 referrer, no `utm_*` or `ref` in the query, nothing reported back) per hour of your analytics
 timezone. An hour fires when it has at least `factor` times the day's median hourly count (empty hours
 count as 0, so on a quiet day the median is 0) and at least `min`; every bare single view of that hour
@@ -337,7 +352,7 @@ Three checks can be wrong about real people, so look before you trust them. If a
 script, `no_script` sees pages without a beacon (see "The page script"). `burst` can mistake a real
 crowd for a crawler: a link shared in a chat app or a newsletter without tracking parameters brings
 many people at once, each reading one page, and that is a burst. Add `utm_source` or `ref` to such
-links so they count as a campaign, or set `burst` to `null`. And `swarm` can mistake a
+links so they count as a campaign, raise `min`, or leave `burst` off. And `swarm` can mistake a
 crowd of real people for one client: frozen user agents (iOS Safari, Chrome with a reduced user
 agent) plus clicks without a referrer from a newsletter or a messaging app look like many
 one-page visitors of one client. Use the dry run, and raise the `swarm` values or set it to `null`
