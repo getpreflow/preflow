@@ -1417,6 +1417,38 @@ trait AnalyticsStoreScenarios
         $this->assertSame([], $this->exported($store, 'pages', '2026-01-01', '2026-01-02'), 'another period');
     }
 
+    /** The export of one event's properties is complete and in order across batches, final and open days merged. */
+    public function test_event_properties_export_is_complete_and_ordered_across_batches(): void
+    {
+        $store = $this->store();
+        $days = ['2026-11-28', '2026-11-29', self::DAY];
+        $expected = [];
+        for ($i = 0; $i < 250; $i++) {
+            $value = 'https://x.test/' . str_pad((string) $i, 3, '0', STR_PAD_LEFT);
+            foreach ($days as $n => $day) {
+                // 250 distinct values on three days; every third value only on one day.
+                if ($n > 0 && $i % 3 === 0) {
+                    continue;
+                }
+                $store->recordEvent($this->event(['day' => $day, 'at' => self::T0 + $i, 'visitor' => str_pad(dechex($i + 1), 32, '0', STR_PAD_LEFT), 'origin' => 'script', 'name' => 'outbound', 'properties' => ['url' => $value]]));
+                $expected[$value] = ($expected[$value] ?? 0) + 1;
+            }
+        }
+        $store->finalise('2026-11-28');
+        $store->finalise('2026-11-29'); // DAY stays open: its raw events are merged in
+
+        $rows = $this->exported($store, 'event_properties', '2026-11-28', self::DAY);
+
+        ksort($expected, SORT_STRING);
+        $this->assertSame(array_keys($expected), array_column($rows, 'value'), 'every value once, in byte order');
+        $this->assertSame(array_values($expected), array_column($rows, 'count'));
+        $this->assertSame(['name' => 'outbound', 'property' => 'url'], array_intersect_key($rows[0], ['name' => 1, 'property' => 1]));
+        // The panel's answer is unchanged by the export's own reading.
+        $panel = $store->eventProperties('2026-11-28', self::DAY, 'outbound', 1000, 0);
+        $this->assertCount(250, $panel);
+        $this->assertSame(array_sum($expected), array_sum(array_column($panel, 'count')));
+    }
+
     public function test_export_refuses_an_unknown_table(): void
     {
         $store = $this->store();

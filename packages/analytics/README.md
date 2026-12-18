@@ -487,20 +487,28 @@ Engagement and the reasons are the same kind of call:
 },
 ```
 
-The new lists are the same call each (the resolver checks `analytics.view` first, as above):
+The new lists are the same kind of call. One helper checks `analytics.view` and reads the range, so
+no resolver forgets either:
 
 ```php
-'analyticsSources'    => static fn (array $args): array => $reader->sources($from, $to, $args['limit'] ?? 10, $args['offset'] ?? 0),
-'analyticsReferrers'  => static fn (array $args): array => $reader->referrers($from, $to, $args['limit'] ?? 10, $args['offset'] ?? 0),
-'analyticsCampaigns'  => static fn (array $args): array => $reader->campaigns($from, $to, $args['dimension'] ?? 'utm_campaign', $args['limit'] ?? 10, $args['offset'] ?? 0),
-'analyticsCountries'  => static fn (array $args): array => $reader->countries($from, $to, $args['limit'] ?? 10),
-'analyticsEvents'     => static fn (array $args): array => $reader->events($from, $to, $args['limit'] ?? 10, $args['offset'] ?? 0),
-'analyticsEventProperties' => static fn (array $args): array => $reader->eventProperties($from, $to, $args['name'], $args['limit'] ?? 10, $args['offset'] ?? 0),
-'analyticsAvailability' => static fn (array $args): array => $reader->availability(),
+$read = static function (array $args, \Closure $call) use ($container, $access): array {
+    if (!$access->can('analytics.view')) {
+        throw new \RuntimeException('Not allowed.');
+    }
+    $reader = $container->get(AnalyticsReader::class);
+    [$from, $to] = $reader->range($args['from'] ?? null, $args['to'] ?? null);
+
+    return $call($reader, $from, $to);
+};
+
+'analyticsSources' => static fn (array $args): array => $read($args, static fn (AnalyticsReader $r, string $from, string $to): array => $r->sources($from, $to, $args['limit'] ?? 10, $args['offset'] ?? 0)),
+'analyticsCampaigns' => static fn (array $args): array => $read($args, static fn (AnalyticsReader $r, string $from, string $to): array => $r->campaigns($from, $to, $args['dimension'] ?? 'utm_campaign', $args['limit'] ?? 10, $args['offset'] ?? 0)),
+'analyticsEventProperties' => static fn (array $args): array => $read($args, static fn (AnalyticsReader $r, string $from, string $to): array => $r->eventProperties($from, $to, $args['name'], $args['limit'] ?? 10, $args['offset'] ?? 0)),
+'analyticsAvailability' => static fn (array $args): array => $read($args, static fn (AnalyticsReader $r): array => $r->availability()),
 ```
 
-Here `$reader`, `$from` and `$to` come from the same three lines as in the first resolver. An
-export is a file, not a field: use the REST route or `analytics:export`.
+`referrers()`, `countries()` and `events()` are written the same way. An export is a file, not a
+field: use the REST route or `analytics:export`.
 
 The reader does not check who asks: the resolver does, as above.
 

@@ -42,7 +42,7 @@ interface Exports
     /**
      * The rows of $table over the period (days Y-m-d, both included), each keyed by the table's
      * COLUMNS in that order; "provisional" is 1 for a day whose numbers may still change, else 0.
-     * Most first, as the panel lists them, then by name. Stored names such as "(direct)" and
+     * Most first, as the panel lists them, then by name; event_properties is by event (most first), then property, then value. Stored names such as "(direct)" and
      * "unknown" stay as they are.
      *
      * @return \Generator<int, array<string, string|int|null>>

@@ -871,9 +871,9 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         } elseif ($table === 'events') {
             yield from $this->exportPaged(fn (int $limit, int $offset): array => $this->events($from, $to, $limit, $offset));
         } elseif ($table === 'event_properties') {
-            // Per event name; the properties of one name (a handful of keys, each with its values) are read together.
+            // Per event name, each name's property values in property, value order, read in batches.
             foreach ($this->exportPaged(fn (int $limit, int $offset): array => $this->events($from, $to, $limit, $offset)) as $event) {
-                foreach ($this->eventProperties($from, $to, $event['name'], PHP_INT_MAX, 0) as $row) {
+                foreach ($this->exportEventProperties($from, $to, $event['name']) as $row) {
                     yield ['name' => $event['name'], 'property' => $row['property'], 'value' => $row['value'], 'count' => $row['count'], 'visitors' => $row['visitors']];
                 }
             }
@@ -886,6 +886,60 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 yield ['name' => $bot->name, 'requests' => $bot->requests];
             }
         }
+    }
+
+    /**
+     * One event name's property values over the period, ordered by property then value (byte
+     * order), for the export: the final days are added up per property and value in SQL and read
+     * in batches, the open days (raw events, a day or two) are added up in a small map and merged
+     * in as the batches pass, so no list as long as the distinct values is ever held.
+     *
+     * @return \Generator<int, array{property: string, value: string, count: int, visitors: int}>
+     */
+    private function exportEventProperties(string $from, string $to, string $name): \Generator
+    {
+        $open = $this->openDaysOf($from, $to);
+        $pending = [];
+        if ($open !== []) {
+            foreach (self::propertyTotals($this->eventRows(
+                'h.day IN (' . self::marks($open) . ") AND h.class = 'visitor' AND " . $this->exact('h.name') . ' = ?',
+                [...$open, $name],
+            )) as $total) {
+                $pending[] = ['property' => $total['property'], 'value' => $total['value'], 'count' => $total['count'], 'visitors' => $total['visitors']];
+            }
+            usort($pending, static fn (array $a, array $b): int => strcmp($a['property'], $b['property']) ?: strcmp($a['value'], $b['value']));
+        }
+        [$property, $value] = [$this->exact('property'), $this->exact('value')];
+        $where = "{$this->exact('name')} = ? AND property <> '' AND day >= ? AND day <= ?";
+        $bindings = [$name, $from, $to];
+        if ($open !== []) {
+            $where .= ' AND day NOT IN (' . self::marks($open) . ')';
+            $bindings = [...$bindings, ...$open];
+        }
+        for ($offset = 0;; $offset += self::EXPORT_BATCH) {
+            $rows = $this->db->rawQuery(
+                "SELECT property, value, SUM(count) AS n, SUM(visitors) AS v FROM analytics_event_days WHERE {$where}
+                 GROUP BY property, value ORDER BY {$property} ASC, {$value} ASC LIMIT " . self::EXPORT_BATCH . ' OFFSET ' . $offset,
+                $bindings,
+            );
+            foreach ($rows as $row) {
+                $current = ['property' => (string) $row['property'], 'value' => (string) $row['value'], 'count' => (int) $row['n'], 'visitors' => (int) $row['v']];
+                while ($pending !== [] && ($order = strcmp($pending[0]['property'], $current['property']) ?: strcmp($pending[0]['value'], $current['value'])) <= 0) {
+                    $next = array_shift($pending);
+                    if ($order === 0) {
+                        $current['count'] += $next['count'];
+                        $current['visitors'] += $next['visitors'];
+                        break;
+                    }
+                    yield $next;
+                }
+                yield $current;
+            }
+            if (count($rows) < self::EXPORT_BATCH) {
+                break;
+            }
+        }
+        yield from $pending;
     }
 
     /**
