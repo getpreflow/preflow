@@ -76,6 +76,11 @@ return [
             '$request = Contexts::peek()?->request;' => 'outside every render there is no request: nothing is counted, so the page script prints no token (the documented default)',
         ],
     ],
+    'analytics/src/Events/AnalyticsEvents.php' => [
+        'peek' => [
+            '$context = Contexts::peek();' => 'record() may be called outside every render (a command, a queued job): there is no request to tie the event to, so it is dropped without an error (the documented default)',
+        ],
+    ],
     'blocks/src/BlocksServiceProvider.php' => [
         'peek' => [
             "if (Contexts::peek()?->purpose !== Purpose::Preview || \$type === '') {" => 'outside every render nothing is previewed: preview_mark() prints nothing (the documented default)',

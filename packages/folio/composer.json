@@ -28,7 +28,7 @@
     "require-dev": {
         "phpunit/phpunit": "^11.0",
         "preflow/ai": "^0.78 || @dev",
-        "preflow/analytics": "^0.99.0 || @dev",
+        "preflow/analytics": "^0.107.0 || @dev",
         "preflow/block-library": "^0.100.0 || @dev",
         "preflow/rbac": "^0.93.0 || @dev"
     },
@@ -42,7 +42,7 @@
     },
     "conflict": {
         "preflow/ai": "<0.78",
-        "preflow/analytics": "<0.99.0",
+        "preflow/analytics": "<0.107.0",
         "preflow/auth": "<0.83.0",
         "preflow/blocks": "<0.101.0",
         "preflow/codes": "<0.68",

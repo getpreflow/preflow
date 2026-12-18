@@ -36,7 +36,7 @@ final class AnalyticsTranslationTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/composer.json'), true);
 
         $this->assertSame(['path' => 'lang', 'scope' => 'admin'], $composer['extra']['preflow']['translations']['analytics-admin']);
-        $this->assertSame('<0.99.0', $composer['conflict']['preflow/analytics']);
+        $this->assertSame('<0.107.0', $composer['conflict']['preflow/analytics']);
         $this->assertArrayHasKey('preflow/analytics', $composer['suggest']);
     }
 }

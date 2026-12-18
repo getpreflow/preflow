@@ -106,7 +106,9 @@ use PHPUnit\Framework\TestCase;
  * preflow/codes is suggested too (Folio carries its admin since 0.40); a codes release before 0.68 lacks
  * Codes::checkUpdate(), update() with the checks in the write and CodeRefused, which the code admin calls, so it conflicts.
  * preflow/analytics is suggested too (Folio carries its screen since 0.99.0); an analytics release before 0.99.0 lacks
- * the AnalyticsReader calls the screen's panels make (entryPages(), exitPages(), devices(), change()), so it conflicts. Folio's
+ * the AnalyticsReader calls the screen's panels make (entryPages(), exitPages(), devices(), change()); one before 0.107.0
+ * lacks the sources, countries and events readers and Export\Csv / Export\CsvStream, which the screen's new panels and
+ * CSV links use, so it conflicts below 0.107.0. Folio's
  * suite installs it (require-dev) because its screen tests run the package.
  * preflow/blocks (required since 0.70: the block classes, registry and renderer that were Folio's own; BlockLocale,
  * BlockTextCleaner and BlockPreviewMarks, which ContentLocale, SafeRichText and FolioBlockPreviewMarks implement)
@@ -131,7 +133,7 @@ final class ComposerConstraintsTest extends TestCase
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
         $this->assertSame(
-            ['preflow/ai' => '<0.78', 'preflow/analytics' => '<0.99.0', 'preflow/auth' => '<0.83.0', 'preflow/blocks' => '<0.101.0', 'preflow/codes' => '<0.68', 'preflow/core' => '<0.103.0', 'preflow/data' => '<0.103.0', 'preflow/devtools' => '<0.85.0', 'preflow/fields' => '<0.103.0', 'preflow/form' => '<0.75', 'preflow/htmx' => '<0.65', 'preflow/i18n' => '<0.83.0', 'preflow/media' => '<0.89.0', 'preflow/members' => '<0.77', 'preflow/notify' => '<0.69', 'preflow/publishing' => '<0.103.0', 'preflow/rbac' => '<0.93.0', 'preflow/routing' => '<0.78.2', 'preflow/twig' => '<0.65', 'preflow/validation' => '<0.94.0', 'preflow/view' => '<0.74'],
+            ['preflow/ai' => '<0.78', 'preflow/analytics' => '<0.107.0', 'preflow/auth' => '<0.83.0', 'preflow/blocks' => '<0.101.0', 'preflow/codes' => '<0.68', 'preflow/core' => '<0.103.0', 'preflow/data' => '<0.103.0', 'preflow/devtools' => '<0.85.0', 'preflow/fields' => '<0.103.0', 'preflow/form' => '<0.75', 'preflow/htmx' => '<0.65', 'preflow/i18n' => '<0.83.0', 'preflow/media' => '<0.89.0', 'preflow/members' => '<0.77', 'preflow/notify' => '<0.69', 'preflow/publishing' => '<0.103.0', 'preflow/rbac' => '<0.93.0', 'preflow/routing' => '<0.78.2', 'preflow/twig' => '<0.65', 'preflow/validation' => '<0.94.0', 'preflow/view' => '<0.74'],
             $composer['conflict'] ?? null,
         );
         // Each conflict matches its require's lower bound; ai, analytics, members, codes and rbac are suggested, not required.
@@ -157,7 +159,7 @@ final class ComposerConstraintsTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(dirname(__DIR__) . '/composer.json'), true);
 
-        $this->assertSame('^0.99.0 || @dev', $composer['require-dev']['preflow/analytics'] ?? null);
+        $this->assertSame('^0.107.0 || @dev', $composer['require-dev']['preflow/analytics'] ?? null);
     }
 
     public function test_declares_its_extensions_file_as_a_runtime_file(): void

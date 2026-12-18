@@ -296,8 +296,9 @@ final class AnalyticsServiceProvider extends ServiceProvider
 
                 $config = $c->get(AnalyticsConfig::class);
                 // The hosts that are this site (the same two AnalyticsObserver treats as a same-site referrer).
+                // A token means WouldCount saw a request, so there is a render context here.
                 $hosts = array_unique(array_filter([
-                    strtolower((string) Contexts::peek()?->request?->request?->getUri()->getHost()),
+                    strtolower((string) Contexts::current()->request?->request?->getUri()->getHost()),
                     self::siteHost($c),
                 ]));
 
