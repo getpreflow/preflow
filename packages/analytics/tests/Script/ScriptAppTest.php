@@ -521,6 +521,16 @@ final class ScriptAppTest extends AnalyticsAppTestCase
     {
         $this->counting(['script' => true, 'download_extensions' => ['PDF', '.epub']]);
         $this->assertStringContainsString('data-downloads="pdf epub"', (string) $this->get('/with')->getBody());
+
+        // A trailing newline (a value read from a file) is no extension: it would end up in the tag.
+        foreach (["pdf\n", 'p.df', 'p df', '', str_repeat('a', 11)] as $extension) {
+            try {
+                \Preflow\Analytics\AnalyticsConfig::from(['download_extensions' => [$extension]], '/x');
+                $this->fail(json_encode($extension) . ' was accepted');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('download_extensions', $e->getMessage());
+            }
+        }
     }
 
     #[RunInSeparateProcess]

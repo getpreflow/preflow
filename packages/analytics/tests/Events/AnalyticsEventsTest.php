@@ -23,6 +23,7 @@ use Preflow\Core\Context\Contexts;
 use Preflow\Core\Context\Purpose;
 use Preflow\Core\Http\NonPublicPaths;
 use Preflow\Testing\AuthTestHelpers;
+use Preflow\Testing\ChecksFrameBalance;
 use Preflow\Testing\ContextFactory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -38,6 +39,7 @@ use Psr\Log\AbstractLogger;
 final class AnalyticsEventsTest extends AnalyticsAppTestCase
 {
     use AuthTestHelpers;
+    use ChecksFrameBalance;
 
     private const string CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
     private const string FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
@@ -222,14 +224,63 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
         }
         // Another visitor (another browser) with one page view and an event stays a visitor.
         $this->send('/about', headers: ['User-Agent' => self::FIREFOX], app: $signup);
+        // A form post from a script: no page view of its visitor that day, so its event keeps its own class.
+        $this->send('/form', 'POST', ['User-Agent' => 'curl/8.4.0', 'Accept' => '*/*', 'Accept-Language' => ''], $signup);
         $day = (string) $this->hits()[0]['day'];
+        $this->assertSame(['visitor', 'visitor', 'bot'], array_column($this->events(), 'class'));
         $this->assertSame([['name' => 'signup', 'count' => 2, 'visitors' => 2]], $this->store()->events($day, $day, 10, 0));
 
         $scoring = $this->app()->container()->get(DayScoring::class);
         $scoring->apply($day, $scoring->plan($day));
 
-        $this->assertSame(['suspected', 'visitor'], array_column($this->events(), 'class'));
+        $this->assertSame(['suspected', 'visitor', 'bot'], array_column($this->events(), 'class'));
         $this->assertSame([['name' => 'signup', 'count' => 1, 'visitors' => 1]], $this->store()->events($day, $day, 10, 0), 'the reader counts visitor events only');
+
+        // Scoring again and rebuilding twice: every event keeps the class it has.
+        $scoring->apply($day, $scoring->plan($day));
+        $this->store()->rebuild($day);
+        $this->store()->rebuild($day);
+        $this->assertSame(['suspected', 'visitor', 'bot'], array_column($this->events(), 'class'));
+        $this->assertSame([['name' => 'signup', 'count' => 1, 'visitors' => 1]], $this->store()->events($day, $day, 10, 0));
+    }
+
+    /**
+     * The way forms usually record: a component's action, posted to the real component endpoint
+     * (/--component/…, through the kernel, CSRF check included), records with the AnalyticsEvents
+     * the component was given. The event is the visitor's, with no page view (a component call is
+     * never one); the page that holds the form is the page view.
+     */
+    #[RunInSeparateProcess]
+    public function test_a_component_action_records_through_the_component_endpoint(): void
+    {
+        $this->write('app/pages/join.twig', '<html><head><title>Join</title></head><body><main>{{ component("' . addslashes(Fixtures\SignupForm::class) . '") }}</main></body></html>');
+        $this->counting();
+
+        $page = $this->send('/join');
+        $this->assertSame(200, $page->getStatusCode(), (string) $page->getBody());
+        $this->assertSame(1, preg_match('/<button ([^>]*)>/', (string) $page->getBody(), $button), (string) $page->getBody());
+        preg_match_all('/([a-z-]+)="([^"]*)"/', $button[1], $found, PREG_SET_ORDER);
+        $attributes = [];
+        foreach ($found as [, $name, $value]) {
+            $attributes[$name] = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        $url = $attributes['hx-post'] ?? '';
+        $this->assertStringStartsWith('/--component/', $url, 'the real component endpoint');
+        $request = $this->request($url, 'POST', ['HX-Request' => 'true', 'Sec-Fetch-Site' => 'same-origin'] + (array) json_decode($attributes['hx-headers'] ?? '{}', true))
+            ->withParsedBody((array) json_decode($attributes['hx-vals'] ?? '{}', true));
+
+        $answer = $this->app()->handle($request);
+
+        $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
+        $this->assertStringContainsString('Thanks', (string) $answer->getBody(), 'the action ran');
+        $hits = $this->hits();
+        $this->assertSame(['/join'], array_column($hits, 'path'), 'the component call is no page view');
+        $events = $this->events();
+        $this->assertSame(
+            [['signup', ['plan' => 'pro'], 'visitor', 'app', null, $hits[0]['visitor']]],
+            array_map(static fn (array $e): array => [$e['name'], json_decode((string) $e['props'], true), $e['class'], $e['origin'], $e['page_view_id'], $e['visitor']], $events),
+        );
+        $this->assertSame([], $this->warnings());
     }
 
     #[RunInSeparateProcess]
@@ -244,6 +295,11 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
             $events->record('signup', ['plan' => ['pro']]);
             $events->record('outbound', ['url' => 'example.org/']);
             $events->record('Sign Up');
+            // Wrong types under this file's strict_types: dropped too, never a TypeError.
+            $events->record(null, ['plan' => 'pro']);
+            $events->record(42);
+            $events->record('x', 'y');
+            $events->record('x', null);
             $events->record('signup', ['plan' => 'pro']);
         });
 
@@ -342,6 +398,25 @@ final class AnalyticsEventsTest extends AnalyticsAppTestCase
         $this->send('/form', 'POST');
 
         $this->assertSame(['failed', 'first', 'second'], array_column($this->events(), 'name'), 'each request records its own, once');
+    }
+
+    /** A name that is no string or properties that are no array: the one warning, no TypeError, nothing held. */
+    public function test_wrong_types_are_dropped_with_the_warning(): void
+    {
+        foreach ([[null, []], [42, []], ['x', 'y'], ['x', null]] as [$name, $properties]) {
+            $warnings = [];
+            $events = new AnalyticsEvents(true, static function (string $message) use (&$warnings): void {
+                $warnings[] = $message;
+            });
+            $held = Contexts::run(ContextFactory::forTest(), static function () use ($events, $name, $properties): array {
+                $events->record($name, $properties);
+
+                return $events->take();
+            });
+            $this->assertSame([], $held);
+            $this->assertCount(1, $warnings);
+            $this->assertStringStartsWith('Analytics dropped an event: the ', $warnings[0]);
+        }
     }
 
     public function test_held_events_belong_to_the_frame_of_their_request(): void

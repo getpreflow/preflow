@@ -30,13 +30,20 @@ final class EventRules
     /**
      * Null when the event may be recorded, else why not.
      *
-     * @param array<mixed> $properties
+     * Any value is accepted (AnalyticsEvents::record() passes on what the app gave it): a name that
+     * is no string or properties that are no array are refused like any other invalid event.
+     *
+     * @param mixed $name
+     * @param mixed $properties
      * @param bool $script whether the page script sends it (only it may use SCRIPT_NAMES)
      */
-    public static function check(string $name, array $properties, bool $script = false): ?string
+    public static function check(mixed $name, mixed $properties, bool $script = false): ?string
     {
-        if (preg_match('/^[a-z0-9_.-]{1,64}$/D', $name) !== 1) {
+        if (!is_string($name) || preg_match('/^[a-z0-9_.-]{1,64}$/D', $name) !== 1) {
             return 'the name must be 1 to 64 of a-z, 0-9, _ . -';
+        }
+        if (!is_array($properties)) {
+            return 'the properties must be an array of names and string values';
         }
         if (!$script && in_array($name, self::SCRIPT_NAMES, true)) {
             return 'outbound and download are reserved for the page script';

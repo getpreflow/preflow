@@ -11,7 +11,7 @@ import vm from 'node:vm';
 const SCRIPT = readFileSync(fileURLToPath(new URL('../../resources/script.js', import.meta.url)), 'utf8');
 
 /** A page with stubbed document, window, navigator and performance; the script runs in it. */
-function page({ token = 'TOKEN.SIG', visibility = 'visible', hosts = 'example.test www.example.test', downloads = 'pdf zip mp3' } = {}) {
+function page({ token = 'TOKEN.SIG', visibility = 'visible', hosts = 'example.test www.example.test', downloads = 'pdf zip mp3', src = 'https://example.test/--p/s.js' } = {}) {
     const listeners = { window: {}, document: {} };
     const on = (target) => (type, fn, options) => {
         (listeners[target][type] ??= []).push({ fn, options });
@@ -19,7 +19,7 @@ function page({ token = 'TOKEN.SIG', visibility = 'visible', hosts = 'example.te
     const sent = [];
     const clock = { now: 1000 };
     const document = {
-        currentScript: token === null ? null : { src: 'https://example.test/--p/s.js', dataset: token === 'absent' ? {} : { analytics: token, hosts, downloads } },
+        currentScript: token === null ? null : { src, dataset: token === 'absent' ? {} : { analytics: token, hosts, downloads } },
         visibilityState: visibility,
         addEventListener: on('document'),
     };
@@ -74,6 +74,17 @@ test('sends once on pagehide with the token, the visible time and engaged 0', ()
     assert.equal(p.sent.length, 1);
     assert.equal(p.sent[0].url, 'https://example.test/--p/e');
     assert.deepEqual(p.sent[0].body, { t: 'TOKEN.SIG', left: '2500', engaged: '0' });
+});
+
+// Only the file name at the end becomes the beacon: a host or path that contains "s.js" stays as it is,
+// or the beacon would go to another site (news.jsx.test would become newex.test).
+test('the beacon url replaces only the trailing s.js', () => {
+    const p = page({ src: 'https://news.jsx.test/--p/s.js' });
+    p.leave();
+    assert.equal(p.sent[0].url, 'https://news.jsx.test/--p/e');
+    const q = page({ src: 'https://example.test/s.jsdocs/--p/s.js' });
+    q.leave();
+    assert.equal(q.sent[0].url, 'https://example.test/s.jsdocs/--p/e');
 });
 
 test('sends on the first hidden and not again on pagehide or a later hidden', () => {

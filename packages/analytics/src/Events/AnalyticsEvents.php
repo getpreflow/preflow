@@ -56,8 +56,16 @@ final class AnalyticsEvents
     ) {
     }
 
-    /** @param array<string, string> $properties */
-    public function record(string $name, array $properties = []): void
+    /**
+     * The parameters take any value on purpose: under the caller's strict_types a native string or
+     * array type would throw a TypeError into the response for a wrong one (null, a number, a
+     * string for the properties). EventRules refuses those like any other invalid event, so the
+     * call is dropped with the one warning.
+     *
+     * @param mixed $name a string: 1 to 64 of a-z, 0-9, _ . -
+     * @param mixed $properties an array of property name => string value (EventRules)
+     */
+    public function record(mixed $name, mixed $properties = []): void
     {
         if (!$this->enabled) {
             return;
@@ -67,8 +75,9 @@ final class AnalyticsEvents
             return;
         }
         $reason = EventRules::check($name, $properties);
-        if ($reason !== null) {
-            $this->warnOnce("Analytics dropped an event: {$reason}.");
+        // check() refuses a wrong type already; the type tests only tell static analysis so.
+        if ($reason !== null || !is_string($name) || !is_array($properties)) {
+            $this->warnOnce('Analytics dropped an event: ' . ($reason ?? 'the name or the properties have the wrong type') . '.');
 
             return;
         }

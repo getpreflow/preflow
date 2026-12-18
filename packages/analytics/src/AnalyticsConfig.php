@@ -104,7 +104,7 @@ final readonly class AnalyticsConfig
         $downloads = [];
         foreach (array_key_exists('download_extensions', $config) ? self::strings($config, 'download_extensions') : self::DEFAULT_DOWNLOADS as $extension) {
             $extension = strtolower(ltrim($extension, '.'));
-            if (preg_match('/^[a-z0-9]{1,10}$/', $extension) !== 1) {
+            if (preg_match('/^[a-z0-9]{1,10}\z/', $extension) !== 1) {
                 throw new \InvalidArgumentException('config/analytics.php download_extensions must be file extensions such as "pdf" (letters and digits).');
             }
             $downloads[] = $extension;
