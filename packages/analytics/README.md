@@ -38,8 +38,16 @@ be linked to a person or to another day.
 
 What is stored per request: the day, the time, the page (host, path, the allowed query
 parameters), the kind, the visitor hash, the class and its signals, the user agent, a referrer
-from another site (host and path), the network's name and number (ASN), and the browser, system
-and device the user agent names. Raw request rows are deleted after `retention_days`.
+from another site (host and path), the network's name and number (ASN), the browser, system
+and device the user agent names, the two-letter country code (only with `geo` on and the country
+list imported), and where the visit came from: the source and the four campaign values
+(`utm_medium`, `utm_campaign`, `utm_content`, `utm_term`). Raw request rows are deleted after
+`retention_days`.
+
+An event (see "Recording events from your app") is a row of its own: the day, the time, the
+visitor hash, the page view it happened on (when there is one), the class, its name, its
+properties and its origin (`app` for your code, `script` for the page script). It has no IP and no
+user agent of its own: it is tied to a visitor only by the day's hash, like a page view.
 
 ## Install
 
@@ -114,7 +122,7 @@ short signals (`ai:GPTBot`, `dd:Googlebot`, `hdr:no-lang`, ...), so a day can be
 | Class | Means | Examples |
 |---|---|---|
 | `ai` | A **declared AI agent**: the user agent names itself as an AI crawler, or as an AI assistant fetching a page for a user. | `GPTBot`, `ClaudeBot`, `PerplexityBot` |
-| `bot` | A client that names itself as a bot or tool: a search engine, a monitor, an SEO tool, an automated browser, a chat link preview, an empty user agent. | `Googlebot`, an uptime monitor, `HeadlessChrome` |
+| `bot` | A client that names itself as a bot or tool: a search engine, a monitor, an SEO tool, an automated browser, a chat link preview, an empty user agent. Also a request whose referrer is on the referrer spam list. | `Googlebot`, an uptime monitor, `HeadlessChrome`, a fake referrer |
 | `suspected` | Not declared, but unlikely to be a person: an outdated or forged browser, a request from a datacenter network, a missing `Accept` or `Accept-Language`, an HTTP library, a very short user agent. | an old IE user agent, a browser request from a cloud provider |
 | `visitor` | Everything else. | a browser |
 
@@ -125,6 +133,14 @@ say who they are, and does not claim to find the ones that do not.
 
 Add agents the shipped list does not know with `ai_agents`, and network names with
 `datacenter_names`.
+
+**Referrer spam.** Some clients request pages with a made-up referrer, so the site's owner sees
+an unknown "source" and goes to look at it. No person arrives that way. A request whose referrer
+host (or a parent domain of it) is on the referrer spam list is a `bot` with the signal `ref:spam`
+and the bot name `referrer spam`, so it never shows up as a source. The list is optional:
+`analytics:lists` downloads it as `referrer-spam.txt` into `lists_dir`. Without the file nothing
+matches, and everything else works as before. `analytics:rescore` applies a newer list to the
+days still kept.
 
 ## The page script (optional)
 
@@ -150,7 +166,9 @@ Since 0.107 it also reports two kinds of click as events, so the navigation does
 (it sends them with `sendBeacon` at the click):
 
 - `outbound`: a click on a link to another host. The tag carries your site's own hosts (the
-  request's host and the host of `app.url`), and a link to one of them is never outbound.
+  request's host and the host of `app.url`), and a link to one of them is never outbound. A
+  link to another name of the same site (an alias domain that is neither of those two) counts as
+  outbound.
 - `download`: a click on a link on your site whose path ends in one of `download_extensions`
   (default `pdf zip docx xlsx pptx odt ods csv dmg exe pkg mp3 mp4`).
 
@@ -182,6 +200,93 @@ Two things to know:
 A visit is **measured** when the script reported for one of its pages. The reader says how large a
 share of the visits that is (`measured_share`), because duration and bounce rate only describe the
 measured ones. A **bounce** is a measured visit of one page that the person did not engage with.
+
+## Where visits came from
+
+"12 visitors" says little until you know whether they came from a search engine, a newsletter or
+a link on another site. So each visit gets one **source**, worked out on the server from what the
+request already carried. Nothing is added to your links unless you want to.
+
+The first of these that applies is the source:
+
+1. `utm_source` in the page's query (`?utm_source=newsletter`): you tagged the link yourself, so
+   that is what you want to see.
+2. `ref` in the query (`?ref=producthunt`): the shorter tag many sites add on their own.
+3. The referrer's host, grouped: `www.google.ch`, `google.de` and `google.com` all count as
+   `Google`, `t.co` and `x.com` as `X`. A host in no group is its own name.
+4. `(direct)`: none of these, for example a typed address or a bookmark.
+
+Only the **first page view of a visit** decides. Once someone is on your site, every next page
+has your own site as referrer, and a later page view with a referrer must not turn a direct visit
+into a referred one. A link from your own pages is never a source. The campaign values
+(`utm_medium`, `utm_campaign`, `utm_content`, `utm_term`) come from the same first page view.
+
+Add your own groups with `source_groups`, as `'host' => 'Name'` (the exact host, without
+`www.`). They are looked up before the shipped ones, so you can also rename or split a default:
+
+```php
+'source_groups' => [
+    'news.example.org' => 'Partner newsletter',
+    'm.example.org' => 'Partner newsletter',
+],
+```
+
+A row keeps its query and referrer, so the source can be worked out again. When a day is
+finalised (with any behaviour check on, which is the default) and when you run
+`analytics:rescore`, the sources are worked out again with the current `source_groups`: a group
+you add today also applies to the days whose raw rows are still kept.
+
+## Recording events from your app
+
+Page views tell you what people read, not what they did: a signup, a sent form, a booking. Your
+app knows when that happens, so it says so. Inject `Preflow\Analytics\Events\AnalyticsEvents`
+and record the event where it happens:
+
+```php
+public function __construct(private readonly AnalyticsEvents $events) {}
+
+public function actionSignup(array $params = []): void
+{
+    // ... create the account ...
+    $this->events->record('signup', ['plan' => 'pro']);
+}
+```
+
+It is always bound, so the same code works with analytics on or off; off, `record()` does
+nothing. The event is held until the response is out and then stored with the request, like a
+page view, so it never slows the answer down.
+
+Where it works: in any request from outside, whatever the method or answer. That includes a form
+post, a component action (`/--component/...`, where most forms post), an API handler and a
+non-public path such as a members area. None of those is ever a page view, but they are where
+things happen. An event on a page view names that page view.
+
+Where nothing is recorded: a path of `exclude_paths`, the page script's own prefix
+(`script_path`), signed-in staff the counting leaves out, and everything while analytics is off.
+Also outside a request (a command, a queued job) and in a render the app makes of itself (the
+page cache warming a page, a preview): there is no visitor to tie the event to.
+
+The rules, so an event stays a count and never becomes a channel for personal data:
+
+- The name is 1 to 64 of `a-z`, `0-9`, `_`, `.`, `-`, in lower case, so `Signup` and `signup`
+  never split one count in two.
+- At most 5 properties. A property name is 1 to 32 of `a-z`, `0-9`, `_`; a value is a string of
+  at most 200 characters. Nothing nested.
+- `outbound` and `download` are reserved for the page script.
+- At most 50 events per request.
+
+A call that breaks a rule (a wrong name, a sixth property, a number as a value, even `null` as
+the name) drops that event. The first such drop in a process logs one warning with the reason,
+never the name or a value; it never throws into the response, so a visitor never sees an error
+because of analytics.
+
+**The class of an event.** An event first gets the class of its own request: a form posted by
+`curl` is a `bot`'s event, not a visitor's. When the day is finalised or scored, an event takes the
+class of its visitor's page view that day (the one it names, else the last one before it, else the
+first one after it), so it moves
+with its visitor-day: a visitor-day the behaviour checks move to `suspected` takes its events
+along. An event whose visitor has no page view that day keeps its own class. The panels and
+lists count visitor events only.
 
 ## Behaviour checks
 
@@ -290,6 +395,7 @@ Every key, with its default:
 | `lists_dir` | `'storage/analytics/lists'` | Where downloaded network lists are kept. |
 | `ai_agents` | `[]` | More AI agent tokens: `'Token' => ['family' => 'Name', 'kind' => 'crawler']` (or `'user'`). |
 | `datacenter_names` | `[]` | More network names that mark a datacenter. |
+| `source_groups` | `[]` | More hosts counted under one source name: `'host' => 'Name'` (exact host, without `www.`). Looked up before the shipped groups. See "Where visits came from". |
 | `geo` | `true` | Look up each visitor's country from DB-IP's country list (downloaded by `analytics:lists`). Off, nothing is downloaded or looked up. Only the two-letter country is stored, never the address. |
 | `script` | `false` | The optional page script that measures time on page, see below. |
 | `script_path` | `'/--p'` | The prefix the script and its beacon answer on: `/--p/s.js` and `/--p/e`. Must match `^/--[a-z0-9][a-z0-9-]*$`. |
@@ -522,13 +628,48 @@ Every number on the screen comes from an `AnalyticsReader` call, so a REST clien
 resolver sees the same. The screen shows visitors over time with the previous period, top pages, entry
 and exit pages, devices, AI agents and bots. It also shows the average visit duration and the bounce rate
 with a line saying how many visits were measured, and a "Why suspected" panel with the reasons behind the
-suspected requests; these come from the reader's `engagement` and `suspectedReasons()`. It does not show
-sources yet (release 3).
+suspected requests; these come from the reader's `engagement` and `suspectedReasons()`.
+
+Since 0.107 (with `preflow/folio` 0.107.0 or later) it also shows:
+
+- **Sources**, with three tabs: the sources, the referrers (the other sites' pages) and the
+  campaigns (`utm_campaign`). `(direct)` and `(not recorded)` are shown as "Direct" and "Not
+  recorded".
+- **Countries**, the visitors' countries with the DB-IP credit. The panel is hidden while there is
+  nothing to show (`geo` off or no country list imported). When the period starts before the first
+  day with a country, a line says "Not recorded before <date>".
+- **Events**, with three tabs: your app's events, the outbound links and the downloads (the
+  script's `url` values). The same "Not recorded before" line applies.
+
+Each panel and the chart have a small **CSV** link: the whole table of the panel's current tab for
+the period on screen (Folio's `/analytics/export/{table}.csv`, the same file as the REST route), not
+only the rows the panel shows.
 
 Schema 2 stores entry pages, exit pages and devices; schema 3 stores duration, bounces and the
 "Why suspected" groups. Both are made by `preflow migrate`. Migrating rebuilds the final days that still
 have raw rows, so they get the new data. Older days, whose raw rows are gone, have no duration, bounce or
 Why-suspected data and stay without it.
+
+## Upgrading to 0.107
+
+The page script moved from `/--analytics/` to `script_path` (default `/--p`), and the constants
+`ScriptRoutes::PREFIX`, `SCRIPT` and `EVENT` are gone; read the configured prefix from
+`AnalyticsConfig::$scriptPath` if your code built the URL itself. The tag that
+`analytics_script()` prints already points at the new path.
+
+Then, in this order:
+
+1. `php preflow migrate`: schema 4 adds the source, campaign and country columns and the event
+   tables. Migrating also rebuilds the final days that still have raw rows.
+2. `php preflow analytics:lists`: downloads the country list (while `geo` is on) and the referrer
+   spam list.
+3. `php preflow analytics:rescore <oldest kept day> <yesterday>`: works out the sources and
+   campaigns of the days whose raw rows are still kept, and applies the spam list to them.
+
+What the panels show in between: until step 3, the page views from before the upgrade count as
+source `(not recorded)`. Countries and events start on the day you deploy, because no older row
+has them; the panels say "Not recorded before <date>" for a period that starts earlier, and a day
+from before countries were looked up has no country totals at all, not a column of "Unknown".
 
 ## Never put personal data in event properties
 
@@ -566,3 +707,6 @@ downloaded by `analytics:lists`, not shipped.
 
 User agents are read with [matomo/device-detector](https://github.com/matomo-org/device-detector)
 (LGPL-3.0).
+
+The referrer spam list is Matomo's [referrer-spam-list](https://github.com/matomo-org/referrer-spam-list),
+released into the public domain (no copyright). It is downloaded by `analytics:lists`, not shipped.
