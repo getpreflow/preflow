@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Preflow\Analytics\Classify\AiAgents;
 use Preflow\Analytics\Classify\Classification;
 use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Classify\ReferrerSpam;
 
 final class ClassifierTest extends TestCase
 {
@@ -295,5 +296,41 @@ final class ClassifierTest extends TestCase
             ['class' => 'suspected', 'family' => null, 'agentKind' => null, 'botName' => null, 'signals' => ['hdr:no-lang']],
             $c->toArray(),
         );
+    }
+
+    private function spam(): ReferrerSpam
+    {
+        $file = tempnam(sys_get_temp_dir(), 'spam');
+        file_put_contents($file, "# a comment\nspam.example\n\n");
+        $list = ReferrerSpam::fromFile($file);
+        unlink($file);
+
+        return $list;
+    }
+
+    public function test_referrer_spam_is_a_bot(): void
+    {
+        $class = (new Classifier(spam: $this->spam()))->classify(self::CHROME, self::BROWSER, null, 'sub.spam.example/x');
+        $this->assertSame('bot', $class->class);
+        $this->assertSame('referrer spam', $class->botName);
+        $this->assertContains('ref:spam', $class->signals);
+    }
+
+    public function test_ai_agent_wins_over_referrer_spam(): void
+    {
+        $class = (new Classifier(spam: $this->spam()))->classify('Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', self::BROWSER, null, 'spam.example/');
+        $this->assertSame('ai', $class->class);
+        $this->assertContains('ref:spam', $class->signals);
+    }
+
+    public function test_no_spam_list_matches_nothing(): void
+    {
+        foreach ([new Classifier(), new Classifier(spam: ReferrerSpam::fromFile('/nonexistent/referrer-spam.txt')), new Classifier(spam: ReferrerSpam::fromFile(null))] as $classifier) {
+            $class = $classifier->classify(self::CHROME, self::BROWSER, null, 'spam.example/');
+            $this->assertSame('visitor', $class->class);
+            $this->assertNotContains('ref:spam', $class->signals);
+        }
+        $this->assertFalse($this->spam()->matches('notspam.example/'));
+        $this->assertFalse($this->spam()->matches(null));
     }
 }

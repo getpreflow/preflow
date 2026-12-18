@@ -63,4 +63,18 @@ final class AnalyticsConfigTest extends TestCase
         $this->assertNull($behaviour->swarm);
         $this->assertSame(150, $behaviour->volume);
     }
+
+    public function test_source_groups_default_to_none_and_reject_wrong_types(): void
+    {
+        $this->assertSame([], AnalyticsConfig::from([], '/site')->sourceGroups);
+        $this->assertSame(['a.example' => 'A'], AnalyticsConfig::from(['source_groups' => ['a.example' => 'A']], '/site')->sourceGroups);
+        foreach ([['source_groups' => 'x'], ['source_groups' => ['a.example' => 1]], ['source_groups' => ['A']]] as $config) {
+            try {
+                AnalyticsConfig::from($config, '/site');
+                $this->fail('expected an exception');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('source_groups', $e->getMessage());
+            }
+        }
+    }
 }

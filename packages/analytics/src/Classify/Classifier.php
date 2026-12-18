@@ -17,7 +17,8 @@ use DeviceDetector\DeviceDetector;
  *    that names itself as a bot or tool, or declares itself a crawler with a contact address,
  *    ua:<rule>), the user agent is an HTTP library such as curl that DeviceDetector did not name
  *    as a bot (ua:lib, named after the library: it says it is a script), or it is empty
- *    (ua:empty);
+ *    (ua:empty), or the referrer is on the referrer spam list (ref:spam, botName "referrer spam";
+ *    ReferrerSpam, so the list is optional);
  * 3. suspected: a suspected rule of UserAgentRules matches (an outdated or forged browser,
  *    ua:<rule>), the network is a datacenter (net:dc:<name>), Accept-Language is missing
  *    (hdr:no-lang), Accept is missing (hdr:no-accept), or the user agent is implausible: shorter
@@ -52,6 +53,7 @@ final class Classifier
         private readonly AiAgents $agents = new AiAgents(),
         private readonly UserAgentRules $rules = new UserAgentRules(),
         ?CacheInterface $cache = null,
+        private readonly ReferrerSpam $spam = new ReferrerSpam(),
     ) {
         $this->detector = new DeviceDetector();
         if ($cache !== null) {
@@ -62,8 +64,9 @@ final class Classifier
     /**
      * @param array<string, string|list<string>> $headers lowercase names: accept, accept-language
      * @param array{name: string, asn: ?int, datacenter: bool}|null $network AnalyticsStore::network()
+     * @param string|null $referrer host and path as stored, for the referrer spam list
      */
-    public function classify(string $userAgent, array $headers, ?array $network): Classification
+    public function classify(string $userAgent, array $headers, ?array $network, ?string $referrer = null): Classification
     {
         $userAgent = trim($userAgent);
         $this->detector->setUserAgent($userAgent);
@@ -110,9 +113,17 @@ final class Classifier
                 $signals[] = 'ua:lib';
             }
         }
+        $spam = $this->spam->matches($referrer);
+        if ($spam) {
+            $signals[] = 'ref:spam';
+        }
         if ($class === null && ($bot !== null || $botRule || $library !== null || $userAgent === '')) {
             $class = 'bot';
             $name = ($generic && $botRule ? null : $botName) ?? ($botRule ? $rule['name'] : $library);
+        }
+        // After the others, so a client that names itself keeps its own name.
+        if ($class === null && $spam) {
+            [$class, $name] = ['bot', 'referrer spam'];
         }
 
         // 3. suspected

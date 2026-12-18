@@ -18,6 +18,8 @@ use Preflow\Analytics\Lists\DatacenterNames;
  *   up again: the network's name and ASN from the request, a datacenter when the row had a
  *   net:dc: signal or its name matches a datacenter name now.
  *
+ * - its referrer, so a spam list newer than the request applies too (ref:spam).
+ *
  * Behaviour signals (beh:*) play no part: the classifier never reads them.
  *
  * @since 0.106.0
@@ -37,6 +39,7 @@ final class StoredRowClassifier
             (string) ($row['userAgent'] ?? ''),
             self::headers($row['signals'] ?? []),
             $this->network($row),
+            is_string($row['referrer'] ?? null) ? $row['referrer'] : null,
         );
     }
 

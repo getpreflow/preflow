@@ -84,6 +84,7 @@ final class Recorder
                 $fields['userAgent'],
                 ['accept' => $fields['accept'], 'accept-language' => $fields['acceptLanguage']],
                 $network,
+                $fields['referrer'],
             );
 
             $this->store->record(new Hit(

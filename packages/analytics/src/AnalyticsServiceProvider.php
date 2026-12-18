@@ -8,6 +8,7 @@ use Preflow\Analytics\Behaviour\Checks;
 use Preflow\Analytics\Behaviour\DayScoring;
 use Preflow\Analytics\Classify\AiAgents;
 use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Classify\ReferrerSpam;
 use Preflow\Analytics\Classify\FileCache;
 use Preflow\Analytics\Classify\StoredRowClassifier;
 use Preflow\Analytics\Counting\AnalyticsObserver;
@@ -144,6 +145,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $container->singleton(Classifier::class, static fn (): Classifier => new Classifier(
             new AiAgents($config->aiAgents),
             cache: new FileCache($basePath . '/storage/analytics/cache'),
+            spam: ReferrerSpam::fromFile($config->listsDir . '/referrer-spam.txt'),
         ));
         $container->singleton(StoredRowClassifier::class, static fn (Container $c): StoredRowClassifier => new StoredRowClassifier(
             $c->get(Classifier::class),

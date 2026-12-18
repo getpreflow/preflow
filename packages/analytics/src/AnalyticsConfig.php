@@ -21,6 +21,8 @@ use Preflow\Analytics\Behaviour\BehaviourConfig;
  *   to the app unless absolute.
  * - ai_agents ([]): more AI agent tokens, ['Token' => ['family' => …, 'kind' => 'crawler'|'user']].
  * - datacenter_names ([]): more network names that mark a datacenter.
+ * - source_groups ([]): more hosts counted under one source name, ['host' => 'Name'] (exact host
+ *   without "www."); merged over the shipped groups such as Google, Bing, LinkedIn (since 0.107.0).
  * - script (false): the optional page script that reports time on page and engagement
  *   (analytics_script() in a layout; since 0.106.0). Off, it prints nothing and has no route.
  * - behaviour (see BehaviourConfig): thresholds of the behaviour checks that move visitor rows to
@@ -36,6 +38,7 @@ final readonly class AnalyticsConfig
      * @param list<string> $queryAllowlist
      * @param array<string, array{family: string, kind: string}> $aiAgents
      * @param list<string> $datacenterNames
+     * @param array<string, string> $sourceGroups
      */
     public function __construct(
         public bool $enabled = false,
@@ -49,6 +52,7 @@ final readonly class AnalyticsConfig
         public array $aiAgents = [],
         public array $datacenterNames = [],
         public bool $script = false,
+        public array $sourceGroups = [],
         public BehaviourConfig $behaviour = new BehaviourConfig(),
     ) {
     }
@@ -69,6 +73,13 @@ final readonly class AnalyticsConfig
                 throw new \InvalidArgumentException("config/analytics.php ai_agents: each entry is 'Token' => ['family' => …, 'kind' => 'crawler' or 'user'].");
             }
             $aiAgents[$token] = ['family' => $agent['family'], 'kind' => $agent['kind']];
+        }
+        $sourceGroups = [];
+        foreach (self::array($config, 'source_groups') as $host => $name) {
+            if (!is_string($host) || $host === '' || !is_string($name) || $name === '') {
+                throw new \InvalidArgumentException("config/analytics.php source_groups: each entry is 'host' => 'Name'.");
+            }
+            $sourceGroups[$host] = $name;
         }
         $timezone = $config['timezone'] ?? null;
         if ($timezone !== null && !is_string($timezone)) {
@@ -91,6 +102,7 @@ final readonly class AnalyticsConfig
             aiAgents: $aiAgents,
             datacenterNames: self::strings($config, 'datacenter_names'),
             script: self::bool($config, 'script', false),
+            sourceGroups: $sourceGroups,
             behaviour: BehaviourConfig::from($config['behaviour'] ?? null),
         );
     }
