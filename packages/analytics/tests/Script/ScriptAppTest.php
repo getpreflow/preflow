@@ -491,7 +491,7 @@ final class ScriptAppTest extends AnalyticsAppTestCase
     #[RunInSeparateProcess]
     public function test_invalid_script_path_is_rejected(): void
     {
-        foreach (['/p', '/--', '/--P', '/--a/b', '/--a.b', '--p', '/--p/', '/-p'] as $path) {
+        foreach (['/p', '/--', '/--P', '/--a/b', '/--a.b', '--p', '/--p/', '/-p', "/--p\n"] as $path) {
             try {
                 \Preflow\Analytics\AnalyticsConfig::from(['script_path' => $path], '/x');
                 $this->fail("'{$path}' was accepted");

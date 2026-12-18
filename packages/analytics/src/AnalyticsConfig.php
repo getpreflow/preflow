@@ -98,7 +98,7 @@ final readonly class AnalyticsConfig
             $sourceGroups[$host] = $name;
         }
         $scriptPath = self::string($config, 'script_path', self::DEFAULT_SCRIPT_PATH);
-        if (preg_match('#^/--[a-z0-9][a-z0-9-]*$#', $scriptPath) !== 1) {
+        if (preg_match('#^/--[a-z0-9][a-z0-9-]*\z#', $scriptPath) !== 1) {
             throw new \InvalidArgumentException('config/analytics.php script_path must look like /--p: "/--", then lower-case letters, digits or dashes.');
         }
         $downloads = [];
