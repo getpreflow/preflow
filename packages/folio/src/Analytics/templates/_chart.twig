@@ -32,5 +32,6 @@
     <p class="folio-analytics-legend">
         <span><span class="folio-analytics-key folio-analytics-key--bar" aria-hidden="true"></span>{{ t('analytics-admin.chart.legend_period') }}</span>
         {% if chart.previous %}<span><span class="folio-analytics-key folio-analytics-key--previous" aria-hidden="true"></span>{{ t('analytics-admin.chart.legend_previous') }}</span>{% endif %}
+        <a class="folio-analytics-csv" href="{{ prefix ~ '/analytics/export/days.csv?from=' ~ period.from ~ '&to=' ~ period.to }}" aria-label="{{ t('analytics-admin.csv.label', {panel: t('analytics-admin.chart.title')}) }}" download>{{ t('analytics-admin.csv.link') }}</a>
     </p>
 </section>

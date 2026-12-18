@@ -29,6 +29,8 @@
             </span>
             <input type="hidden" name="pages" value="{{ tabs.pages }}">
             <input type="hidden" name="devices" value="{{ tabs.devices }}">
+            <input type="hidden" name="sources" value="{{ tabs.sources }}">
+            <input type="hidden" name="events" value="{{ tabs.events }}">
             <select name="metric" aria-label="{{ t('analytics-admin.metric.label') }}">
                 {% for metric in metrics %}
                 <option value="{{ metric }}"{% if metric == period.metric %} selected{% endif %}>{{ t('analytics-admin.metric.' ~ metric) }}</option>

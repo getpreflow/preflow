@@ -235,11 +235,11 @@ final class DashboardScreenTest extends TestCase
     private const string CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
     /** Records one request through the app's Recorder, $ago seconds before now (today, in the default period). */
-    private function hit(string $ip, string $userAgent = self::CHROME, string $path = '/', string $kind = 'html', int $ago = 0, string $host = 'example.test'): void
+    private function hit(string $ip, string $userAgent = self::CHROME, string $path = '/', string $kind = 'html', int $ago = 0, string $host = 'example.test', ?string $referrer = null, string $query = ''): void
     {
         $this->session->container()->get(\Preflow\Analytics\Counting\Recorder::class)->record([
             'ip' => $ip, 'userAgent' => $userAgent, 'accept' => 'text/html', 'acceptLanguage' => 'de-CH',
-            'host' => $host, 'path' => $path, 'query' => '', 'referrer' => null, 'kind' => $kind, 'at' => time() - $ago,
+            'host' => $host, 'path' => $path, 'query' => $query, 'referrer' => $referrer, 'kind' => $kind, 'at' => time() - $ago,
         ]);
     }
 
@@ -612,6 +612,136 @@ final class DashboardScreenTest extends TestCase
 
         $this->hit('198.51.100.2', path: '/x', host: 'other.test');
         $this->assertStringContainsString('<span class="folio-analytics-row-host">other.test</span>', $this->screen('/folio/analytics'));
+    }
+
+    /** Records an event of the app for $visitor on today's date. */
+    private function event(string $visitor, string $name, array $properties = [], string $origin = 'app', ?string $day = null): void
+    {
+        $reader = $this->session->container()->get(\Preflow\Analytics\AnalyticsReader::class);
+        $this->session->container()->get(\Preflow\Analytics\Store\AnalyticsStore::class)
+            ->recordEvent(new \Preflow\Analytics\Events\EventHit($day ?? $reader->range(null, null)[1], time(), md5($visitor), 'visitor', [], $origin, $name, $properties));
+    }
+
+    /** Every address lies in Switzerland from now on. */
+    private function countryFile(): void
+    {
+        $this->session->container()->get(\Preflow\Analytics\Store\AnalyticsStore::class)
+            ->replaceCountries([['start_hex' => str_repeat('0', 32), 'end_hex' => str_repeat('f', 32), 'code' => 'CH']]);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_sources_panel_with_tabs(): void
+    {
+        $this->seeded();
+        $this->hit('198.51.100.7', self::CHROME, '/', referrer: 'www.google.ch/search');
+        $this->hit('198.51.100.8', self::CHROME, '/', query: 'utm_source=newsletter&utm_campaign=spring');
+
+        $sources = $this->panel($this->screen('/folio/analytics'), 'sources');
+        $this->assertStringContainsString('<h2 class="folio-panel-title">Sources</h2>', $sources);
+        $this->assertStringContainsString('>Google<', $sources);
+        $this->assertStringContainsString('>Direct<', $sources, '"(direct)" is shown as Direct');
+        $this->assertStringNotContainsString('(direct)', $sources);
+        $this->assertStringContainsString('visitors', $sources);
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?sources=referrers"', $sources);
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?sources=campaigns"', $sources);
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?sources=sources" aria-current="page">', $sources);
+
+        $this->assertStringContainsString('www.google.ch', $this->panel($this->screen('/folio/analytics?sources=referrers'), 'sources'));
+        $campaigns = $this->panel($this->screen('/folio/analytics?sources=campaigns'), 'sources');
+        $this->assertStringContainsString('>spring<', $campaigns, 'campaigns list utm_campaign');
+        $this->assertSame($this->panel($this->screen('/folio/analytics'), 'sources'), $this->panel($this->screen('/folio/analytics?sources=nonsense'), 'sources'));
+
+        $html = $this->screen('/folio/analytics?period=7d&pages=entry&sources=referrers');
+        $this->assertStringContainsString('<input type="hidden" name="sources" value="referrers">', $html);
+        $this->assertStringContainsString('<input type="hidden" name="events" value="events">', $html);
+        $this->assertStringContainsString('href="?period=7d&amp;pages=entry&amp;sources=campaigns"', $html);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_countries_panel_hidden_when_not_available(): void
+    {
+        $this->seeded();
+
+        $this->assertStringNotContainsString('folio-analytics-panel-countries', $this->screen('/folio/analytics'));
+        $this->assertStringNotContainsString('analytics/export/countries.csv', $this->screen('/folio/analytics'));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_countries_show_names_and_not_recorded_line(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard', 'analytics.view']);
+        $this->hit('198.51.100.1', ago: 3 * 86400);
+        $this->countryFile();
+        $this->hit('198.51.100.2');
+        $this->hit('198.51.100.3');
+
+        $panel = $this->panel($this->screen('/folio/analytics'), 'countries');
+
+        $this->assertStringContainsString('<h2 class="folio-panel-title">Countries</h2>', $panel);
+        $this->assertStringContainsString(class_exists(\Locale::class) ? '>Switzerland<' : '>CH<', $panel);
+        $this->assertStringContainsString('>Unknown<', $panel, 'a visit before the file shows as Unknown');
+        $this->assertMatchesRegularExpression('#<p class="folio-analytics-note folio-analytics-note--since">Not recorded before \d{4}-\d{2}-\d{2}\.</p>#', $panel);
+        $this->assertStringNotContainsString('Not recorded before', $this->panel($this->screen('/folio/analytics?period=today'), 'countries'), 'a period inside the recorded days has no line');
+    }
+
+    #[RunInSeparateProcess]
+    public function test_events_panel_with_outbound_and_downloads_tabs(): void
+    {
+        $this->seeded();
+        $this->event('a', 'signup', ['plan' => 'pro']);
+        $this->event('b', 'signup');
+        $this->event('a', 'outbound', ['url' => 'https://example.org/docs'], 'script');
+        $this->event('a', 'download', ['url' => '/files/guide.pdf'], 'script');
+
+        $events = $this->panel($this->screen('/folio/analytics'), 'events');
+        $this->assertStringContainsString('<h2 class="folio-panel-title">Events</h2>', $events);
+        $this->assertStringContainsString('>signup<', $events);
+        $this->assertStringContainsString('2 events', $events);
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?events=outbound">Outbound links</a>', $events);
+        $this->assertStringContainsString('<a class="folio-analytics-tab" href="?events=download">Downloads</a>', $events);
+        $this->assertStringNotContainsString('guide.pdf', $events);
+
+        $outbound = $this->panel($this->screen('/folio/analytics?events=outbound'), 'events');
+        $this->assertStringContainsString('>https://example.org/docs<', $outbound);
+        $this->assertStringNotContainsString('guide.pdf', $outbound);
+        $this->assertStringContainsString('>/files/guide.pdf<', $this->panel($this->screen('/folio/analytics?events=download'), 'events'));
+        $this->assertMatchesRegularExpression('#Not recorded before \d{4}-\d{2}-\d{2}\.#', $events);
+    }
+
+    #[RunInSeparateProcess]
+    public function test_csv_link_downloads_the_panel_table(): void
+    {
+        $this->seeded();
+        $this->hit('198.51.100.7', self::CHROME, '/', referrer: 'www.google.ch/');
+        $day = $this->session->container()->get(\Preflow\Analytics\AnalyticsReader::class)->range(null, null);
+
+        $html = $this->screen('/folio/analytics?sources=referrers&pages=entry');
+        $query = 'from=' . $day[0] . '&amp;to=' . $day[1];
+        $this->assertStringContainsString('<a class="folio-analytics-csv" href="/folio/analytics/export/referrers.csv?' . $query . '"', $this->panel($html, 'sources'));
+        $this->assertStringContainsString('href="/folio/analytics/export/entry_pages.csv?' . $query . '"', $this->panel($html, 'pages'));
+        $this->assertStringContainsString('href="/folio/analytics/export/days.csv?' . $query . '"', $html, 'under the chart');
+
+        $response = $this->send('/folio/analytics/export/sources.csv?from=' . $day[0] . '&to=' . $day[1]);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('text/csv; charset=utf-8', $response->getHeaderLine('Content-Type'));
+        $this->assertSame('attachment; filename="analytics-sources-' . $day[0] . '-' . $day[1] . '.csv"', $response->getHeaderLine('Content-Disposition'));
+        $body = (string) $response->getBody();
+        $lines = explode("\n", trim($body));
+        $this->assertSame(implode(',', \Preflow\Analytics\AnalyticsReader::EXPORT_COLUMNS['sources']), trim($lines[0]));
+        $this->assertStringContainsString('Google', $body);
+
+        $this->assertSame(404, $this->send('/folio/analytics/export/nonsense.csv')->getStatusCode());
+        $this->assertSame(422, $this->send('/folio/analytics/export/sources.csv?from=2026-02-01&to=2026-01-01')->getStatusCode());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_the_csv_needs_the_permission_of_the_page(): void
+    {
+        $this->install(['enabled' => true], migrate: true);
+        $this->signIn(['folio.dashboard']);
+
+        $this->assertSame(403, $this->send('/folio/analytics/export/pages.csv')->getStatusCode());
     }
 
     /** The HTML of the panel section with the id folio-analytics-panel-$name. */

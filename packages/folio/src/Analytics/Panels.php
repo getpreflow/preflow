@@ -63,36 +63,51 @@ final class Panels
         return is_string($value) && in_array($value, $allowed, true) ? $value : $allowed[0];
     }
 
+    public const array SOURCES = ['sources', 'referrers', 'campaigns'];
+
+    public const array EVENTS = ['events', 'outbound', 'download'];
+
+    /** The panels with tabs, in the order their parameters go into a link; each one's tabs (the first is the default). */
+    public const array TABS = ['pages' => self::PAGES, 'devices' => self::DEVICES, 'sources' => self::SOURCES, 'events' => self::EVENTS];
+
     /**
-     * The links of one panel's tabs: they keep every other query parameter; the other panel's tab
-     * only when it is not its default.
+     * The export table of a panel's current tab (AnalyticsReader::EXPORT_COLUMNS): the pages
+     * and devices tabs, the sources tabs, the countries, and the events (the outbound and
+     * download tabs are the events' properties).
+     */
+    public const array EXPORT = [
+        'pages' => ['top' => 'pages', 'entry' => 'entry_pages', 'exit' => 'exit_pages'],
+        'devices' => ['device' => 'devices', 'browser' => 'browsers', 'os' => 'os'],
+        'sources' => ['sources' => 'sources', 'referrers' => 'referrers', 'campaigns' => 'utm_campaign'],
+        'events' => ['events' => 'events', 'outbound' => 'event_properties', 'download' => 'event_properties'],
+    ];
+
+    /**
+     * The links of one panel's tabs: they keep every other query parameter; the other panels'
+     * tabs only when they are not their default.
      *
      * @param array<string, mixed> $query the request's query
-     * @param array{pages: string, devices: string} $current
-     * @param list<string> $allowed
+     * @param array<string, string> $current each panel's current tab (TABS' keys)
      * @return list<array{key: string, href: string, active: bool}>
      */
-    public static function links(array $query, array $current, string $param, array $allowed): array
+    public static function links(array $query, array $current, string $param): array
     {
-        $other = $param === 'pages' ? 'devices' : 'pages';
         $base = [];
         foreach ($query as $name => $value) {
-            if (is_string($value) && $name !== 'pages' && $name !== 'devices') {
+            if (is_string($value) && !isset(self::TABS[$name])) {
                 $base[$name] = $value;
             }
         }
         $links = [];
-        foreach ($allowed as $key) {
+        foreach (self::TABS[$param] as $key) {
             $params = $base;
-            $slots = [$param => $key];
-            if ($current[$other] !== ($other === 'pages' ? self::PAGES[0] : self::DEVICES[0])) {
-                $slots[$other] = $current[$other];
-            }
-            // Fixed order: pages before devices.
-            ksort($slots);
-            $slots = array_reverse($slots, true);
-            foreach ($slots as $name => $value) {
-                $params[$name] = $value;
+            // Fixed order: the panels' order in TABS.
+            foreach (self::TABS as $name => $allowed) {
+                if ($name === $param) {
+                    $params[$name] = $key;
+                } elseif (($current[$name] ?? $allowed[0]) !== $allowed[0]) {
+                    $params[$name] = $current[$name];
+                }
             }
             $links[] = ['key' => $key, 'href' => '?' . http_build_query($params), 'active' => $key === $current[$param]];
         }

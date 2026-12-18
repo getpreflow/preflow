@@ -4609,4 +4609,8 @@ code.folio-redirect-to { color: var(--c-accent-text); }
 .folio-analytics-row-meta { grid-column: 1 / -1; color: var(--c-text-subtle); font-size: 12px; }
 .folio-analytics-meter { grid-column: 1 / -1; display: block; width: 100%; height: 4px; border-radius: 999px; background: var(--c-row-hover); overflow: hidden; }
 .folio-analytics-meter rect { fill: var(--c-accent); }
+.folio-analytics-csv { padding: 3px 8px; border-radius: var(--r-sm); color: var(--c-text-muted); font-size: 12.5px; text-decoration: none; }
+.folio-analytics-csv:hover { background: var(--c-row-hover); color: var(--c-text); }
+.folio-analytics-panel .folio-analytics-note { margin: 10px 0 0; }
+.folio-analytics-note--credit a { color: inherit; }
 .folio-analytics-empty { margin: 0; color: var(--c-text-subtle); font-size: 13px; }
