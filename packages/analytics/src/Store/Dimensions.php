@@ -16,7 +16,9 @@ namespace Preflow\Analytics\Store;
  *   row recorded before 0.107 and not yet rescored counts its source as "(not recorded)".
  * - country is a visitor-day's: the country of the visitor's first page view that day, so a
  *   visitor counts under one country per day; its visits are that visitor-day's. "unknown" when
- *   the row has no country.
+ *   the row has no country. A day on which no row carries a country (recorded before countries
+ *   were looked up, or without the country file) has no country totals at all, so it adds no
+ *   "unknown" visitors that were never looked up.
  *
  * Final days read their stored totals, open days are counted from the raw rows, and a period adds
  * both. Visitors are distinct per day and name: across days a returning visitor counts once per day.

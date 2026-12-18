@@ -41,49 +41,63 @@ final class ExportCommandTest extends AnalyticsAppTestCase
         $this->assertSame("name,visitors\r\ndesktop,2\r\n", $out);
     }
 
+    /** Errors go to stderr: without --output stdout is the CSV, and an error there would look like a line of it. */
     public function test_it_refuses_an_unknown_table_a_missing_date_and_a_bad_range(): void
     {
-        [$code, $out] = $this->export(['users', '2026-11-10']);
+        [$code, $out, $err] = $this->export(['users', '2026-11-10']);
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('table must be one of', $out);
-        $this->assertStringContainsString('pages', $out);
+        $this->assertSame('', $out, 'nothing on stdout');
+        $this->assertStringContainsString('table must be one of', $err);
+        $this->assertStringContainsString('pages', $err);
 
-        [$code, $out] = $this->export(['pages']);
+        [$code, $out, $err] = $this->export(['pages']);
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('Usage: preflow analytics:export', $out);
+        $this->assertSame('', $out);
+        $this->assertStringContainsString('Usage: preflow analytics:export', $err);
 
-        [$code, $out] = $this->export(['pages', '2026-11-12', '2026-11-10']);
+        [$code, $out, $err] = $this->export(['pages', '2026-11-12', '2026-11-10']);
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('"from" (2026-11-12) is after "to" (2026-11-10).', $out);
+        $this->assertSame('', $out);
+        $this->assertStringContainsString('"from" (2026-11-12) is after "to" (2026-11-10).', $err);
+
+        [$code, $out, $err] = $this->export(['--help']);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('Usage: preflow analytics:export', $out, '--help asked for the usage: stdout');
+        $this->assertSame('', $err);
     }
 
     public function test_it_says_when_analytics_is_off(): void
     {
         $this->analytics(['enabled' => false]);
 
-        [$code, $out] = $this->export(['pages', '2026-11-10']);
+        [$code, $out, $err] = $this->export(['pages', '2026-11-10']);
 
         $this->assertSame(0, $code);
-        $this->assertStringContainsString('Analytics is off', $out);
+        $this->assertSame('', $out);
+        $this->assertStringContainsString('Analytics is off', $err);
     }
 
-    /** @return array{0: int, 1: string} */
+    /** @return array{0: int, 1: string, 2: string} exit code, stdout, stderr */
     private function export(array $args): array
     {
         $dir = $this->dir;
+        $stderr = fopen('php://memory', 'w+b');
         $command = new ExportCommand(static function () use ($dir): Application {
             $app = Application::create($dir);
             $app->boot();
 
             return $app;
-        });
+        }, $stderr);
         ob_start();
         try {
             $code = $command->execute($args);
         } finally {
             $out = (string) ob_get_clean();
         }
+        rewind($stderr);
+        $err = (string) stream_get_contents($stderr);
+        fclose($stderr);
 
-        return [$code, $out];
+        return [$code, $out, $err];
     }
 }

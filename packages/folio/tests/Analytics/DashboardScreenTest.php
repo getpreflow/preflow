@@ -626,7 +626,8 @@ final class DashboardScreenTest extends TestCase
     private function countryFile(): void
     {
         $this->session->container()->get(\Preflow\Analytics\Store\AnalyticsStore::class)
-            ->replaceCountries([['start_hex' => str_repeat('0', 32), 'end_hex' => str_repeat('f', 32), 'code' => 'CH']]);
+            // Every IPv4 address (stored IPv4-mapped); an IPv6 address has no country.
+            ->replaceCountries([['start_hex' => str_repeat('0', 20) . 'ffff' . str_repeat('0', 8), 'end_hex' => str_repeat('0', 20) . str_repeat('f', 12), 'code' => 'CH']]);
     }
 
     #[RunInSeparateProcess]
@@ -680,7 +681,11 @@ final class DashboardScreenTest extends TestCase
 
         $this->assertStringContainsString('<h2 class="folio-panel-title">Countries</h2>', $panel);
         $this->assertStringContainsString(class_exists(\Locale::class) ? '>Switzerland<' : '>CH<', $panel);
-        $this->assertStringContainsString('>Unknown<', $panel, 'a visit before the file shows as Unknown');
+        $this->assertStringNotContainsString('>Unknown<', $panel, 'a day before the file has no country totals, not a fake Unknown');
+
+        // On a day with countries, a visitor whose address the file does not know is Unknown.
+        $this->hit('2001:db8::5');
+        $this->assertStringContainsString('>Unknown<', $this->panel($this->screen('/folio/analytics'), 'countries'));
         $this->assertMatchesRegularExpression('#<p class="folio-analytics-note folio-analytics-note--since">Not recorded before \d{4}-\d{2}-\d{2}\.</p>#', $panel);
         $this->assertStringNotContainsString('Not recorded before', $this->panel($this->screen('/folio/analytics?period=today'), 'countries'), 'a period inside the recorded days has no line');
     }

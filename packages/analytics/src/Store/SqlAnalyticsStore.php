@@ -71,8 +71,12 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     /** The longest name analytics_dimension_days keeps (a referrer is cut to it). */
     private const int DIMENSION_NAME = 255;
 
-    /** Rows per read of an export: a table of any size passes through this many at a time. */
-    private const int EXPORT_BATCH = 100;
+    /**
+     * Rows per read of an export: a table of any size passes through this many at a time. Each
+     * read runs the table's whole aggregate again (LIMIT/OFFSET), so a small batch makes a long
+     * export slow enough to be cut off after its first line went out; 1000 keeps the reads few.
+     */
+    private const int EXPORT_BATCH = 1000;
 
     /** @var array<string, string> export table => the Dimensions name it lists */
     private const array EXPORT_DIMENSIONS = [
@@ -803,6 +807,10 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         $union = 'SELECT name, visitors, visits FROM analytics_dimension_days WHERE dimension = ? AND day >= ? AND day <= ? AND ' . self::FINAL_DAY;
         $bindings = [$dimension, $from, $to];
         $open = $this->openDaysOf($from, $to);
+        if ($dimension === 'country') {
+            // As finalisation: a day from before countries were looked up has no country totals.
+            $open = $this->daysWithCountries($open);
+        }
         if ($open !== []) {
             $union .= ' UNION ALL ' . $this->dimensionSql('h.day IN (' . self::marks($open) . ') AND ' . self::STILL_OPEN, $dimension);
             $bindings = [...$bindings, ...$open];
@@ -1091,6 +1099,27 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         return array_values(array_map(static fn (array $row): string => (string) $row['day'], $rows));
     }
 
+    /**
+     * The days of $days on which at least one row carries a country. A day without any was
+     * recorded before 0.107 or without the country file: its visitors are not "unknown", there
+     * is simply no country for that day, so the country dimension leaves it out.
+     *
+     * @param list<string> $days
+     * @return list<string>
+     */
+    private function daysWithCountries(array $days): array
+    {
+        $found = [];
+        foreach ($days as $day) {
+            // One indexed probe per day (the open days are a day or two): stops at the first row with a country.
+            if ($this->db->rawQuery("SELECT 1 AS found FROM analytics_hits WHERE day = ? AND country IS NOT NULL AND country <> '' LIMIT 1", [$day]) !== []) {
+                $found[] = $day;
+            }
+        }
+
+        return $found;
+    }
+
     /** @param list<string> $values */
     private static function marks(array $values): string
     {
@@ -1200,6 +1229,11 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         }
 
         foreach (self::NAMES as $dimension) {
+            if ($dimension === 'country' && $this->daysWithCountries([$day]) === []) {
+                // A day from before countries were looked up (or without the country file): not
+                // one row carries a country, so it gets no country totals rather than all "unknown".
+                continue;
+            }
             $this->insertRows('analytics_dimension_days', ['id', 'day', 'dimension', 'name', 'visitors', 'visits'], array_map(
                 static fn (array $r): array => [self::id($day, $dimension, (string) $r['name']), $day, $dimension, $r['name'], (int) $r['visitors'], (int) $r['visits']],
                 $this->db->rawQuery($this->dimensionSql('h.day = ?', $dimension), [$day]),

@@ -1148,9 +1148,37 @@ trait AnalyticsStoreScenarios
         }
         $store = new SqlAnalyticsStore($db);
         $this->assertSame([['name' => '(not recorded)', 'visitors' => 1, 'visits' => 1]], $store->dimension(self::DAY, self::DAY, 'source', 10, 0));
-        $this->assertSame([['name' => 'unknown', 'visitors' => 1, 'visits' => 1]], $store->dimension(self::DAY, self::DAY, 'country', 10, 0));
+        $this->assertSame([], $store->dimension(self::DAY, self::DAY, 'country', 10, 0), 'no country was looked up that day: no fake "unknown"');
         $store->finalise(self::DAY);
         $this->assertSame([['name' => '(not recorded)', 'visitors' => 1, 'visits' => 1]], $store->dimension(self::DAY, self::DAY, 'source', 10, 0));
+        $this->assertSame([], $store->dimension(self::DAY, self::DAY, 'country', 10, 0));
+    }
+
+    /**
+     * After the upgrade, migrate rebuilds the final days that still have raw rows: a day none of
+     * whose rows carries a country (recorded before countries were looked up) gets no country
+     * totals, open or final, rebuilt or not; a day with countries still counts its visitors
+     * without one as "unknown".
+     */
+    public function test_a_day_without_any_country_has_no_country_totals(): void
+    {
+        $store = $this->store();
+        $old = '2026-11-28';
+        $store->record($this->hit(['day' => $old, 'at' => self::T0 - 2 * 86400, 'visitor' => self::visitor('a')]));
+        $store->record($this->hit(['day' => $old, 'at' => self::T0 - 2 * 86400, 'visitor' => self::visitor('b'), 'class' => 'bot', 'botName' => 'Spam']));
+        $store->record($this->hit(['visitor' => self::visitor('c'), 'country' => 'CH']));
+        $store->record($this->hit(['visitor' => self::visitor('d')]));
+        $both = static fn (): array => $store->dimension($old, self::DAY, 'country', 10, 0);
+        $expected = [['name' => 'CH', 'visitors' => 1, 'visits' => 1], ['name' => 'unknown', 'visitors' => 1, 'visits' => 1]];
+
+        $this->assertSame($expected, $both(), 'open days');
+        $store->finalise($old);
+        $store->rebuild($old);
+        $this->assertSame($expected, $both(), 'the old day final and rebuilt');
+        $this->assertSame([], $store->db()->rawQuery("SELECT name FROM analytics_dimension_days WHERE dimension = 'country' AND day = ?", [$old]));
+        $store->finalise(self::DAY);
+        $this->assertSame($expected, $both(), 'both final');
+        $this->assertSame(self::DAY, $store->firstCountryDay());
     }
 
     public function test_events_tables_take_rows_on_both_databases(): void
@@ -1375,17 +1403,24 @@ trait AnalyticsStoreScenarios
     public function test_export_is_the_whole_table(): void
     {
         $store = $this->store();
-        for ($i = 0; $i < 150; $i++) {
+        $rows = self::exportBatch() + 50;
+        for ($i = 0; $i < $rows; $i++) {
             $visitor = str_pad(dechex($i + 1), 32, '0', STR_PAD_LEFT);
             $store->record($this->hit(['visitor' => $visitor, 'at' => self::T0 + $i, 'path' => "/p{$i}", 'referrer' => "site{$i}.test/", 'sameSiteReferrer' => false, 'source' => "S{$i}"]));
-            $store->recordEvent($this->event(['visitor' => $visitor, 'at' => self::T0 + $i, 'name' => 'e' . str_pad((string) $i, 3, '0', STR_PAD_LEFT), 'properties' => ['k' => 'v']]));
+            $store->recordEvent($this->event(['visitor' => $visitor, 'at' => self::T0 + $i, 'name' => 'e' . str_pad((string) $i, 4, '0', STR_PAD_LEFT), 'properties' => ['k' => 'v']]));
         }
 
         foreach (['pages', 'entry_pages', 'exit_pages', 'sources', 'referrers', 'events', 'event_properties'] as $table) {
-            $this->assertCount(150, $this->exported($store, $table), $table);
+            $this->assertCount($rows, $this->exported($store, $table), $table);
         }
-        $this->assertCount(150, array_unique(array_column($this->exported($store, 'pages'), 'path')), 'no row twice, none missing across batches');
-        $this->assertCount(150, array_unique(array_column($this->exported($store, 'event_properties'), 'name')));
+        $this->assertCount($rows, array_unique(array_column($this->exported($store, 'pages'), 'path')), 'no row twice, none missing across batches');
+        $this->assertCount($rows, array_unique(array_column($this->exported($store, 'event_properties'), 'name')));
+    }
+
+    /** The store's export batch, so the batch tests cross a batch boundary whatever its size. */
+    private static function exportBatch(): int
+    {
+        return (int) (new \ReflectionClassConstant(\Preflow\Analytics\Store\SqlAnalyticsStore::class, 'EXPORT_BATCH'))->getValue();
     }
 
     public function test_export_rows_have_the_documented_columns(): void
@@ -1423,10 +1458,11 @@ trait AnalyticsStoreScenarios
         $store = $this->store();
         $days = ['2026-11-28', '2026-11-29', self::DAY];
         $expected = [];
-        for ($i = 0; $i < 250; $i++) {
-            $value = 'https://x.test/' . str_pad((string) $i, 3, '0', STR_PAD_LEFT);
+        $values = self::exportBatch() + 150;
+        for ($i = 0; $i < $values; $i++) {
+            $value = 'https://x.test/' . str_pad((string) $i, 4, '0', STR_PAD_LEFT);
             foreach ($days as $n => $day) {
-                // 250 distinct values on three days; every third value only on one day.
+                // More distinct values than a batch on three days; every third value only on one day.
                 if ($n > 0 && $i % 3 === 0) {
                     continue;
                 }
@@ -1444,8 +1480,8 @@ trait AnalyticsStoreScenarios
         $this->assertSame(array_values($expected), array_column($rows, 'count'));
         $this->assertSame(['name' => 'outbound', 'property' => 'url'], array_intersect_key($rows[0], ['name' => 1, 'property' => 1]));
         // The panel's answer is unchanged by the export's own reading.
-        $panel = $store->eventProperties('2026-11-28', self::DAY, 'outbound', 1000, 0);
-        $this->assertCount(250, $panel);
+        $panel = $store->eventProperties('2026-11-28', self::DAY, 'outbound', $values, 0);
+        $this->assertCount($values, $panel);
         $this->assertSame(array_sum($expected), array_sum(array_column($panel, 'count')));
     }
 

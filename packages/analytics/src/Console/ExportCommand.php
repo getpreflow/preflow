@@ -16,15 +16,23 @@ use Preflow\DevTools\Command\CommandInterface;
  * file. The whole table, not a top-N, written line by line as it is read, so a long period never
  * sits in memory. "to" is "from" when left out, as for analytics:rescore.
  *
+ * Without --output the standard output is the CSV (`preflow analytics:export pages … > pages.csv`),
+ * so every message that is not CSV (a usage error, analytics off, a failure) goes to the standard
+ * error: it never ends up in the file as if it were a line of the table.
+ *
  * @since 0.107.0
  */
 final class ExportCommand implements CommandInterface
 {
     private const string USAGE = 'Usage: preflow analytics:export <table> <from> [<to>] [--output=<file>] (days as YYYY-MM-DD)';
 
-    /** @param (\Closure(): Application)|null $appFactory returns a booted application (tests) */
+    /**
+     * @param (\Closure(): Application)|null $appFactory returns a booted application (tests)
+     * @param resource|null $stderr where messages that are not CSV go (default STDERR)
+     */
     public function __construct(
         private readonly ?\Closure $appFactory = null,
+        private readonly mixed $stderr = null,
     ) {
     }
 
@@ -50,9 +58,15 @@ final class ExportCommand implements CommandInterface
             }
         }
         if (in_array('--help', $rest, true) || count($rest) < 2 || count($rest) > 3 || $output === '') {
-            echo self::USAGE . "\n\nTables: " . implode(', ', array_keys(AnalyticsReader::EXPORT_COLUMNS)) . "\n";
+            $usage = self::USAGE . "\n\nTables: " . implode(', ', array_keys(AnalyticsReader::EXPORT_COLUMNS)) . "\n";
+            if (in_array('--help', $rest, true)) {
+                echo $usage;
 
-            return in_array('--help', $rest, true) ? 0 : 1;
+                return 0;
+            }
+            $this->error($usage);
+
+            return 1;
         }
         [$table, $from] = $rest;
         $to = $rest[2] ?? $from;
@@ -61,7 +75,7 @@ final class ExportCommand implements CommandInterface
         try {
             $container = $this->app()->container();
             if (!$container->get(AnalyticsConfig::class)->enabled) {
-                echo "Analytics is off (config/analytics.php enabled): nothing to export.\n";
+                $this->error("Analytics is off (config/analytics.php enabled): nothing to export.\n");
 
                 return 0;
             }
@@ -83,7 +97,7 @@ final class ExportCommand implements CommandInterface
                 $count++;
             }
         } catch (\Throwable $e) {
-            echo 'analytics:export failed: ' . $e->getMessage() . "\n";
+            $this->error('analytics:export failed: ' . $e->getMessage() . "\n");
 
             return 1;
         } finally {
@@ -97,6 +111,11 @@ final class ExportCommand implements CommandInterface
         }
 
         return 0;
+    }
+
+    private function error(string $message): void
+    {
+        fwrite($this->stderr ?? STDERR, $message);
     }
 
     private function app(): Application
