@@ -8,8 +8,11 @@ use Preflow\Analytics\AgentRow;
 use Preflow\Analytics\Behaviour\SignalGroups;
 use Preflow\Analytics\BotRow;
 use Preflow\Analytics\DayTotals;
+use Preflow\Analytics\Events\EventHit;
+use Preflow\Analytics\Events\EventRules;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\PageRow;
+use Preflow\Core\Context\Contexts;
 use Preflow\Data\ExclusiveWrites;
 use Preflow\Data\QuietQueries;
 use Preflow\Data\RunsSql;
@@ -35,9 +38,13 @@ use Preflow\Data\Transactions;
  * (DisjointRanges), so network() reads one row per source and is exact however the list nests
  * or repeats its ranges.
  *
+ * Events (EventStore, since 0.107.0) are raw rows too: an event's day counts as a day with raw
+ * rows (hasRawRows(), so a day of events only is finalised from them), pruneRawRows() prunes
+ * them, and a rebuild gives each event its visitor-day's class before it counts the totals.
+ *
  * @since 0.98.0
  */
-final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions, Countries
+final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions, Countries, EventStore
 {
     /** Rows per multi-row INSERT. */
     private const int BATCH = 200;
@@ -76,6 +83,24 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     private const string COUNTRY_SOURCE = 'dbip-country';
 
     private const array NETWORK_COLUMNS = ['source', 'seq', 'start_hex', 'end_hex', 'asn', 'name', 'datacenter', 'width_hex'];
+
+    private const array EVENT_ORIGINS = ['app', 'script'];
+
+    private const array EVENT_COLUMNS = ['id', 'day', 'ts', 'page_view_id', 'visitor', 'class', 'signals', 'origin', 'name', 'props'];
+
+    /**
+     * Gives each event of a day (bound last) the class of its visitor-day, as EventStore
+     * describes: the page view it names, else the visitor's latest page view at or before it,
+     * else the earliest after it, else its own. Ties by id, as everywhere else.
+     */
+    private const string EVENT_CLASS_UPDATE = "UPDATE analytics_events SET class = COALESCE(
+            (SELECT h.class FROM analytics_hits h WHERE h.id = analytics_events.page_view_id AND h.day = analytics_events.day),
+            (SELECT h.class FROM analytics_hits h WHERE h.day = analytics_events.day AND h.visitor = analytics_events.visitor
+                AND h.kind <> 'not_found' AND h.ts <= analytics_events.ts ORDER BY h.ts DESC, h.id DESC LIMIT 1),
+            (SELECT h.class FROM analytics_hits h WHERE h.day = analytics_events.day AND h.visitor = analytics_events.visitor
+                AND h.kind <> 'not_found' AND h.ts > analytics_events.ts ORDER BY h.ts ASC, h.id ASC LIMIT 1),
+            class)
+        WHERE day = ?";
 
     public function __construct(private readonly RunsSql $db)
     {
@@ -248,12 +273,210 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
     public function hasRawRows(string $day): bool
     {
-        return $this->exists('day = ?', [$day]);
+        return $this->exists('day = ?', [$day])
+            || $this->db->rawQuery('SELECT 1 AS hit FROM analytics_events WHERE day = ? LIMIT 1', [$day]) !== [];
     }
 
     public function pruneRawRows(string $before): int
     {
-        return $this->db->execute('DELETE FROM analytics_hits WHERE day < ?', [$before]);
+        return $this->db->execute('DELETE FROM analytics_hits WHERE day < ?', [$before])
+            + $this->db->execute('DELETE FROM analytics_events WHERE day < ?', [$before]);
+    }
+
+    public function recordEvent(EventHit $event): bool
+    {
+        if (!in_array($event->class, self::CLASSES, true)) {
+            throw new \InvalidArgumentException("Unknown analytics class \"{$event->class}\".");
+        }
+        if (!in_array($event->origin, self::EVENT_ORIGINS, true)) {
+            throw new \InvalidArgumentException("Unknown analytics event origin \"{$event->origin}\".");
+        }
+        if (!self::isHex($event->visitor)) {
+            throw new \InvalidArgumentException('An analytics visitor is a hash of 32 hex characters.');
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $event->day) !== 1) {
+            throw new \InvalidArgumentException("An analytics day is a date (Y-m-d), not \"{$event->day}\".");
+        }
+        $reason = EventRules::check($event->name, $event->properties, $event->origin === 'script');
+        if ($reason !== null) {
+            throw new \InvalidArgumentException("An analytics event was refused: {$reason}.");
+        }
+
+        return $this->locked(function () use ($event): bool {
+            // Under the same lock as finalise(), so an event never lands on a day being finalised.
+            if ($this->isFinal($event->day)) {
+                return false;
+            }
+            $this->insertEvent($event);
+
+            return true;
+        });
+    }
+
+    public function scriptEvent(string $pageViewId, string $name, array $properties, int $cap): bool
+    {
+        if (!self::isHex($pageViewId) || $cap < 1 || EventRules::check($name, $properties, true) !== null) {
+            return false;
+        }
+        /** @var array<string, string> $properties EventRules allowed them */
+        return $this->locked(function () use ($pageViewId, $name, $properties, $cap): bool {
+            $page = $this->db->rawQuery(
+                'SELECT day, visitor, class, signals FROM analytics_hits WHERE id = ? AND script = 1 '
+                . 'AND day NOT IN (SELECT day FROM analytics_days WHERE is_final = 1)',
+                [$pageViewId],
+            );
+            if ($page === []) {
+                return false;
+            }
+            $sent = $this->db->rawQuery("SELECT COUNT(*) AS n FROM analytics_events WHERE page_view_id = ? AND origin = 'script'", [$pageViewId]);
+            if ((int) ($sent[0]['n'] ?? 0) >= $cap) {
+                return false;
+            }
+            $signals = json_decode((string) $page[0]['signals'], true);
+            $this->insertEvent(new EventHit(
+                day: (string) $page[0]['day'],
+                at: Contexts::clock()->now()->getTimestamp(),
+                visitor: (string) $page[0]['visitor'],
+                class: (string) $page[0]['class'],
+                signals: is_array($signals) ? array_values(array_map('strval', $signals)) : [],
+                origin: 'script',
+                name: $name,
+                properties: $properties,
+                pageViewId: $pageViewId,
+            ));
+
+            return true;
+        });
+    }
+
+    public function events(string $from, string $to, int $limit, int $offset): array
+    {
+        $union = "SELECT name, count AS n, visitors FROM analytics_event_days WHERE property = '' AND day >= ? AND day <= ? AND " . self::FINAL_DAY;
+        $bindings = [$from, $to];
+        $open = $this->openDaysOf($from, $to);
+        if ($open !== []) {
+            $named = $this->exact('h.name');
+            $union .= " UNION ALL SELECT {$named} AS name, COUNT(*) AS n, COUNT(DISTINCT h.visitor) AS visitors FROM analytics_events h
+                 WHERE h.day IN (" . self::marks($open) . ') AND ' . self::STILL_OPEN . " AND h.class = 'visitor'
+                 GROUP BY h.day, {$named}";
+            $bindings = [...$bindings, ...$open];
+        }
+        $name = $this->exact('u.name');
+        $rows = $this->db->rawQuery(
+            "SELECT {$name} AS name, SUM(u.n) AS total, SUM(u.visitors) AS total_visitors FROM ({$union}) u GROUP BY {$name}
+             ORDER BY total DESC, {$name} ASC LIMIT " . max(0, $limit) . ' OFFSET ' . max(0, $offset),
+            $bindings,
+        );
+
+        return array_values(array_map(static fn (array $r): array => ['name' => (string) $r['name'], 'count' => (int) $r['total'], 'visitors' => (int) $r['total_visitors']], $rows));
+    }
+
+    public function eventProperties(string $from, string $to, string $name, int $limit, int $offset): array
+    {
+        // One list of open days decides for each day where it is read from: the open ones from
+        // the raw events, every other from its stored totals. A day finalised meanwhile still has
+        // its raw events (they are pruned only after retention_days), so no day counts twice.
+        $open = $this->openDaysOf($from, $to);
+        $totals = [];
+        if ($open !== []) {
+            $totals = self::propertyTotals($this->eventRows(
+                'h.day IN (' . self::marks($open) . ") AND h.class = 'visitor' AND " . $this->exact('h.name') . ' = ?',
+                [...$open, $name],
+            ));
+        }
+        $final = "SELECT property, value, count AS n, visitors FROM analytics_event_days
+                  WHERE {$this->exact('name')} = ? AND property <> '' AND day >= ? AND day <= ?";
+        $bindings = [$name, $from, $to];
+        if ($open !== []) {
+            $final .= ' AND day NOT IN (' . self::marks($open) . ')';
+            $bindings = [...$bindings, ...$open];
+        }
+        foreach ($this->db->rawQuery($final, $bindings) as $row) {
+            $key = $name . "\0" . $row['property'] . "\0" . $row['value'];
+            $totals[$key] ??= ['name' => $name, 'property' => (string) $row['property'], 'value' => (string) $row['value'], 'count' => 0, 'visitors' => 0];
+            $totals[$key]['count'] += (int) $row['n'];
+            $totals[$key]['visitors'] += (int) $row['visitors'];
+        }
+        $rows = array_values(array_map(
+            static fn (array $t): array => ['property' => $t['property'], 'value' => $t['value'], 'count' => $t['count'], 'visitors' => $t['visitors']],
+            $totals,
+        ));
+        // strcmp, not <=>: '10' and '9' compare as text, as the database sorts names.
+        usort($rows, static fn (array $a, array $b): int => ($b['count'] <=> $a['count']) ?: strcmp($a['property'], $b['property']) ?: strcmp($a['value'], $b['value']));
+
+        return array_slice($rows, max(0, $offset), max(0, $limit));
+    }
+
+    /** Inserts an event and makes sure its day has a row, so the day is listed open and finalised. Runs inside locked(). */
+    private function insertEvent(EventHit $event): void
+    {
+        $this->add('analytics_days', $event->day, ['is_final' => 0], ['not_found' => 0], idColumn: 'day');
+        $this->insertRows('analytics_events', self::EVENT_COLUMNS, [[
+            $event->id !== null && self::isHex($event->id) ? $event->id : bin2hex(random_bytes(16)),
+            $event->day,
+            $event->at,
+            $event->pageViewId !== null && self::isHex($event->pageViewId) ? $event->pageViewId : null,
+            $event->visitor,
+            $event->class,
+            json_encode($event->signals, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            $event->origin,
+            $event->name,
+            json_encode((object) $event->properties, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        ]]);
+    }
+
+    /**
+     * The events $where picks (an alias h) with their day, name, visitor and properties, read in
+     * batches by id so a busy day never sits in memory at once.
+     *
+     * @param list<mixed> $bindings
+     * @return \Generator<int, array{day: string, name: string, visitor: string, properties: array<string, string>}>
+     */
+    private function eventRows(string $where, array $bindings): \Generator
+    {
+        $after = '';
+        do {
+            $rows = $this->db->rawQuery(
+                "SELECT h.id, h.day, h.name, h.visitor, h.props FROM analytics_events h WHERE {$where} AND h.id > ? ORDER BY h.id LIMIT " . self::BATCH,
+                [...$bindings, $after],
+            );
+            foreach ($rows as $row) {
+                $after = (string) $row['id'];
+                $properties = json_decode((string) $row['props'], true);
+                yield [
+                    'day' => (string) $row['day'],
+                    'name' => (string) $row['name'],
+                    'visitor' => (string) $row['visitor'],
+                    'properties' => is_array($properties) ? $properties : [],
+                ];
+            }
+        } while (count($rows) === self::BATCH);
+    }
+
+    /**
+     * Per name, property and value: the events and their visitors (distinct per day, added
+     * across days), keyed by the three joined with NUL.
+     *
+     * @param iterable<array{day: string, name: string, visitor: string, properties: array<string, string>}> $events
+     * @return array<string, array{name: string, property: string, value: string, count: int, visitors: int}>
+     */
+    private static function propertyTotals(iterable $events): array
+    {
+        $totals = [];
+        $seen = [];
+        foreach ($events as $event) {
+            foreach ($event['properties'] as $property => $value) {
+                $key = $event['name'] . "\0" . $property . "\0" . $value;
+                $totals[$key] ??= ['name' => $event['name'], 'property' => (string) $property, 'value' => (string) $value, 'count' => 0, 'visitors' => 0];
+                $totals[$key]['count']++;
+                if (!isset($seen[$key][$event['day']][$event['visitor']])) {
+                    $seen[$key][$event['day']][$event['visitor']] = true;
+                    $totals[$key]['visitors']++;
+                }
+            }
+        }
+
+        return $totals;
     }
 
     public function replaceNetworks(string $source, iterable $ranges): int
@@ -731,7 +954,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     /** Recomputes the day's totals from its raw rows. Runs inside locked(). */
     private function rebuildTotals(string $day, bool $final): void
     {
-        foreach (['analytics_visit_page_days', 'analytics_device_days', 'analytics_dimension_days', 'analytics_day_classes', 'analytics_page_days', 'analytics_not_found_days', 'analytics_agent_days', 'analytics_bot_days', 'analytics_signal_days', 'analytics_days'] as $table) {
+        foreach (['analytics_visit_page_days', 'analytics_device_days', 'analytics_dimension_days', 'analytics_event_days', 'analytics_day_classes', 'analytics_page_days', 'analytics_not_found_days', 'analytics_agent_days', 'analytics_bot_days', 'analytics_signal_days', 'analytics_days'] as $table) {
             $this->db->execute("DELETE FROM {$table} WHERE day = ?", [$day]);
         }
 
@@ -826,6 +1049,22 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             array_keys($groups),
             $groups,
         ), static fn (array $row): bool => $row[3] > 0)));
+
+        // Events first take the class of their visitor-day (the hits' classes are final by now), then count.
+        $this->db->execute(self::EVENT_CLASS_UPDATE, [$day]);
+        $named = $this->exact('name');
+        $eventDays = array_map(
+            static fn (array $r): array => [self::id($day, (string) $r['name'], '', ''), $day, (string) $r['name'], '', '', (int) $r['n'], (int) $r['visitors']],
+            $this->db->rawQuery(
+                "SELECT {$named} AS name, COUNT(*) AS n, COUNT(DISTINCT visitor) AS visitors FROM analytics_events
+                 WHERE day = ? AND class = 'visitor' GROUP BY {$named}",
+                [$day],
+            ),
+        );
+        foreach (self::propertyTotals($this->eventRows("h.day = ? AND h.class = 'visitor'", [$day])) as $t) {
+            $eventDays[] = [self::id($day, $t['name'], $t['property'], $t['value']), $day, $t['name'], $t['property'], $t['value'], $t['count'], $t['visitors']];
+        }
+        $this->insertRows('analytics_event_days', ['id', 'day', 'name', 'property', 'value', 'count', 'visitors'], $eventDays);
 
         $engagement = $this->db->rawQuery($this->engagementSql('h.day = ?'), [$day])[0] ?? [];
         $this->insertRows('analytics_days', ['day', 'is_final', 'not_found', 'measured_visits', 'bounces', 'duration_ms'], [[

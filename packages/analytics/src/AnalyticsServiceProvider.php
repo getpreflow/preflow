@@ -16,6 +16,7 @@ use Preflow\Analytics\Counting\ExcludedPaths;
 use Preflow\Analytics\Counting\LeftOut;
 use Preflow\Analytics\Counting\Recorder;
 use Preflow\Analytics\Counting\WouldCount;
+use Preflow\Analytics\Events\AnalyticsEvents;
 use Preflow\Analytics\Http\AnalyticsRoutes;
 use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Script\ScriptController;
@@ -84,6 +85,10 @@ use Preflow\View\TemplateFunctionDefinition;
  * token at the end of every request. analytics_script() is added wherever preflow/view runs the
  * templates (a suggestion, not a requirement), so a layout can call it whether analytics is on
  * or not. /--analytics is a non-public path while analytics is on.
+ *
+ * AnalyticsEvents (since 0.107.0) is bound either way, so an app's code can record events
+ * whether analytics is on or not; off, record() does nothing. On, the observer takes the events
+ * at the end of every request and the Recorder stores them with the request.
  */
 final class AnalyticsServiceProvider extends ServiceProvider
 {
@@ -105,6 +110,10 @@ final class AnalyticsServiceProvider extends ServiceProvider
             $c->get(AnalyticsStore::class),
             self::timezone($c, $config),
         ));
+        // Always bound, so the app's code records events whether analytics is on or not (off: it does nothing).
+        $container->singleton(AnalyticsEvents::class, static fn (Container $c): AnalyticsEvents => $config->enabled
+            ? new AnalyticsEvents(true, self::warner($c))
+            : new AnalyticsEvents(false));
         if (!$config->enabled) {
             $container->singleton(AnalyticsStore::class, static fn (): AnalyticsStore => new NullAnalyticsStore());
 
@@ -216,6 +225,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
                 recorder: static fn (): Recorder => $container->get(Recorder::class),
                 tokens: $tokens,
                 siteHost: self::siteHost($container),
+                events: $container->get(AnalyticsEvents::class),
             ));
             $container->get(NonPublicPaths::class)->add(ScriptRoutes::PREFIX);
             if ($tokens !== null) {

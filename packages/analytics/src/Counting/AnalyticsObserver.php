@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Counting;
 
 use Preflow\Analytics\AnalyticsConfig;
+use Preflow\Analytics\Events\AnalyticsEvents;
 use Preflow\Analytics\Script\ScriptTokens;
 use Preflow\Core\Application;
 use Preflow\Core\Context\Contexts;
@@ -37,6 +38,12 @@ use Psr\Http\Message\ServerRequestInterface;
  * the script, and takes the token's id as its row id, only when the response body holds that
  * token: a token the page cache issued for a page without the script is dropped.
  *
+ * Since 0.107.0 it also takes the events the app recorded (AnalyticsEvents) on every request, as
+ * the token, and hands them to the Recorder for every request on a path that is not excluded,
+ * whatever its method and answer (a form post). kind is null for a request that is no counted
+ * answer: then only its events are stored. A counted page view with events gets its row id here
+ * (unless the script token gave one), so its events can name it.
+ *
  * @since 0.98.0
  */
 final readonly class AnalyticsObserver implements ResponseObserver
@@ -64,21 +71,20 @@ final readonly class AnalyticsObserver implements ResponseObserver
         private \Closure $recorder,
         private ?ScriptTokens $tokens = null,
         private ?string $siteHost = null,
+        private ?AnalyticsEvents $events = null,
     ) {
         $this->excluded = new ExcludedPaths($config, $nonPublic, $api);
     }
 
     public function observe(ServerRequestInterface $request, ResponseInterface $response): void
     {
-        // First, on every request: the token belongs to this request only.
+        // First, on every request: the token and the events belong to this request only.
         $token = $this->tokens?->take();
-        if ($request->getMethod() !== 'GET') {
-            return;
-        }
+        $events = $this->events?->take() ?? [];
         $path = $request->getUri()->getPath();
         $path = $path === '' ? '/' : $path;
-        $kind = self::kind($path, $response);
-        if ($kind === null || $this->excluded->matches($path)) {
+        $kind = $request->getMethod() === 'GET' ? self::kind($path, $response) : null;
+        if (($kind === null && $events === []) || $this->excluded->matches($path)) {
             return;
         }
         $host = strtolower($request->getUri()->getHost());
@@ -97,13 +103,16 @@ final readonly class AnalyticsObserver implements ResponseObserver
             'id' => null,
             'script' => false,
         ];
-        if ($token !== null && self::bodyHolds($response, $token['token'])) {
+        if ($kind !== null && $token !== null && self::bodyHolds($response, $token['token'])) {
             $fields['id'] = $token['id'];
             $fields['script'] = true;
         }
+        if ($kind !== null && $kind !== 'not_found' && $events !== [] && $fields['id'] === null) {
+            $fields['id'] = bin2hex(random_bytes(16));
+        }
         $recorder = $this->recorder;
-        $this->app->afterResponse(static function () use ($recorder, $fields): void {
-            $recorder()->record($fields);
+        $this->app->afterResponse(static function () use ($recorder, $fields, $events): void {
+            $recorder()->record($fields, $events);
         });
     }
 

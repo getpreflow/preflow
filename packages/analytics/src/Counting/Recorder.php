@@ -6,12 +6,14 @@ namespace Preflow\Analytics\Counting;
 
 use Preflow\Analytics\AnalyticsConfig;
 use Preflow\Analytics\Classify\Classifier;
+use Preflow\Analytics\Events\EventHit;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\Sources\SourceGroups;
 use Preflow\Analytics\Sources\Sources;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\Countries;
 use Preflow\Analytics\Store\DayIsFinal;
+use Preflow\Analytics\Store\EventStore;
 use Preflow\Auth\Access\Access;
 use Preflow\Auth\AuthManager;
 use Preflow\Core\Http\ClientIp;
@@ -28,6 +30,10 @@ use Preflow\Core\Http\ClientIp;
  *    where it came from (Sources: utm_source, ref or the referrer's host, and the campaign);
  * 3. stores it (AnalyticsStore::record()). A request timed on a day that is already final is
  *    skipped quietly (DayIsFinal): final totals never change.
+ * 4. stores the events the app recorded in the request (since 0.107.0; on a store that is an
+ *    EventStore): with the same day, visitor hash and class as the request, and the page view's
+ *    id when the request is a counted page view. A request that is no counted answer (a form
+ *    post) stores its events only, classed as its own request looks (spec ruling "Event class").
  *
  * The address is used here and dropped: only the hash, the network's name and ASN and the country's two letters are stored.
  * Nothing it does can reach the response: when the store has no tables yet it skips, warning
@@ -62,11 +68,13 @@ final class Recorder
 
     /**
      * $fields as AnalyticsObserver copies them. id, sameSite and script (since 0.106.0) may be
-     * missing: no id lets the store make one, no sameSite stores it as not known (null).
+     * missing: no id lets the store make one, no sameSite stores it as not known (null). kind
+     * null (since 0.107.0): the request is no counted answer, only its $events are stored.
      *
-     * @param array{ip: ?string, userAgent: string, accept: string, acceptLanguage: string, host: string, path: string, query: string, referrer: ?string, kind: string, at: int, sameSite?: bool, id?: ?string, script?: bool} $fields
+     * @param array{ip: ?string, userAgent: string, accept: string, acceptLanguage: string, host: string, path: string, query: string, referrer: ?string, kind: ?string, at: int, sameSite?: bool, id?: ?string, script?: bool} $fields
+     * @param list<array{name: string, properties: array<string, string>}> $events the events the app recorded in the request (AnalyticsEvents)
      */
-    public function record(array $fields): void
+    public function record(array $fields, array $events = []): void
     {
         try {
             if ($this->leftOut->current()) {
@@ -80,6 +88,10 @@ final class Recorder
 
                 return;
             }
+            $kind = $fields['kind'];
+            if ($kind === null && ($events === [] || !$this->store instanceof EventStore)) {
+                return;
+            }
             $day = (new \DateTimeImmutable('@' . $fields['at']))->setTimezone($this->timezone)->format('Y-m-d');
             $ip = $fields['ip'] !== null && filter_var($fields['ip'], FILTER_VALIDATE_IP) !== false ? $fields['ip'] : null;
             $visitor = substr(hash_hmac(
@@ -88,45 +100,65 @@ final class Recorder
                 $this->store->salt($day) . "\n" . $this->siteUrl,
             ), 0, 32);
             $network = $ip === null ? null : $this->store->network(self::hex($ip));
-            $country = $ip !== null && $this->config->geo && $this->store instanceof Countries ? $this->store->country(self::hex($ip)) : null;
             $class = $this->classifier->classify(
                 $fields['userAgent'],
                 ['accept' => $fields['accept'], 'accept-language' => $fields['acceptLanguage']],
                 $network,
                 $fields['referrer'],
             );
-            $source = $this->sources->of($fields['query'], $fields['referrer'], $fields['sameSite'] ?? null);
-
-            $this->store->record(new Hit(
-                day: $day,
-                at: $fields['at'],
-                host: $fields['host'],
-                path: $fields['path'],
-                query: $fields['query'],
-                kind: $fields['kind'],
-                visitor: $visitor,
-                class: $class->class,
-                family: $class->family,
-                agentKind: $class->agentKind,
-                botName: $class->botName,
-                signals: $class->signals,
-                userAgent: $fields['userAgent'],
-                referrer: $fields['referrer'],
-                network: $network['name'] ?? null,
-                asn: $network['asn'] ?? null,
-                browser: $class->browser,
-                os: $class->os,
-                device: $class->device,
-                id: $fields['id'] ?? null,
-                sameSiteReferrer: $fields['sameSite'] ?? null,
-                script: $fields['script'] ?? false,
-                source: $source['source'],
-                utmMedium: $source['utm_medium'],
-                utmCampaign: $source['utm_campaign'],
-                utmContent: $source['utm_content'],
-                utmTerm: $source['utm_term'],
-                country: $country,
-            ));
+            $id = $fields['id'] ?? null;
+            if ($kind !== null) {
+                $country = $ip !== null && $this->config->geo && $this->store instanceof Countries ? $this->store->country(self::hex($ip)) : null;
+                $source = $this->sources->of($fields['query'], $fields['referrer'], $fields['sameSite'] ?? null);
+                $this->store->record(new Hit(
+                    day: $day,
+                    at: $fields['at'],
+                    host: $fields['host'],
+                    path: $fields['path'],
+                    query: $fields['query'],
+                    kind: $kind,
+                    visitor: $visitor,
+                    class: $class->class,
+                    family: $class->family,
+                    agentKind: $class->agentKind,
+                    botName: $class->botName,
+                    signals: $class->signals,
+                    userAgent: $fields['userAgent'],
+                    referrer: $fields['referrer'],
+                    network: $network['name'] ?? null,
+                    asn: $network['asn'] ?? null,
+                    browser: $class->browser,
+                    os: $class->os,
+                    device: $class->device,
+                    id: $id,
+                    sameSiteReferrer: $fields['sameSite'] ?? null,
+                    script: $fields['script'] ?? false,
+                    source: $source['source'],
+                    utmMedium: $source['utm_medium'],
+                    utmCampaign: $source['utm_campaign'],
+                    utmContent: $source['utm_content'],
+                    utmTerm: $source['utm_term'],
+                    country: $country,
+                ));
+            }
+            if ($events === [] || !$this->store instanceof EventStore) {
+                return;
+            }
+            // Only a page view is named: a not-found answer is none (the observer gives such a request no id).
+            $pageViewId = $kind !== null && $kind !== 'not_found' ? $id : null;
+            foreach ($events as $event) {
+                $this->store->recordEvent(new EventHit(
+                    day: $day,
+                    at: $fields['at'],
+                    visitor: $visitor,
+                    class: $class->class,
+                    signals: $class->signals,
+                    origin: 'app',
+                    name: $event['name'],
+                    properties: $event['properties'],
+                    pageViewId: $pageViewId,
+                ));
+            }
         } catch (DayIsFinal) {
             // A request timed on a day already final (a slow request, a clock step back): its
             // totals never change again, so it is not counted. Not a failure, nothing to log.

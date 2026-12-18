@@ -11,6 +11,7 @@ use Preflow\Analytics\Classify\AiAgents;
 use Preflow\Analytics\Classify\Classifier;
 use Preflow\Analytics\Classify\StoredRowClassifier;
 use Preflow\Analytics\DayTotals;
+use Preflow\Analytics\Events\EventHit;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\PageRow;
@@ -18,6 +19,7 @@ use Preflow\Analytics\Sources\Sources;
 use Preflow\Analytics\Store\Countries;
 use Preflow\Analytics\Store\DayIsFinal;
 use Preflow\Analytics\Store\Dimensions;
+use Preflow\Analytics\Store\EventStore;
 use Preflow\Analytics\Store\Schema;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Data\RunsSql;
@@ -1164,5 +1166,179 @@ trait AnalyticsStoreScenarios
 
         $this->assertSame('signup', $db->rawQuery('SELECT name FROM analytics_events')[0]['name']);
         $this->assertSame(1, (int) $db->rawQuery('SELECT count FROM analytics_event_days')[0]['count']);
+    }
+
+    /** @param array<string, mixed> $with */
+    private function event(array $with = []): EventHit
+    {
+        return new EventHit(
+            day: $with['day'] ?? self::DAY,
+            at: $with['at'] ?? self::T0,
+            visitor: $with['visitor'] ?? self::visitor('a'),
+            class: $with['class'] ?? 'visitor',
+            signals: $with['signals'] ?? [],
+            origin: $with['origin'] ?? 'app',
+            name: $with['name'] ?? 'signup',
+            properties: $with['properties'] ?? [],
+            pageViewId: $with['pageViewId'] ?? null,
+            id: $with['id'] ?? null,
+        );
+    }
+
+    /** @return array{events: list<array<string, mixed>>, properties: array<string, list<array<string, mixed>>>} */
+    private function readEvents(SqlAnalyticsStore $store, string $from = self::DAY, string $to = self::DAY): array
+    {
+        $events = $store->events($from, $to, 50, 0);
+        $properties = [];
+        foreach ($events as $row) {
+            $properties[$row['name']] = $store->eventProperties($from, $to, $row['name'], 50, 0);
+        }
+
+        return ['events' => $events, 'properties' => $properties];
+    }
+
+    private function recordEvents(SqlAnalyticsStore $store, string $day = self::DAY, int $base = self::T0): void
+    {
+        // Visitor a has a page view; b has none (its events keep their own class); c is a bot.
+        $store->record($this->hit(['day' => $day, 'at' => $base, 'visitor' => self::visitor('a')]));
+        $this->assertTrue($store->recordEvent($this->event(['day' => $day, 'at' => $base + 10, 'visitor' => self::visitor('a'), 'properties' => ['plan' => 'pro']])));
+        $this->assertTrue($store->recordEvent($this->event(['day' => $day, 'at' => $base + 20, 'visitor' => self::visitor('a'), 'properties' => ['plan' => 'pro', 'step' => 'Zürich']])));
+        $this->assertTrue($store->recordEvent($this->event(['day' => $day, 'at' => $base + 30, 'visitor' => self::visitor('a'), 'name' => 'newsletter'])));
+        $this->assertTrue($store->recordEvent($this->event(['day' => $day, 'at' => $base + 40, 'visitor' => self::visitor('b'), 'properties' => ['plan' => 'free']])));
+        $this->assertTrue($store->recordEvent($this->event(['day' => $day, 'at' => $base + 50, 'visitor' => self::visitor('c'), 'class' => 'bot', 'signals' => ['ua:lib'], 'properties' => ['plan' => 'pro']])));
+    }
+
+    public function test_event_totals_per_name_and_property_match_open_reads_after_finalise(): void
+    {
+        $store = $this->store();
+        $this->assertInstanceOf(EventStore::class, $store);
+        $this->recordEvents($store);
+        $open = $this->readEvents($store);
+
+        $this->assertSame([
+            ['name' => 'signup', 'count' => 3, 'visitors' => 2],
+            ['name' => 'newsletter', 'count' => 1, 'visitors' => 1],
+        ], $open['events'], 'class visitor only, most first');
+        $this->assertSame([
+            ['property' => 'plan', 'value' => 'pro', 'count' => 2, 'visitors' => 1],
+            ['property' => 'plan', 'value' => 'free', 'count' => 1, 'visitors' => 1],
+            ['property' => 'step', 'value' => 'Zürich', 'count' => 1, 'visitors' => 1],
+        ], $open['properties']['signup']);
+        $this->assertSame([], $open['properties']['newsletter']);
+
+        $store->finalise(self::DAY);
+        $this->assertGreaterThan(0, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_event_days')[0]['n']);
+        $this->assertSame($open, $this->readEvents($store));
+        $store->pruneRawRows('2026-12-01');
+        $this->assertSame(0, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_events')[0]['n']);
+        $this->assertSame($open, $this->readEvents($store), 'a final day reads its stored totals');
+        $this->assertFalse($store->recordEvent($this->event(['at' => self::T0 + 60])), 'a final day takes no event');
+
+        // A period adds a final day and an open one; visitors count once per day; limit and offset page.
+        $this->recordEvents($store, '2026-12-01', self::T0 + 86400);
+        $this->assertSame([['name' => 'signup', 'count' => 6, 'visitors' => 4]], $store->events(self::DAY, '2026-12-01', 1, 0));
+        $this->assertSame([['name' => 'newsletter', 'count' => 2, 'visitors' => 2]], $store->events(self::DAY, '2026-12-01', 1, 1));
+        $this->assertSame(
+            [['property' => 'plan', 'value' => 'free', 'count' => 2, 'visitors' => 2]],
+            $store->eventProperties(self::DAY, '2026-12-01', 'signup', 1, 1),
+        );
+        $this->assertSame([], $store->eventProperties(self::DAY, '2026-12-01', 'SIGNUP', 10, 0), 'names are exact');
+        $this->assertSame([], $store->events('2026-12-02', '2026-12-03', 10, 0));
+    }
+
+    public function test_events_are_pruned_with_raw_rows(): void
+    {
+        $store = $this->store();
+        // 2026-11-28 has events only: it is a day with raw rows, finalised with its event totals.
+        $this->assertTrue($store->recordEvent($this->event(['day' => '2026-11-28', 'at' => self::T0 - 2 * 86400])));
+        $this->assertTrue($store->recordEvent($this->event(['day' => '2026-11-28', 'at' => self::T0 - 2 * 86400 + 5, 'name' => 'newsletter'])));
+        $store->record($this->hit(['day' => '2026-11-29', 'at' => self::T0 - 86400]));
+        $this->assertTrue($store->recordEvent($this->event(['day' => '2026-11-29', 'at' => self::T0 - 86400 + 5])));
+        $store->record($this->hit());
+        $this->assertTrue($store->recordEvent($this->event(['at' => self::T0 + 5])));
+        $this->assertTrue($store->hasRawRows('2026-11-28'));
+        $this->assertSame(['2026-11-28', '2026-11-29'], $store->openDays(self::DAY));
+        $store->finalise('2026-11-28');
+        $store->finalise('2026-11-29');
+
+        $this->assertSame(4, $store->pruneRawRows(self::DAY), 'a hit and three events');
+
+        $this->assertFalse($store->hasRawRows('2026-11-28'));
+        $this->assertFalse($store->hasRawRows('2026-11-29'));
+        $this->assertSame(1, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_events')[0]['n'], 'the open day keeps its event');
+        $this->assertSame(
+            [['name' => 'signup', 'count' => 3, 'visitors' => 3], ['name' => 'newsletter', 'count' => 1, 'visitors' => 1]],
+            $store->events('2026-11-28', self::DAY, 10, 0),
+            'event totals are kept; a visitor counts once per day',
+        );
+        $this->assertSame(0, $store->pruneRawRows(self::DAY));
+    }
+
+    public function test_rebuild_gives_each_event_the_class_of_its_visitor_day(): void
+    {
+        $store = $this->store();
+        $a = self::visitor('a');
+        $first = str_repeat('1', 32);
+        $second = str_repeat('2', 32);
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0, 'class' => 'suspected', 'signals' => ['beh:volume'], 'id' => $first]));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 100, 'id' => $second, 'path' => '/b']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 200, 'class' => 'bot', 'kind' => 'not_found', 'path' => '/gone']));
+        $events = [
+            'named' => ['at' => self::T0 + 500, 'pageViewId' => $first, 'class' => 'bot', 'signals' => ['ua:lib']],
+            'before' => ['at' => self::T0 - 100],
+            'between' => ['at' => self::T0 + 50],
+            'same_time' => ['at' => self::T0 + 100, 'class' => 'suspected'],
+            'after_404' => ['at' => self::T0 + 300, 'class' => 'suspected'],
+            'no_views' => ['visitor' => self::visitor('b'), 'class' => 'bot', 'signals' => ['ua:lib']],
+        ];
+        foreach ($events as $key => $with) {
+            $this->assertTrue($store->recordEvent($this->event(['id' => hash('xxh128', $key), ...$with])));
+        }
+
+        $store->rebuild(self::DAY);
+
+        $classes = [];
+        foreach ($this->db(false)->rawQuery('SELECT id, class, signals FROM analytics_events') as $row) {
+            $classes[(string) $row['id']] = [(string) $row['class'], json_decode((string) $row['signals'], true)];
+        }
+        $this->assertSame([
+            'named' => ['suspected', ['ua:lib']],
+            'before' => ['suspected', []],
+            'between' => ['suspected', []],
+            'same_time' => ['visitor', []],
+            'after_404' => ['visitor', []],
+            'no_views' => ['bot', ['ua:lib']],
+        ], array_map(static fn (string $key): array => $classes[hash('xxh128', $key)], array_combine(array_keys($events), array_keys($events))));
+        $this->assertSame([['name' => 'signup', 'count' => 2, 'visitors' => 1]], $store->events(self::DAY, self::DAY, 10, 0));
+    }
+
+    public function test_script_event_needs_its_page_view_an_open_day_and_room_under_the_cap(): void
+    {
+        $store = $this->store();
+        $page = str_repeat('3', 32);
+        $plain = str_repeat('4', 32);
+        $store->record($this->hit(['id' => $page, 'script' => true, 'class' => 'suspected', 'signals' => ['hdr:no-lang'], 'visitor' => self::visitor('b')]));
+        $store->record($this->hit(['id' => $plain, 'at' => self::T0 + 10]));
+        // An app event naming the page view does not count against the script's cap.
+        $this->assertTrue($store->recordEvent($this->event(['pageViewId' => $page, 'visitor' => self::visitor('b')])));
+
+        $this->assertTrue($store->scriptEvent($page, 'outbound', ['url' => 'example.org/a'], 2));
+        $this->assertTrue($store->scriptEvent($page, 'download', ['url' => 'example.test/a.pdf'], 2));
+        $this->assertFalse($store->scriptEvent($page, 'outbound', ['url' => 'example.org/b'], 2), 'the cap is reached');
+        $this->assertFalse($store->scriptEvent($plain, 'outbound', ['url' => 'example.org/a'], 2), 'a page sent without the script');
+        $this->assertFalse($store->scriptEvent(str_repeat('5', 32), 'outbound', [], 2), 'no such page view');
+        $this->assertFalse($store->scriptEvent('not-hex', 'outbound', [], 2));
+        $this->assertFalse($store->scriptEvent($page, 'Bad Name', [], 20), 'an invalid event');
+
+        $rows = $this->db(false)->rawQuery("SELECT * FROM analytics_events WHERE origin = 'script' ORDER BY name DESC");
+        $this->assertCount(2, $rows);
+        $this->assertSame([$page, self::DAY, self::visitor('b'), 'suspected', ['hdr:no-lang'], 'outbound', ['url' => 'example.org/a']], [
+            $rows[0]['page_view_id'], $rows[0]['day'], $rows[0]['visitor'], $rows[0]['class'], json_decode((string) $rows[0]['signals'], true),
+            $rows[0]['name'], json_decode((string) $rows[0]['props'], true),
+        ], 'class, visitor and day come from the page view');
+
+        $store->finalise(self::DAY);
+        $this->assertFalse($store->scriptEvent($page, 'outbound', ['url' => 'example.org/c'], 20), 'a final day');
+        $this->assertSame(3, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_events')[0]['n']);
     }
 }
