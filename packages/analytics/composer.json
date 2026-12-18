@@ -28,6 +28,7 @@
     "extra": {
         "preflow": {
             "commands": [
+                "Preflow\\Analytics\\Console\\ExportCommand",
                 "Preflow\\Analytics\\Console\\ListsCommand",
                 "Preflow\\Analytics\\Console\\PruneCommand",
                 "Preflow\\Analytics\\Console\\RescoreCommand"

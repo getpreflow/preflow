@@ -197,10 +197,85 @@ final class AnalyticsApiTest extends AnalyticsAppTestCase
     }
 
     #[RunInSeparateProcess]
+    public function test_source_event_and_country_routes_answer_the_reader(): void
+    {
+        $app = $this->on();
+        $this->hitAt('2026-01-10 10:00');
+        $this->hitAt('2026-01-11 10:00', '203.0.113.9');
+        $reader = $app->container()->get(AnalyticsReader::class);
+        $range = '?from=' . self::FROM . '&to=' . self::TO;
+        $visits = ['period' => ['from' => self::FROM, 'to' => self::TO]];
+        $meta = $visits + ['visitors_counted_per_day' => true, 'note' => AnalyticsReader::NOTE];
+
+        $routes = [
+            '/api/analytics/sources' . $range => [$reader->sources(self::FROM, self::TO), $meta],
+            '/api/analytics/sources' . $range . '&limit=1&offset=1' => [$reader->sources(self::FROM, self::TO, 1, 1), $meta],
+            '/api/analytics/referrers' . $range => [$reader->referrers(self::FROM, self::TO), $meta],
+            '/api/analytics/campaigns' . $range => [$reader->campaigns(self::FROM, self::TO), $meta],
+            '/api/analytics/campaigns' . $range . '&dimension=utm_term' => [$reader->campaigns(self::FROM, self::TO, 'utm_term'), $meta],
+            '/api/analytics/countries' . $range . '&limit=5' => [$reader->countries(self::FROM, self::TO, 5), $meta],
+            '/api/analytics/events' . $range => [$reader->events(self::FROM, self::TO), $meta],
+            '/api/analytics/events/properties' . $range . '&name=signup&limit=3' => [$reader->eventProperties(self::FROM, self::TO, 'signup', 3), $meta],
+            '/api/analytics/availability' => [$reader->availability(), null],
+        ];
+        foreach ($routes as $path => [$data, $expectedMeta]) {
+            $response = $this->get($path, 'viewer@example.test');
+            $this->assertSame(200, $response->getStatusCode(), $path . ': ' . $response->getBody());
+            $expected = ['data' => $data] + ($expectedMeta === null ? [] : ['meta' => $expectedMeta]);
+            $this->assertSame(json_encode($expected), json_encode(self::json($response)), $path);
+        }
+        $this->assertSame(2, array_sum(array_column(self::json($this->get('/api/analytics/sources' . $range, 'viewer@example.test'))['data'], 'visits')));
+    }
+
+    #[RunInSeparateProcess]
+    public function test_the_new_routes_refuse_a_bad_query_with_422(): void
+    {
+        $this->on();
+        $cases = [
+            '/api/analytics/campaigns?dimension=source' => 'dimension must be one of utm_medium, utm_campaign, utm_content, utm_term; "source" is not.',
+            '/api/analytics/events/properties' => 'name must not be empty.',
+            '/api/analytics/sources?limit=0' => 'limit must be 1 to 100; 0 is not.',
+            '/api/analytics/events?offset=-1' => 'offset must be 0 or more; -1 is not.',
+            '/api/analytics/export/pages.csv?from=2026-11-12&to=2026-11-10' => '"from" (2026-11-12) is after "to" (2026-11-10).',
+        ];
+        foreach ($cases as $path => $reason) {
+            $response = $this->get($path, 'viewer@example.test');
+            $this->assertSame(422, $response->getStatusCode(), $path);
+            $this->assertSame($reason, self::json($response)['message'], $path);
+        }
+    }
+
+    #[RunInSeparateProcess]
+    public function test_export_streams_a_table_as_csv(): void
+    {
+        $this->on();
+        $this->hitAt('2026-01-10 10:00');
+        $this->hitAt('2026-01-11 10:00', '203.0.113.9');
+
+        $response = $this->get('/api/analytics/export/pages.csv?from=' . self::FROM . '&to=' . self::TO, 'viewer@example.test');
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('text/csv; charset=utf-8', $response->getHeaderLine('Content-Type'));
+        $this->assertSame('attachment; filename="analytics-pages-2026-01-10-2026-01-11.csv"', $response->getHeaderLine('Content-Disposition'));
+        $this->assertFalse($response->getBody()->isSeekable(), 'a stream pulled while the response goes out, not a string built in full');
+        $this->assertNull($response->getBody()->getSize());
+        $this->assertSame("host,path,views,visitors\r\nexample.test,/,2,2\r\n", (string) $response->getBody());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_export_of_an_unknown_table_is_404(): void
+    {
+        $this->on();
+
+        $this->assertSame(404, $this->get('/api/analytics/export/users.csv', 'viewer@example.test')->getStatusCode());
+        $this->assertSame(404, $this->get('/api/analytics/export/' . 'pages', 'viewer@example.test')->getStatusCode(), 'only the .csv path exists');
+    }
+
+    #[RunInSeparateProcess]
     public function test_401_signed_out_403_without_permission(): void
     {
         $this->on();
-        foreach (['summary', 'timeline', 'pages', 'ai', 'bots', 'not-found', 'entry-pages', 'exit-pages', 'devices', 'suspected'] as $route) {
+        foreach (['summary', 'timeline', 'pages', 'ai', 'bots', 'not-found', 'entry-pages', 'exit-pages', 'devices', 'suspected', 'sources', 'referrers', 'campaigns', 'countries', 'events', 'events/properties?name=x', 'availability', 'export/pages.csv'] as $route) {
             $signedOut = $this->get('/api/analytics/' . $route);
             $this->assertSame(401, $signedOut->getStatusCode(), $route);
             $this->assertStringStartsWith('application/json', $signedOut->getHeaderLine('Content-Type'));

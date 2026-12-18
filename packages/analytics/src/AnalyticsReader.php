@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Preflow\Analytics;
 
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\Availability;
+use Preflow\Analytics\Store\Dimensions;
 use Preflow\Analytics\Store\Engagement;
+use Preflow\Analytics\Store\EventStore;
+use Preflow\Analytics\Store\Exports;
 use Preflow\Analytics\Store\VisitStats;
 use Preflow\Analytics\Work\FinaliseDays;
 use Preflow\Core\Context\Contexts;
@@ -40,11 +44,18 @@ final class AnalyticsReader
     /** The dimensions devices() groups by. */
     public const array DIMENSIONS = ['device', 'browser', 'os'];
 
+    /** The campaign dimensions campaigns() lists. */
+    public const array CAMPAIGN_DIMENSIONS = ['utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+
+    /** The tables export() gives, each with its columns (the header of its CSV). @since 0.107.0 */
+    public const array EXPORT_COLUMNS = Exports::COLUMNS;
+
     public const string NOTE = 'A person who comes back on another day counts again.';
 
     public function __construct(
         private readonly AnalyticsStore $store,
         private readonly \DateTimeZone $timezone,
+        private readonly bool $geo = true,
     ) {
     }
 
@@ -240,9 +251,7 @@ final class AnalyticsReader
             throw new \InvalidArgumentException(sprintf('class must be one of %s; "%s" is not.', implode(', ', AnalyticsStore::CLASSES), $class));
         }
         self::limit($limit);
-        if ($offset < 0) {
-            throw new \InvalidArgumentException(sprintf('offset must be 0 or more; %d is not.', $offset));
-        }
+        self::offset($offset);
 
         return array_map(static fn (PageRow $row): array => $row->toArray(), $this->store->pages($from, $to, $class, $family === '' ? null : $family, $limit, $offset));
     }
@@ -290,6 +299,145 @@ final class AnalyticsReader
         self::limit($limit);
 
         return $this->store instanceof VisitStats ? $this->store->devices($from, $to, $dimension, $limit) : [];
+    }
+
+    /**
+     * Where visits came from: the first page view of the visit names its source, most visits first
+     * ("(direct)" for none, "(not recorded)" for a row from before sources were kept). The visitor
+     * class only; visitors are counted per day (NOTE). A store without Dimensions answers [].
+     *
+     * @since 0.107.0
+     * @return list<array{name: string, visitors: int, visits: int}>
+     */
+    public function sources(string $from, string $to, int $limit = 10, int $offset = 0): array
+    {
+        return $this->dimension($from, $to, 'source', $limit, $offset);
+    }
+
+    /**
+     * The other sites' pages visits came from (host and path), most visits first. See sources().
+     *
+     * @since 0.107.0
+     * @return list<array{name: string, visitors: int, visits: int}>
+     */
+    public function referrers(string $from, string $to, int $limit = 10, int $offset = 0): array
+    {
+        return $this->dimension($from, $to, 'referrer', $limit, $offset);
+    }
+
+    /**
+     * The values of one campaign dimension (utm_medium, utm_campaign, utm_content or utm_term) the
+     * visits arrived with, most visits first. See sources().
+     *
+     * @since 0.107.0
+     * @return list<array{name: string, visitors: int, visits: int}>
+     */
+    public function campaigns(string $from, string $to, string $dimension = 'utm_campaign', int $limit = 10, int $offset = 0): array
+    {
+        if (!in_array($dimension, self::CAMPAIGN_DIMENSIONS, true)) {
+            throw new \InvalidArgumentException(sprintf('dimension must be one of %s; "%s" is not.', implode(', ', self::CAMPAIGN_DIMENSIONS), $dimension));
+        }
+
+        return $this->dimension($from, $to, $dimension, $limit, $offset);
+    }
+
+    /**
+     * The visitors' countries (two capital letters; "unknown" where none was found), most visits
+     * first. A visitor counts under one country per day. See sources().
+     *
+     * @since 0.107.0
+     * @return list<array{name: string, visitors: int, visits: int}>
+     */
+    public function countries(string $from, string $to, int $limit = 10): array
+    {
+        return $this->dimension($from, $to, 'country', $limit, 0);
+    }
+
+    /**
+     * The events of the period by name, most first (visitor class only; visitors per day, as NOTE
+     * says). A store without EventStore answers [].
+     *
+     * @since 0.107.0
+     * @return list<array{name: string, count: int, visitors: int}>
+     */
+    public function events(string $from, string $to, int $limit = 10, int $offset = 0): array
+    {
+        $this->listed($from, $to, $limit, $offset);
+
+        return $this->store instanceof EventStore ? $this->store->events($from, $to, $limit, $offset) : [];
+    }
+
+    /**
+     * The property values the events named $name carried, most first. An event counts once under
+     * each of its properties. A store without EventStore answers [].
+     *
+     * @since 0.107.0
+     * @return list<array{property: string, value: string, count: int, visitors: int}>
+     */
+    public function eventProperties(string $from, string $to, string $name, int $limit = 10, int $offset = 0): array
+    {
+        $this->listed($from, $to, $limit, $offset);
+        if ($name === '') {
+            throw new \InvalidArgumentException('name must not be empty.');
+        }
+
+        return $this->store instanceof EventStore ? $this->store->eventProperties($from, $to, $name, $limit, $offset) : [];
+    }
+
+    /**
+     * What the data can show yet: whether the country panel has anything behind it (the setting
+     * geo is on and a country list is imported), and from which day countries and events were
+     * recorded (null: none yet, or a store that cannot tell). A panel hides or explains itself from this.
+     *
+     * @since 0.107.0
+     * @return array{countries: bool, countries_since: ?string, events_since: ?string}
+     */
+    public function availability(): array
+    {
+        if (!$this->store instanceof Availability) {
+            return ['countries' => false, 'countries_since' => null, 'events_since' => null];
+        }
+
+        return [
+            'countries' => $this->geo && $this->store->hasCountryRanges(),
+            'countries_since' => $this->store->firstCountryDay(),
+            'events_since' => $this->store->firstEventDay(),
+        ];
+    }
+
+    /**
+     * One table of the period as rows, the whole of it (no top-N), read from the database as the
+     * generator is read: no table is held in memory whole. Each row is keyed by EXPORT_COLUMNS[$table].
+     * A store without Exports gives no rows. The table and the period are checked now, not at the
+     * first row.
+     *
+     * @since 0.107.0
+     * @return \Generator<int, array<string, string|int|null>>
+     */
+    public function export(string $table, string $from, string $to): \Generator
+    {
+        if (!isset(self::EXPORT_COLUMNS[$table])) {
+            throw new \InvalidArgumentException(sprintf('table must be one of %s; "%s" is not.', implode(', ', array_keys(self::EXPORT_COLUMNS)), $table));
+        }
+        $this->length($from, $to);
+
+        return $this->store instanceof Exports ? $this->store->exportRows($table, $from, $to) : (static fn (): \Generator => yield from [])();
+    }
+
+    /** @return list<array{name: string, visitors: int, visits: int}> */
+    private function dimension(string $from, string $to, string $dimension, int $limit, int $offset): array
+    {
+        $this->listed($from, $to, $limit, $offset);
+
+        return $this->store instanceof Dimensions ? $this->store->dimension($from, $to, $dimension, $limit, $offset) : [];
+    }
+
+    /** A valid period, limit and offset of a paged list. */
+    private function listed(string $from, string $to, int $limit, int $offset): void
+    {
+        $this->length($from, $to);
+        self::limit($limit);
+        self::offset($offset);
     }
 
     /**
@@ -353,9 +501,7 @@ final class AnalyticsReader
     {
         $this->length($from, $to);
         self::limit($limit);
-        if ($offset < 0) {
-            throw new \InvalidArgumentException(sprintf('offset must be 0 or more; %d is not.', $offset));
-        }
+        self::offset($offset);
 
         return $this->store instanceof VisitStats ? $this->store->visitPages($from, $to, $role, $limit, $offset) : [];
     }
@@ -453,6 +599,13 @@ final class AnalyticsReader
     {
         if ($limit < 1 || $limit > self::MAX_LIMIT) {
             throw new \InvalidArgumentException(sprintf('limit must be 1 to %d; %d is not.', self::MAX_LIMIT, $limit));
+        }
+    }
+
+    private static function offset(int $offset): void
+    {
+        if ($offset < 0) {
+            throw new \InvalidArgumentException(sprintf('offset must be 0 or more; %d is not.', $offset));
         }
     }
 }

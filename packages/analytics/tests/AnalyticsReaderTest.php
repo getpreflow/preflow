@@ -6,9 +6,11 @@ namespace Preflow\Analytics\Tests;
 
 use Preflow\Analytics\AnalyticsReader;
 use Preflow\Analytics\Behaviour\SignalGroups;
+use Preflow\Analytics\Events\EventHit;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\Store\AnalyticsStore;
 use Preflow\Analytics\Store\Beacons;
+use Preflow\Analytics\Store\SqlAnalyticsStore;
 
 /** The stats a site reads: period totals, the comparison period, the timeline and the lists. */
 final class AnalyticsReaderTest extends AnalyticsAppTestCase
@@ -340,6 +342,160 @@ final class AnalyticsReaderTest extends AnalyticsAppTestCase
         $this->assertSame([], $reader->entryPages('2026-11-10', '2026-11-10'));
         $this->assertSame([], $reader->exitPages('2026-11-10', '2026-11-10'));
         $this->assertSame([], $reader->devices('2026-11-10', '2026-11-10', 'os'));
+    }
+
+    /** One counted page view straight in the store, with the 0.107 dimensions. */
+    private function view(string $visitor, int $at, array $with = []): void
+    {
+        $this->app()->container()->get(AnalyticsStore::class)->record(new Hit(
+            day: $with['day'] ?? '2026-11-10',
+            at: $at,
+            host: 'example.test',
+            path: '/',
+            query: '',
+            kind: 'html',
+            visitor: md5($visitor),
+            class: 'visitor',
+            family: null,
+            agentKind: null,
+            botName: null,
+            signals: [],
+            userAgent: self::BROWSER,
+            referrer: $with['referrer'] ?? null,
+            network: null,
+            asn: null,
+            browser: 'Chrome',
+            os: 'Mac',
+            device: 'desktop',
+            sameSiteReferrer: isset($with['referrer']) ? false : null,
+            source: $with['source'] ?? '(direct)',
+            utmMedium: $with['utmMedium'] ?? null,
+            utmCampaign: $with['utmCampaign'] ?? null,
+            utmContent: $with['utmContent'] ?? null,
+            utmTerm: $with['utmTerm'] ?? null,
+            country: $with['country'] ?? null,
+        ));
+    }
+
+    private function event(string $visitor, int $at, string $name, array $properties = [], string $day = '2026-11-10'): void
+    {
+        $this->app()->container()->get(AnalyticsStore::class)->recordEvent(new EventHit($day, $at, md5($visitor), 'visitor', [], 'app', $name, $properties));
+    }
+
+    public function test_sources_referrers_campaigns_and_countries(): void
+    {
+        $this->migrate();
+        $t = self::zurich('2026-11-10 10:00')->getTimestamp();
+        $this->view('a', $t, ['source' => 'Google', 'referrer' => 'www.google.ch/', 'utmMedium' => 'cpc', 'utmCampaign' => 'spring', 'utmContent' => 'ad1', 'utmTerm' => 'games', 'country' => 'CH']);
+        $this->view('b', $t, ['source' => 'Google', 'referrer' => 'www.google.ch/', 'country' => 'DE']);
+        $this->view('c', $t);
+
+        $reader = $this->reader();
+        $this->assertSame([['name' => 'Google', 'visitors' => 2, 'visits' => 2], ['name' => '(direct)', 'visitors' => 1, 'visits' => 1]], $reader->sources('2026-11-10', '2026-11-10'));
+        $this->assertSame([['name' => '(direct)', 'visitors' => 1, 'visits' => 1]], $reader->sources('2026-11-10', '2026-11-10', 1, 1), 'offset');
+        $this->assertSame([['name' => 'www.google.ch/', 'visitors' => 2, 'visits' => 2]], $reader->referrers('2026-11-10', '2026-11-10'));
+        $this->assertSame([['name' => 'spring', 'visitors' => 1, 'visits' => 1]], $reader->campaigns('2026-11-10', '2026-11-10'));
+        foreach (['utm_medium' => 'cpc', 'utm_campaign' => 'spring', 'utm_content' => 'ad1', 'utm_term' => 'games'] as $dimension => $value) {
+            $this->assertSame([['name' => $value, 'visitors' => 1, 'visits' => 1]], $reader->campaigns('2026-11-10', '2026-11-10', $dimension), $dimension);
+        }
+        $this->assertSame(
+            [['name' => 'CH', 'visitors' => 1, 'visits' => 1], ['name' => 'DE', 'visitors' => 1, 'visits' => 1], ['name' => 'unknown', 'visitors' => 1, 'visits' => 1]],
+            $reader->countries('2026-11-10', '2026-11-10'),
+            'unknown stays data: the page words it',
+        );
+        $this->assertCount(1, $reader->countries('2026-11-10', '2026-11-10', 1));
+    }
+
+    public function test_the_new_lists_validate_as_the_others(): void
+    {
+        $this->migrate();
+        $reader = $this->reader();
+        foreach ([
+            'dimension' => [fn () => $reader->campaigns('2026-11-10', '2026-11-10', 'source'), 'dimension must be one of utm_medium, utm_campaign, utm_content, utm_term; "source" is not.'],
+            'limit' => [fn () => $reader->sources('2026-11-10', '2026-11-10', 101), 'limit must be 1 to 100; 101 is not.'],
+            'offset' => [fn () => $reader->referrers('2026-11-10', '2026-11-10', 10, -1), 'offset must be 0 or more; -1 is not.'],
+            'range' => [fn () => $reader->countries('2026-11-12', '2026-11-10'), '"from" (2026-11-12) is after "to" (2026-11-10).'],
+            'event limit' => [fn () => $reader->events('2026-11-10', '2026-11-10', 0), 'limit must be 1 to 100; 0 is not.'],
+            'event name' => [fn () => $reader->eventProperties('2026-11-10', '2026-11-10', ''), 'name must not be empty.'],
+            'export table' => [fn () => $reader->export('users', '2026-11-10', '2026-11-10'), 'table must be one of ' . implode(', ', array_keys(AnalyticsReader::EXPORT_COLUMNS)) . '; "users" is not.'],
+            'export range' => [fn () => $reader->export('days', '2026-11-12', '2026-11-10'), '"from" (2026-11-12) is after "to" (2026-11-10).'],
+        ] as $name => [$call, $reason]) {
+            try {
+                $call();
+                $this->fail("{$name}: no exception");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertSame($reason, $e->getMessage(), $name);
+            }
+        }
+    }
+
+    public function test_events_and_their_properties(): void
+    {
+        $this->migrate();
+        $t = self::zurich('2026-11-10 10:00')->getTimestamp();
+        $this->event('a', $t, 'signup', ['plan' => 'pro']);
+        $this->event('b', $t, 'signup', ['plan' => 'free']);
+        $this->event('a', $t + 5, 'newsletter');
+
+        $reader = $this->reader();
+        $this->assertSame([['name' => 'signup', 'count' => 2, 'visitors' => 2], ['name' => 'newsletter', 'count' => 1, 'visitors' => 1]], $reader->events('2026-11-10', '2026-11-10'));
+        $this->assertSame([['name' => 'newsletter', 'count' => 1, 'visitors' => 1]], $reader->events('2026-11-10', '2026-11-10', 1, 1));
+        $this->assertSame(
+            [['property' => 'plan', 'value' => 'free', 'count' => 1, 'visitors' => 1], ['property' => 'plan', 'value' => 'pro', 'count' => 1, 'visitors' => 1]],
+            $reader->eventProperties('2026-11-10', '2026-11-10', 'signup'),
+        );
+        $this->assertSame([], $reader->eventProperties('2026-11-10', '2026-11-10', 'newsletter'));
+    }
+
+    public function test_availability_says_what_the_data_can_show(): void
+    {
+        $this->migrate();
+        $reader = $this->reader();
+        $this->assertSame(['countries' => false, 'countries_since' => null, 'events_since' => null], $reader->availability());
+
+        $store = $this->app()->container()->get(SqlAnalyticsStore::class);
+        $t = self::zurich('2026-11-10 10:00')->getTimestamp();
+        $this->view('a', $t, ['country' => 'CH']);
+        $this->event('a', $t, 'signup', [], '2026-11-12');
+        $this->assertSame(['countries' => false, 'countries_since' => '2026-11-10', 'events_since' => '2026-11-12'], $reader->availability(), 'no country range stored: the country panel stays hidden');
+
+        $store->replaceCountries([['start_hex' => str_repeat('0', 32), 'end_hex' => str_repeat('f', 32), 'code' => 'CH']]);
+        $this->assertTrue($reader->availability()['countries']);
+        $off = new AnalyticsReader($store, new \DateTimeZone('UTC'), geo: false);
+        $this->assertFalse($off->availability()['countries'], 'geo off');
+    }
+
+    public function test_a_store_without_the_new_abilities_answers_empty(): void
+    {
+        $reader = new AnalyticsReader($this->createStub(AnalyticsStore::class), new \DateTimeZone('UTC'));
+
+        $this->assertSame([], $reader->sources('2026-11-10', '2026-11-10'));
+        $this->assertSame([], $reader->referrers('2026-11-10', '2026-11-10'));
+        $this->assertSame([], $reader->campaigns('2026-11-10', '2026-11-10'));
+        $this->assertSame([], $reader->countries('2026-11-10', '2026-11-10'));
+        $this->assertSame([], $reader->events('2026-11-10', '2026-11-10'));
+        $this->assertSame([], $reader->eventProperties('2026-11-10', '2026-11-10', 'signup'));
+        $this->assertSame(['countries' => false, 'countries_since' => null, 'events_since' => null], $reader->availability());
+        $this->assertSame([], iterator_to_array($reader->export('pages', '2026-11-10', '2026-11-10'), false));
+    }
+
+    public function test_export_is_the_whole_table_with_the_documented_columns(): void
+    {
+        $this->migrate();
+        $t = self::zurich('2026-11-10 10:00')->getTimestamp();
+        for ($i = 0; $i < 150; $i++) {
+            $this->row('v' . $i, $t + $i, path: "/p{$i}");
+        }
+
+        $rows = iterator_to_array($this->reader()->export('pages', '2026-11-10', '2026-11-10'), false);
+
+        $this->assertCount(150, $rows);
+        $this->assertSame(AnalyticsReader::EXPORT_COLUMNS['pages'], array_keys($rows[0]));
+        $this->assertSame(['days' => ['day', 'class', 'visitors', 'visits', 'page_views', 'provisional'], 'pages' => ['host', 'path', 'views', 'visitors']], array_intersect_key(AnalyticsReader::EXPORT_COLUMNS, ['days' => 1, 'pages' => 1]));
+        $this->assertSame(
+            ['days', 'pages', 'entry_pages', 'exit_pages', 'sources', 'referrers', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'countries', 'devices', 'browsers', 'os', 'events', 'event_properties', 'ai', 'bots'],
+            array_keys(AnalyticsReader::EXPORT_COLUMNS),
+        );
     }
 
     public function test_change(): void

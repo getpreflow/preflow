@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Preflow\Analytics\Console;
+
+use Preflow\Analytics\AnalyticsConfig;
+use Preflow\Analytics\AnalyticsReader;
+use Preflow\Analytics\Export\Csv;
+use Preflow\Core\Application;
+use Preflow\DevTools\Command\CommandInterface;
+
+/**
+ * analytics:export <table> <from> [<to>] [--output=<file>]: one table of the period as CSV (the
+ * same file the REST route /export/{table}.csv gives), to the screen or, with --output, to a
+ * file. The whole table, not a top-N, written line by line as it is read, so a long period never
+ * sits in memory. "to" is "from" when left out, as for analytics:rescore.
+ *
+ * @since 0.107.0
+ */
+final class ExportCommand implements CommandInterface
+{
+    private const string USAGE = 'Usage: preflow analytics:export <table> <from> [<to>] [--output=<file>] (days as YYYY-MM-DD)';
+
+    /** @param (\Closure(): Application)|null $appFactory returns a booted application (tests) */
+    public function __construct(
+        private readonly ?\Closure $appFactory = null,
+    ) {
+    }
+
+    public function getName(): string
+    {
+        return 'analytics:export';
+    }
+
+    public function getDescription(): string
+    {
+        return 'Write one analytics table of a period as CSV (analytics:export <table> <from> [<to>] [--output=<file>]; the whole table)';
+    }
+
+    public function execute(array $args): int
+    {
+        $output = null;
+        $rest = [];
+        foreach ($args as $arg) {
+            if (str_starts_with($arg, '--output=')) {
+                $output = substr($arg, 9);
+            } else {
+                $rest[] = $arg;
+            }
+        }
+        if (in_array('--help', $rest, true) || count($rest) < 2 || count($rest) > 3 || $output === '') {
+            echo self::USAGE . "\n\nTables: " . implode(', ', array_keys(AnalyticsReader::EXPORT_COLUMNS)) . "\n";
+
+            return in_array('--help', $rest, true) ? 0 : 1;
+        }
+        [$table, $from] = $rest;
+        $to = $rest[2] ?? $from;
+
+        $handle = null;
+        try {
+            $container = $this->app()->container();
+            if (!$container->get(AnalyticsConfig::class)->enabled) {
+                echo "Analytics is off (config/analytics.php enabled): nothing to export.\n";
+
+                return 0;
+            }
+            $reader = $container->get(AnalyticsReader::class);
+            $rows = $reader->export($table, $from, $to);
+            if ($output !== null) {
+                $handle = @fopen($output, 'wb');
+                if ($handle === false) {
+                    throw new \RuntimeException("Cannot write {$output}.");
+                }
+            }
+            $count = 0;
+            foreach (Csv::stream(AnalyticsReader::EXPORT_COLUMNS[$table], $rows) as $line) {
+                if ($handle !== null) {
+                    fwrite($handle, $line);
+                } else {
+                    echo $line;
+                }
+                $count++;
+            }
+        } catch (\Throwable $e) {
+            echo 'analytics:export failed: ' . $e->getMessage() . "\n";
+
+            return 1;
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+        }
+        if ($output !== null) {
+            $rows = $count - 1;
+            echo "analytics:export wrote {$rows} " . ($rows === 1 ? 'row' : 'rows') . " of {$table} to {$output}\n";
+        }
+
+        return 0;
+    }
+
+    private function app(): Application
+    {
+        if ($this->appFactory !== null) {
+            return ($this->appFactory)();
+        }
+        $app = Application::create(getcwd() ?: '.');
+        $app->boot();
+
+        return $app;
+    }
+}

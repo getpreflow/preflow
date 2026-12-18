@@ -20,6 +20,7 @@ use Preflow\Analytics\Store\Countries;
 use Preflow\Analytics\Store\DayIsFinal;
 use Preflow\Analytics\Store\Dimensions;
 use Preflow\Analytics\Store\EventStore;
+use Preflow\Analytics\Store\Exports;
 use Preflow\Analytics\Store\Schema;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Data\RunsSql;
@@ -1360,5 +1361,66 @@ trait AnalyticsStoreScenarios
         $store->finalise(self::DAY);
         $this->assertFalse($store->scriptEvent($page, 'outbound', ['url' => 'example.org/c'], 20), 'a final day');
         $this->assertSame(3, (int) $this->db(false)->rawQuery('SELECT COUNT(*) AS n FROM analytics_events')[0]['n']);
+    }
+
+    /** @return list<array<string, string|int|null>> */
+    private function exported(SqlAnalyticsStore $store, string $table, string $from = self::DAY, string $to = self::DAY): array
+    {
+        $this->assertInstanceOf(Exports::class, $store);
+
+        return iterator_to_array($store->exportRows($table, $from, $to), false);
+    }
+
+    /** The spec ruling: the export is the whole table, not a panel's top-N, and it reads in batches. */
+    public function test_export_is_the_whole_table(): void
+    {
+        $store = $this->store();
+        for ($i = 0; $i < 150; $i++) {
+            $visitor = str_pad(dechex($i + 1), 32, '0', STR_PAD_LEFT);
+            $store->record($this->hit(['visitor' => $visitor, 'at' => self::T0 + $i, 'path' => "/p{$i}", 'referrer' => "site{$i}.test/", 'sameSiteReferrer' => false, 'source' => "S{$i}"]));
+            $store->recordEvent($this->event(['visitor' => $visitor, 'at' => self::T0 + $i, 'name' => 'e' . str_pad((string) $i, 3, '0', STR_PAD_LEFT), 'properties' => ['k' => 'v']]));
+        }
+
+        foreach (['pages', 'entry_pages', 'exit_pages', 'sources', 'referrers', 'events', 'event_properties'] as $table) {
+            $this->assertCount(150, $this->exported($store, $table), $table);
+        }
+        $this->assertCount(150, array_unique(array_column($this->exported($store, 'pages'), 'path')), 'no row twice, none missing across batches');
+        $this->assertCount(150, array_unique(array_column($this->exported($store, 'event_properties'), 'name')));
+    }
+
+    public function test_export_rows_have_the_documented_columns(): void
+    {
+        $store = $this->store();
+        $a = self::visitor('a');
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0, 'source' => 'Google', 'referrer' => 'www.google.ch/', 'sameSiteReferrer' => false, 'utmMedium' => 'cpc', 'country' => 'CH']));
+        $store->record($this->hit(['visitor' => $a, 'at' => self::T0 + 60, 'path' => '/b']));
+        $store->record($this->hit(['visitor' => self::visitor('b'), 'at' => self::T0, 'class' => 'bot', 'botName' => 'Googlebot']));
+        $store->record($this->hit(['visitor' => self::visitor('c'), 'at' => self::T0, 'class' => 'ai', 'family' => 'OpenAI', 'agentKind' => 'user', 'kind' => 'html']));
+        $store->recordEvent($this->event(['visitor' => $a, 'name' => 'signup', 'properties' => ['plan' => 'pro']]));
+
+        $this->assertSame([['host' => 'example.test', 'path' => '/', 'views' => 1, 'visitors' => 1], ['host' => 'example.test', 'path' => '/b', 'views' => 1, 'visitors' => 1]], $this->exported($store, 'pages'));
+        $this->assertSame([['host' => 'example.test', 'path' => '/', 'visits' => 1]], $this->exported($store, 'entry_pages'));
+        $this->assertSame([['host' => 'example.test', 'path' => '/b', 'visits' => 1]], $this->exported($store, 'exit_pages'));
+        $this->assertSame([['name' => 'Google', 'visitors' => 1, 'visits' => 1]], $this->exported($store, 'sources'));
+        $this->assertSame([['name' => 'www.google.ch/', 'visitors' => 1, 'visits' => 1]], $this->exported($store, 'referrers'));
+        $this->assertSame([['name' => 'cpc', 'visitors' => 1, 'visits' => 1]], $this->exported($store, 'utm_medium'));
+        $this->assertSame([['name' => 'CH', 'visitors' => 1, 'visits' => 1]], $this->exported($store, 'countries'));
+        $this->assertSame([['name' => 'desktop', 'visitors' => 1]], $this->exported($store, 'devices'));
+        $this->assertSame([['name' => 'Safari', 'visitors' => 1]], $this->exported($store, 'browsers'));
+        $this->assertSame([['name' => 'Mac', 'visitors' => 1]], $this->exported($store, 'os'));
+        $this->assertSame([['name' => 'signup', 'count' => 1, 'visitors' => 1]], $this->exported($store, 'events'));
+        $this->assertSame([['name' => 'signup', 'property' => 'plan', 'value' => 'pro', 'count' => 1, 'visitors' => 1]], $this->exported($store, 'event_properties'));
+        $this->assertSame([['family' => 'OpenAI', 'kind' => 'user', 'requests' => 1]], $this->exported($store, 'ai'));
+        $this->assertSame([['name' => 'Googlebot', 'requests' => 1]], $this->exported($store, 'bots'));
+        $days = $this->exported($store, 'days');
+        $this->assertSame(['day' => self::DAY, 'class' => 'visitor', 'visitors' => 1, 'visits' => 1, 'page_views' => 2, 'provisional' => 1], $days[array_search('visitor', array_column($days, 'class'), true)]);
+        $this->assertSame([], $this->exported($store, 'pages', '2026-01-01', '2026-01-02'), 'another period');
+    }
+
+    public function test_export_refuses_an_unknown_table(): void
+    {
+        $store = $this->store();
+        $this->expectException(\InvalidArgumentException::class);
+        iterator_to_array($store->exportRows('users', self::DAY, self::DAY));
     }
 }

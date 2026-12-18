@@ -317,6 +317,14 @@ $agents   = $reader->aiAgents($from, $to);
 $bots     = $reader->bots($from, $to);
 $missing  = $reader->notFound($from, $to);
 $why      = $reader->suspectedReasons($from, $to);    // suspected page views per signal group
+$sources  = $reader->sources($from, $to);             // limit, offset; where visits came from
+$referrers = $reader->referrers($from, $to);          // limit, offset; the other sites' pages
+$campaigns = $reader->campaigns($from, $to, 'utm_campaign'); // or utm_medium, utm_content, utm_term; limit, offset
+$countries = $reader->countries($from, $to);          // limit
+$events   = $reader->events($from, $to);              // limit, offset
+$props    = $reader->eventProperties($from, $to, 'signup'); // limit, offset
+$can      = $reader->availability();                  // what the data can show yet
+$rows     = $reader->export('pages', $from, $to);     // a generator: the whole table
 ```
 
 What to know about the numbers:
@@ -345,6 +353,22 @@ What to know about the numbers:
 - **`entryPages()`, `exitPages()` and `devices()`** count the visitor class only. A visit is one
   visitor's run of page views with gaps of at most 30 minutes; device counts are daily visitors
   added up over the period. A store without `VisitStats` answers `[]`.
+- **`sources()`, `referrers()`, `campaigns()` and `countries()`** list where visits came from, most
+  visits first, as `name`, `visitors` and `visits`. They count the visitor class only. The first
+  page view of a visit decides its source and campaign, so a later page view with a referrer never
+  turns a direct visit into a referred one; a link from the site's own pages is never a source. A
+  visitor counts under one country per day. The names are stored as they are: `(direct)` (no
+  referrer), `(not recorded)` (a page view from before sources were kept, until
+  `analytics:rescore` fills it) and `unknown` (no country). Show them in your own words.
+- **`events()` and `eventProperties()`** list the events by name (`name`, `count`, `visitors`) and
+  one event's property values (`property`, `value`, `count`, `visitors`); an event counts once under
+  each of its properties. Visitor class only.
+- **`availability()`** answers `countries` (the setting `geo` is on and a country list is
+  imported: otherwise a country panel has nothing to show), and `countries_since` and
+  `events_since`, the first day with a country or an event (`null` for none). Use it to hide a
+  panel or say "from this day on".
+- **A store without the matching ability** (`Dimensions`, `EventStore`, `Availability`, `Exports`)
+  answers `[]` or "not available", never an error.
 - **`provisional_days`** lists the days of the period **and of the previous period** that may
   still change.
 - **A day without hits** is zeros. A date in the future is a provisional day of zeros.
@@ -371,11 +395,51 @@ the last 30 days ending today).
 | `/api/analytics/bots` | known bots | `limit` (20) |
 | `/api/analytics/not-found` | pages that answered not found to visitors | `limit` (20) |
 | `/api/analytics/suspected` | suspected page views per reason group (`suspectedReasons()`) | |
+| `/api/analytics/sources` | where visits came from | `limit` (10), `offset` (0) |
+| `/api/analytics/referrers` | the other sites' pages visits came from | `limit` (10), `offset` (0) |
+| `/api/analytics/campaigns` | the values of one campaign dimension | `dimension` (`utm_campaign`, `utm_medium`, `utm_content` or `utm_term`), `limit` (10), `offset` (0) |
+| `/api/analytics/countries` | visitors' countries | `limit` (10) |
+| `/api/analytics/events` | events by name | `limit` (10), `offset` (0) |
+| `/api/analytics/events/properties` | one event's property values | `name` (required), `limit` (10), `offset` (0) |
+| `/api/analytics/availability` | what the data can show yet (`availability()`), no period | |
+| `/api/analytics/export/{table}.csv` | one whole table as CSV | `from`, `to` |
 
 The list routes (`timeline`, `pages`, `entry-pages`, `exit-pages`, `devices`, `ai`, `bots`,
-`not-found`, `suspected`) carry the period in `meta`;
-`pages`, `devices` and `not-found`, which count visitors, also carry
+`not-found`, `suspected`, `sources`, `referrers`, `campaigns`, `countries`, `events`,
+`events/properties`) carry the period in `meta`;
+`pages`, `devices`, `not-found` and the new lists, which count visitors, also carry
 `visitors_counted_per_day` and the note; `entry-pages` and `exit-pages` count visits and don't. `summary` has them in its data, and so does `engagement`. A bad query answers 422 with the reason; a limit is 1 to 100.
+
+## Exporting a table
+
+`/api/analytics/export/{table}.csv?from=&to=` answers one table of the period as CSV
+(`text/csv; charset=utf-8`, downloaded as `analytics-<table>-<from>-<to>.csv`). `analytics:export
+<table> <from> [<to>] [--output=<file>]` writes the same file to the screen or a file (`to` is
+`from` when left out). It is the whole table, not the top 10 or 100 a panel shows: the database is
+read in batches as the file goes out, so a year of pages is a long file, not a memory problem. An
+unknown table is 404 (the command refuses it).
+
+| Table | Columns |
+|---|---|
+| `days` | `day`, `class`, `visitors`, `visits`, `page_views`, `provisional` (1 while the day may still change) |
+| `pages` | `host`, `path`, `views`, `visitors` |
+| `entry_pages`, `exit_pages` | `host`, `path`, `visits` |
+| `sources`, `referrers`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `countries` | `name`, `visitors`, `visits` |
+| `devices`, `browsers`, `os` | `name`, `visitors` |
+| `events` | `name`, `count`, `visitors` |
+| `event_properties` | `name`, `property`, `value`, `count`, `visitors` |
+| `ai` | `family`, `kind`, `requests` |
+| `bots` | `name`, `requests` |
+
+The lists count the visitor class only, as the panels do; `ai` and `bots` are those classes' own.
+Names such as `(direct)` and `unknown` stay as stored.
+
+A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`: a
+path or a referrer is whatever a visitor sent, and a spreadsheet would run it as a formula.
+
+From PHP, `AnalyticsReader::export($table, $from, $to)` is a generator of rows keyed by
+`AnalyticsReader::EXPORT_COLUMNS[$table]`, and `Preflow\Analytics\Export\Csv::stream()` turns it
+into CSV lines.
 
 Nobody signed in gets 401, whatever the auth config says: the stats are never public. Someone
 signed in without `analytics.view` gets 403.
@@ -423,6 +487,21 @@ Engagement and the reasons are the same kind of call:
 },
 ```
 
+The new lists are the same call each (the resolver checks `analytics.view` first, as above):
+
+```php
+'analyticsSources'    => static fn (array $args): array => $reader->sources($from, $to, $args['limit'] ?? 10, $args['offset'] ?? 0),
+'analyticsReferrers'  => static fn (array $args): array => $reader->referrers($from, $to, $args['limit'] ?? 10, $args['offset'] ?? 0),
+'analyticsCampaigns'  => static fn (array $args): array => $reader->campaigns($from, $to, $args['dimension'] ?? 'utm_campaign', $args['limit'] ?? 10, $args['offset'] ?? 0),
+'analyticsCountries'  => static fn (array $args): array => $reader->countries($from, $to, $args['limit'] ?? 10),
+'analyticsEvents'     => static fn (array $args): array => $reader->events($from, $to, $args['limit'] ?? 10, $args['offset'] ?? 0),
+'analyticsEventProperties' => static fn (array $args): array => $reader->eventProperties($from, $to, $args['name'], $args['limit'] ?? 10, $args['offset'] ?? 0),
+'analyticsAvailability' => static fn (array $args): array => $reader->availability(),
+```
+
+Here `$reader`, `$from` and `$to` come from the same three lines as in the first resolver. An
+export is a file, not a field: use the REST route or `analytics:export`.
+
 The reader does not check who asks: the resolver does, as above.
 
 ## In Folio
@@ -442,6 +521,14 @@ Schema 2 stores entry pages, exit pages and devices; schema 3 stores duration, b
 "Why suspected" groups. Both are made by `preflow migrate`. Migrating rebuilds the final days that still
 have raw rows, so they get the new data. Older days, whose raw rows are gone, have no duration, bounce or
 Why-suspected data and stay without it.
+
+## Never put personal data in event properties
+
+An event's properties are stored as they are and shown to everyone who reads the stats. Put in a
+plan name, a form's name or a button's label; never an email address, a name, an account number or
+anything else that points at a person. The analytics promise (nothing about a person is stored) is
+kept only if the app keeps it, and the export writes every property value out in a file that
+travels. At most five properties of at most 200 characters are kept; anything else drops the event.
 
 ## Permissions
 

@@ -109,6 +109,7 @@ final class AnalyticsServiceProvider extends ServiceProvider
         $container->singleton(AnalyticsReader::class, static fn (Container $c): AnalyticsReader => new AnalyticsReader(
             $c->get(AnalyticsStore::class),
             self::timezone($c, $config),
+            $config->geo,
         ));
         // Always bound, so the app's code records events whether analytics is on or not (off: it does nothing).
         $container->singleton(AnalyticsEvents::class, static fn (Container $c): AnalyticsEvents => $config->enabled

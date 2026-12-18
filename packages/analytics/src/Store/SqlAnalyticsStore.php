@@ -44,7 +44,7 @@ use Preflow\Data\Transactions;
  *
  * @since 0.98.0
  */
-final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions, Countries, EventStore
+final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions, Countries, EventStore, Exports, Availability
 {
     /** Rows per multi-row INSERT. */
     private const int BATCH = 200;
@@ -70,6 +70,18 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
     /** The longest name analytics_dimension_days keeps (a referrer is cut to it). */
     private const int DIMENSION_NAME = 255;
+
+    /** Rows per read of an export: a table of any size passes through this many at a time. */
+    private const int EXPORT_BATCH = 100;
+
+    /** @var array<string, string> export table => the Dimensions name it lists */
+    private const array EXPORT_DIMENSIONS = [
+        'sources' => 'source', 'referrers' => 'referrer', 'utm_medium' => 'utm_medium', 'utm_campaign' => 'utm_campaign',
+        'utm_content' => 'utm_content', 'utm_term' => 'utm_term', 'countries' => 'country',
+    ];
+
+    /** @var array<string, string> export table => the devices() dimension it lists */
+    private const array EXPORT_DEVICES = ['devices' => 'device', 'browsers' => 'browser', 'os' => 'os'];
 
     /** The columns reclassify() writes: the class values, and with derived values those too. */
     private const string CLASS_UPDATE = 'class = ?, family = ?, agent_kind = ?, bot_name = ?, signals = ?';
@@ -830,6 +842,104 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                       WHERE {$where} AND h.class = 'visitor' AND h.kind <> 'not_found') v
                 WHERE v.n = 1 AND v.name IS NOT NULL
                 GROUP BY v.day, {$name}";
+    }
+
+    public function exportRows(string $table, string $from, string $to): \Generator
+    {
+        if (!isset(Exports::COLUMNS[$table])) {
+            throw new \InvalidArgumentException(sprintf('table must be one of %s; "%s" is not.', implode(', ', array_keys(Exports::COLUMNS)), $table));
+        }
+        if ($table === 'days') {
+            // At most one row per day and class, a period being at most a year or so.
+            foreach ($this->days($from, $to) as $day) {
+                foreach (self::CLASSES as $class) {
+                    yield ['day' => $day->day, 'class' => $class, 'visitors' => $day->visitors[$class] ?? 0, 'visits' => $day->visits[$class] ?? 0, 'page_views' => $day->pageViews[$class] ?? 0, 'provisional' => $day->final ? 0 : 1];
+                }
+            }
+        } elseif ($table === 'pages') {
+            yield from $this->exportPaged(fn (int $limit, int $offset): array => array_map(
+                static fn (PageRow $r): array => ['host' => $r->host, 'path' => $r->path, 'views' => $r->views, 'visitors' => $r->visitors],
+                $this->pages($from, $to, 'visitor', null, $limit, $offset),
+            ));
+        } elseif ($table === 'entry_pages' || $table === 'exit_pages') {
+            yield from $this->exportPaged(fn (int $limit, int $offset): array => $this->visitPages($from, $to, $table === 'entry_pages' ? 'entry' : 'exit', $limit, $offset));
+        } elseif (isset(self::EXPORT_DIMENSIONS[$table])) {
+            yield from $this->exportPaged(fn (int $limit, int $offset): array => $this->dimension($from, $to, self::EXPORT_DIMENSIONS[$table], $limit, $offset));
+        } elseif (isset(self::EXPORT_DEVICES[$table])) {
+            // The distinct names of one client dimension (browsers, systems): a short list, read at once.
+            yield from $this->devices($from, $to, self::EXPORT_DEVICES[$table], PHP_INT_MAX);
+        } elseif ($table === 'events') {
+            yield from $this->exportPaged(fn (int $limit, int $offset): array => $this->events($from, $to, $limit, $offset));
+        } elseif ($table === 'event_properties') {
+            // Per event name; the properties of one name (a handful of keys, each with its values) are read together.
+            foreach ($this->exportPaged(fn (int $limit, int $offset): array => $this->events($from, $to, $limit, $offset)) as $event) {
+                foreach ($this->eventProperties($from, $to, $event['name'], PHP_INT_MAX, 0) as $row) {
+                    yield ['name' => $event['name'], 'property' => $row['property'], 'value' => $row['value'], 'count' => $row['count'], 'visitors' => $row['visitors']];
+                }
+            }
+        } elseif ($table === 'ai') {
+            foreach ($this->agents($from, $to) as $agent) {
+                yield ['family' => $agent->family, 'kind' => $agent->kind, 'requests' => $agent->requests];
+            }
+        } else {
+            foreach ($this->bots($from, $to, PHP_INT_MAX) as $bot) {
+                yield ['name' => $bot->name, 'requests' => $bot->requests];
+            }
+        }
+    }
+
+    /**
+     * Every row of a list a batch at a time: $page(limit, offset) answers a batch in the list's
+     * stable order (ties broken by name), and a short batch ends it.
+     *
+     * @template T of array
+     * @param \Closure(int, int): list<T> $page
+     * @return \Generator<int, T>
+     */
+    private function exportPaged(\Closure $page): \Generator
+    {
+        for ($offset = 0;; $offset += self::EXPORT_BATCH) {
+            $rows = $page(self::EXPORT_BATCH, $offset);
+            yield from $rows;
+            if (count($rows) < self::EXPORT_BATCH) {
+                return;
+            }
+        }
+    }
+
+    public function hasCountryRanges(): bool
+    {
+        return $this->db->rawQuery('SELECT 1 AS found FROM analytics_networks WHERE source = ? LIMIT 1', [self::COUNTRY_SOURCE]) !== [];
+    }
+
+    public function firstCountryDay(): ?string
+    {
+        // Final days keep their country totals; the open days are read from the raw rows (none is final there).
+        return self::earliest(
+            $this->db->rawQuery("SELECT MIN(day) AS d FROM analytics_dimension_days WHERE dimension = 'country' AND name <> 'unknown'"),
+            $this->db->rawQuery("SELECT MIN(day) AS d FROM analytics_hits WHERE country IS NOT NULL AND country <> '' AND class = 'visitor' AND kind <> 'not_found' AND day IN (SELECT day FROM analytics_days WHERE is_final = 0)"),
+        );
+    }
+
+    public function firstEventDay(): ?string
+    {
+        return self::earliest(
+            $this->db->rawQuery('SELECT MIN(day) AS d FROM analytics_event_days'),
+            $this->db->rawQuery("SELECT MIN(day) AS d FROM analytics_events WHERE class = 'visitor' AND day IN (SELECT day FROM analytics_days WHERE is_final = 0)"),
+        );
+    }
+
+    /** @param list<array<string, mixed>> ...$results each one row with the day "d" or null */
+    private static function earliest(array ...$results): ?string
+    {
+        $days = [];
+        foreach ($results as $rows) {
+            if (isset($rows[0]['d']) && $rows[0]['d'] !== '') {
+                $days[] = (string) $rows[0]['d'];
+            }
+        }
+
+        return $days === [] ? null : min($days);
     }
 
     public function engagement(string $from, string $to): array
