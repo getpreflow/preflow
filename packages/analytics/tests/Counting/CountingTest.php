@@ -7,7 +7,9 @@ namespace Preflow\Analytics\Tests\Counting;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Preflow\Analytics\Lists\NetworkLists;
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\Countries;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
 use Preflow\Analytics\Tests\AnalyticsAppTestCase;
 use Preflow\Auth\Access\Access;
@@ -284,6 +286,40 @@ final class CountingTest extends AnalyticsAppTestCase
         $this->assertSame([null], array_values(array_unique(array_merge(array_column($hits, 'utm_content'), array_column($hits, 'utm_term')))));
         $this->assertSame([null], array_values(array_unique(array_column($hits, 'country'))), 'no country file: no country');
         $this->assertSame([], $this->warnings());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_counted_request_stores_its_country(): void
+    {
+        $this->counting();
+        $store = $this->app()->container()->get(AnalyticsStore::class);
+        $this->assertInstanceOf(Countries::class, $store);
+        $store->replaceCountries([
+            ['start_hex' => NetworkLists::hex('192.0.2.0'), 'end_hex' => NetworkLists::hex('192.0.2.255'), 'code' => 'CH'],
+            ['start_hex' => NetworkLists::hex('198.51.100.0'), 'end_hex' => NetworkLists::hex('198.51.100.255'), 'code' => 'DE'],
+        ]);
+
+        $this->get('/about', ip: '192.0.2.9');
+        $this->get('/about', ip: '198.51.100.9');
+        $this->get('/about', ip: '203.0.113.9');
+
+        $this->assertSame(['CH', 'DE', null], array_column($this->hits(), 'country'));
+        $this->assertSame([], $this->warnings());
+    }
+
+    #[RunInSeparateProcess]
+    public function test_geo_off_stores_no_country(): void
+    {
+        $this->counting(['geo' => false]);
+        $store = $this->app()->container()->get(AnalyticsStore::class);
+        $this->assertInstanceOf(Countries::class, $store);
+        $store->replaceCountries([
+            ['start_hex' => NetworkLists::hex('192.0.2.0'), 'end_hex' => NetworkLists::hex('192.0.2.255'), 'code' => 'CH'],
+        ]);
+
+        $this->get('/about', ip: '192.0.2.9');
+
+        $this->assertSame([null], array_column($this->hits(), 'country'));
     }
 
     /** @param list<string>|null $sessionPaths session.paths: where a new session starts (null: every request) */

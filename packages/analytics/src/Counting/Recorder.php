@@ -10,6 +10,7 @@ use Preflow\Analytics\Hit;
 use Preflow\Analytics\Sources\SourceGroups;
 use Preflow\Analytics\Sources\Sources;
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\Countries;
 use Preflow\Analytics\Store\DayIsFinal;
 use Preflow\Auth\Access\Access;
 use Preflow\Auth\AuthManager;
@@ -23,12 +24,12 @@ use Preflow\Core\Http\ClientIp;
  *    nobody is signed in, so nobody is left out;
  * 2. works out the day (the date in the analytics timezone), the day's visitor hash
  *    (hash_hmac of the client's network and user agent, keyed with the day's salt and the site's
- *    origin, never the request's host), the network the address belongs to, the class, and
+ *    origin, never the request's host), the network the address belongs to, its country (geo on and a country list imported), the class, and
  *    where it came from (Sources: utm_source, ref or the referrer's host, and the campaign);
  * 3. stores it (AnalyticsStore::record()). A request timed on a day that is already final is
  *    skipped quietly (DayIsFinal): final totals never change.
  *
- * The address is used here and dropped: only the hash and the network's name and ASN are stored.
+ * The address is used here and dropped: only the hash, the network's name and ASN and the country's two letters are stored.
  * Nothing it does can reach the response: when the store has no tables yet it skips, warning
  * once; any other failure is logged as one warning that names the exception's class only, since
  * a driver's message may quote the address it was given.
@@ -87,6 +88,7 @@ final class Recorder
                 $this->store->salt($day) . "\n" . $this->siteUrl,
             ), 0, 32);
             $network = $ip === null ? null : $this->store->network(self::hex($ip));
+            $country = $ip !== null && $this->config->geo && $this->store instanceof Countries ? $this->store->country(self::hex($ip)) : null;
             $class = $this->classifier->classify(
                 $fields['userAgent'],
                 ['accept' => $fields['accept'], 'accept-language' => $fields['acceptLanguage']],
@@ -123,6 +125,7 @@ final class Recorder
                 utmCampaign: $source['utm_campaign'],
                 utmContent: $source['utm_content'],
                 utmTerm: $source['utm_term'],
+                country: $country,
             ));
         } catch (DayIsFinal) {
             // A request timed on a day already final (a slow request, a clock step back): its

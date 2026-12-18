@@ -23,6 +23,8 @@ use Preflow\Analytics\Behaviour\BehaviourConfig;
  * - datacenter_names ([]): more network names that mark a datacenter.
  * - source_groups ([]): more hosts counted under one source name, ['host' => 'Name'] (exact host
  *   without "www."); merged over the shipped groups such as Google, Bing, LinkedIn (since 0.107.0).
+ * - geo (true): look up each visitor's country from the DB-IP country list that analytics:lists
+ *   downloads (since 0.107.0). Off, nothing is downloaded or looked up and the country stays empty.
  * - script (false): the optional page script that reports time on page and engagement
  *   (analytics_script() in a layout; since 0.106.0). Off, it prints nothing and has no route.
  * - behaviour (see BehaviourConfig): thresholds of the behaviour checks that move visitor rows to
@@ -54,6 +56,7 @@ final readonly class AnalyticsConfig
         public bool $script = false,
         public array $sourceGroups = [],
         public BehaviourConfig $behaviour = new BehaviourConfig(),
+        public bool $geo = true,
     ) {
     }
 
@@ -104,6 +107,7 @@ final readonly class AnalyticsConfig
             script: self::bool($config, 'script', false),
             sourceGroups: $sourceGroups,
             behaviour: BehaviourConfig::from($config['behaviour'] ?? null),
+            geo: self::bool($config, 'geo', true),
         );
     }
 

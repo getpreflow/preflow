@@ -37,7 +37,7 @@ use Preflow\Data\Transactions;
  *
  * @since 0.98.0
  */
-final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions
+final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions, Countries
 {
     /** Rows per multi-row INSERT. */
     private const int BATCH = 200;
@@ -71,6 +71,9 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
     /** The source a list is staged under while it is split into disjoint segments. */
     private const string STAGING = '~import:';
+
+    /** The source of the country ranges in analytics_networks: never listed in network_sources, so network() skips it. */
+    private const string COUNTRY_SOURCE = 'dbip-country';
 
     private const array NETWORK_COLUMNS = ['source', 'seq', 'start_hex', 'end_hex', 'asn', 'name', 'datacenter', 'width_hex'];
 
@@ -171,7 +174,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 self::cutOrNull($hit->browser, 64), self::cutOrNull($hit->os, 64), self::cutOrNull($hit->device, 64),
                 $hit->sameSiteReferrer === null ? null : (int) $hit->sameSiteReferrer, (int) $hit->script,
                 self::cutOrNull($hit->source, self::SOURCE), self::cutOrNull($hit->utmMedium, self::SOURCE), self::cutOrNull($hit->utmCampaign, self::SOURCE),
-                self::cutOrNull($hit->utmContent, self::SOURCE), self::cutOrNull($hit->utmTerm, self::SOURCE), self::country($hit->country),
+                self::cutOrNull($hit->utmContent, self::SOURCE), self::cutOrNull($hit->utmTerm, self::SOURCE), self::countryCode($hit->country),
             ]]);
 
             $notFound = !$pageView && $hit->class === 'visitor' ? 1 : 0;
@@ -258,8 +261,57 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         if ($source === '' || strlen($source) > 24) {
             throw new \InvalidArgumentException('A network source is named in 1 to 24 characters.');
         }
+        if ($source === self::COUNTRY_SOURCE) {
+            throw new \InvalidArgumentException('The source "' . self::COUNTRY_SOURCE . '" holds the country ranges (replaceCountries()).');
+        }
+
+        return $this->importRanges($source, $ranges, true);
+    }
+
+    public function replaceCountries(iterable $ranges): int
+    {
+        $named = static function () use ($ranges): \Generator {
+            foreach ($ranges as $range) {
+                $code = self::countryCode($range['code']);
+                if ($code !== null && $code !== 'ZZ') {
+                    yield ['start_hex' => $range['start_hex'], 'end_hex' => $range['end_hex'], 'asn' => null, 'name' => $code, 'datacenter' => false];
+                }
+            }
+        };
+
+        return $this->importRanges(self::COUNTRY_SOURCE, $named(), false);
+    }
+
+    public function country(string $ipHex): ?string
+    {
+        $ip = strtolower($ipHex);
+        if (!self::isHex($ip)) {
+            throw new \InvalidArgumentException('country() takes an address as 32 hex characters.');
+        }
+        // As network(): the address must never reach a query log.
+        $lookup = fn (): array => $this->db->rawQuery(
+            'SELECT end_hex, name FROM analytics_networks WHERE source = ? AND start_hex <= ? ORDER BY start_hex DESC LIMIT 1',
+            [self::COUNTRY_SOURCE, $ip],
+        );
+        $rows = $this->db instanceof QuietQueries ? $this->db->quietly($lookup) : $lookup();
+        if ($rows === [] || strcmp((string) $rows[0]['end_hex'], $ip) < 0) {
+            return null;
+        }
+
+        return self::countryCode((string) $rows[0]['name']);
+    }
+
+    /**
+     * Stages $ranges under their own source, stores them split into disjoint segments and drops
+     * the staging rows, in one transaction. $listed: the source is a network source that
+     * network() reads (the country source is not).
+     *
+     * @param iterable<array{start_hex: string, end_hex: string, asn: ?int, name: string, datacenter: bool}> $ranges
+     */
+    private function importRanges(string $source, iterable $ranges, bool $listed): int
+    {
         $staging = self::STAGING . $source;
-        $run = function () use ($source, $staging, $ranges): int {
+        $run = function () use ($source, $staging, $ranges, $listed): int {
             // 1. The list as given, under a staging source.
             $this->db->execute('DELETE FROM analytics_networks WHERE source = ? OR source = ?', [$source, $staging]);
             $batch = [];
@@ -294,12 +346,14 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             }
             $this->db->execute('DELETE FROM analytics_networks WHERE source = ?', [$staging]);
 
-            $sources = array_values(array_diff($this->sources(), [$source]));
-            if ($count > 0) {
-                $sources[] = $source;
-                sort($sources);
+            if ($listed) {
+                $sources = array_values(array_diff($this->sources(), [$source]));
+                if ($count > 0) {
+                    $sources[] = $source;
+                    sort($sources);
+                }
+                $this->add('analytics_meta', 'network_sources', [], ['value' => json_encode($sources, JSON_THROW_ON_ERROR)], replace: true, idColumn: 'name');
             }
-            $this->add('analytics_meta', 'network_sources', [], ['value' => json_encode($sources, JSON_THROW_ON_ERROR)], replace: true, idColumn: 'name');
 
             return $count;
         };
@@ -878,7 +932,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     }
 
     /** A two-letter country code in capitals, or null for anything else. */
-    private static function country(?string $code): ?string
+    private static function countryCode(?string $code): ?string
     {
         if ($code === null) {
             return null;

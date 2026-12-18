@@ -51,8 +51,10 @@ final class SqlAnalyticsStoreTest extends TestCase
         Schema::ensure($db);
         $store = new SqlAnalyticsStore($db);
         $store->replaceNetworks('asn', [['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64500, 'name' => 'Example', 'datacenter' => false]]);
+        $store->replaceCountries([['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'code' => 'CH']]);
         $ip = self::ipHex('192.0.2.77');
 
+        $this->assertSame('CH', $store->country($ip));
         $this->assertSame('Example', $store->network($ip)['name'] ?? null);
         $this->assertNull($store->network(self::ipHex('203.0.113.9')));
 

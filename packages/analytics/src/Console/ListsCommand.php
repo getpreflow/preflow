@@ -13,7 +13,8 @@ use Preflow\DevTools\Command\CommandInterface;
 
 /**
  * analytics:lists: downloads the network lists into lists_dir and imports them (NetworkLists):
- * DB-IP's ASN list and the AWS, Google Cloud, Oracle and DigitalOcean ranges. A source that
+ * DB-IP's ASN and country lists (the country list unless config geo is off), the AWS, Google Cloud,
+ * Oracle and DigitalOcean ranges and the referrer spam list (saved as a file). A source that
  * fails keeps its last import and says why; the command exits 1 only when every source failed.
  * Run it monthly from cron, for instance:
  *
@@ -40,7 +41,7 @@ final class ListsCommand implements CommandInterface
 
     public function getDescription(): string
     {
-        return 'Download and import the network lists (DB-IP ASN and the cloud ranges) that mark datacenters';
+        return 'Download and import the network lists (DB-IP ASN and countries, the cloud ranges) and the referrer spam list';
     }
 
     public function execute(array $args): int
@@ -53,7 +54,7 @@ final class ListsCommand implements CommandInterface
 
                 return 1;
             }
-            $lists = new NetworkLists($container->get(AnalyticsStore::class), $config->listsDir, $config->datacenterNames, $this->fetch);
+            $lists = new NetworkLists($container->get(AnalyticsStore::class), $config->listsDir, $config->datacenterNames, $this->fetch, $config->geo);
             $results = $lists->update(Contexts::clock()->now());
         } catch (\Throwable $e) {
             echo 'analytics:lists failed: ' . $e->getMessage() . "\n";
@@ -65,7 +66,12 @@ final class ListsCommand implements CommandInterface
         foreach ($results as $result) {
             if ($result['ok']) {
                 $ok++;
-                printf("%-13s %d range(s) imported from %s\n", $result['source'], $result['segments'], $result['detail']);
+                printf(
+                    $result['source'] === 'referrer-spam' ? "%-13s %d host(s) saved from %s\n" : "%-13s %d range(s) imported from %s\n",
+                    $result['source'],
+                    $result['segments'],
+                    $result['detail'],
+                );
             } else {
                 printf("%-13s failed: %s It keeps its last import.\n", $result['source'], $result['detail']);
             }

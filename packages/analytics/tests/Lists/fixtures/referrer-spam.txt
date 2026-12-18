@@ -1,0 +1,4 @@
+# a public list of referrer spam hosts
+spam.example
+Buy-Links.example
+

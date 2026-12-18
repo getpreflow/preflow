@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Preflow\Analytics\Lists;
 
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\Countries;
 
 /**
  * The network lists analytics:lists downloads into lists_dir and imports into the store
@@ -13,13 +14,19 @@ use Preflow\Analytics\Store\AnalyticsStore;
  * - dbip-asn: DB-IP's free ASN list (CSV, monthly: this month's file, or last month's while this
  *   month's is not out yet). A range is a datacenter when its name matches a datacenter name
  *   (DatacenterNames: the shipped names plus the site's datacenter_names);
+ * - dbip-country (geo on, the store keeps countries: Store\Countries): DB-IP's free country list,
+ *   the same monthly file scheme; each range is a country's two letters, kept apart from the
+ *   networks;
  * - aws, google-cloud, oracle-cloud, digitalocean: the clouds' published ranges, each a
- *   datacenter, named after the cloud.
+ *   datacenter, named after the cloud;
+ * - referrer-spam: a public list of hosts that fake a referrer, saved as referrer-spam.txt for
+ *   the classifier (ReferrerSpam). It is only a file: nothing is imported, and a download that
+ *   holds no host leaves the last file as it was.
  *
  * Each source is downloaded, kept as a file in lists_dir and imported, on its own: a source that
  * fails to download, or whose file has no range in it, keeps its last import and its last file,
  * and the result says why. A download is held in memory once (the largest, DB-IP's, is a few
- * megabytes compressed). The DB-IP list is parsed from the file a line at a time; a cloud's list
+ * megabytes compressed). The DB-IP lists are parsed from the file a line at a time; a cloud's list
  * (well under a megabyte) is read whole. Importing takes the ranges one at a time either way. HTTP goes through the $fetch closure (url → body; it throws on a
  * failure, with the HTTP status as the code), so tests never reach the network; get() is the
  * production fetch.
@@ -30,6 +37,12 @@ final class NetworkLists
 {
     /** The DB-IP list's URL; %s is the month (YYYY-MM). */
     public const string DBIP_URL = 'https://download.db-ip.com/free/dbip-asn-lite-%s.csv.gz';
+
+    /** The DB-IP country list's URL; %s is the month (YYYY-MM). */
+    public const string DBIP_COUNTRY_URL = 'https://download.db-ip.com/free/dbip-country-lite-%s.csv.gz';
+
+    /** The referrer spam list (hosts, one per line). */
+    public const string SPAM_URL = 'https://raw.githubusercontent.com/matomo-org/referrer-spam-list/master/spammers.txt';
 
     /** The clouds' lists: source => [url, file in lists_dir, the name their ranges get]. */
     public const array CLOUDS = [
@@ -42,6 +55,11 @@ final class NetworkLists
     /** The file the DB-IP list is kept as. */
     private const string DBIP_FILE = 'dbip-asn-lite.csv.gz';
 
+    private const string COUNTRY_FILE = 'dbip-country-lite.csv.gz';
+
+    /** The file the classifier reads (Classify\ReferrerSpam::fromFile()). */
+    private const string SPAM_FILE = 'referrer-spam.txt';
+
     private readonly \Closure $fetch;
 
     private readonly DatacenterNames $datacenters;
@@ -49,12 +67,14 @@ final class NetworkLists
     /**
      * @param list<string> $datacenterNames the site's datacenter_names
      * @param (\Closure(string): string)|null $fetch url → body, throwing on a failure (default: get())
+     * @param bool $geo download and import the country list (config geo)
      */
     public function __construct(
         private readonly AnalyticsStore $store,
         private readonly string $dir,
         array $datacenterNames = [],
         ?\Closure $fetch = null,
+        private readonly bool $geo = true,
     ) {
         $this->fetch = $fetch ?? self::get(...);
         $this->datacenters = new DatacenterNames($datacenterNames);
@@ -69,30 +89,96 @@ final class NetworkLists
     {
         $month = $now->setTimezone(new \DateTimeZone('UTC'));
         $results = [];
-        $results[] = $this->source('dbip-asn', self::DBIP_FILE, function () use ($month): array {
-            $url = sprintf(self::DBIP_URL, $month->format('Y-m'));
-            try {
-                return [$url, ($this->fetch)($url)];
-            } catch (\Throwable $e) {
-                if ($e->getCode() !== 404) {
-                    throw $e;
-                }
-                // Not out yet this month: last month's.
-                $url = sprintf(self::DBIP_URL, $month->modify('first day of last month')->format('Y-m'));
-
-                return [$url, ($this->fetch)($url)];
-            }
-        }, fn (string $path): \Generator => $this->dbip($path));
+        $results[] = $this->source(
+            'dbip-asn',
+            self::DBIP_FILE,
+            fn (): array => $this->monthly(self::DBIP_URL, $month),
+            fn (string $path): \Generator => $this->dbip($path),
+            fn (\Generator $ranges): int => $this->store->replaceNetworks('dbip-asn', $ranges),
+        );
+        if ($this->geo && $this->store instanceof Countries) {
+            $countries = $this->store;
+            $results[] = $this->source(
+                'dbip-country',
+                self::COUNTRY_FILE,
+                fn (): array => $this->monthly(self::DBIP_COUNTRY_URL, $month),
+                fn (string $path): \Generator => $this->country($path),
+                static fn (\Generator $ranges): int => $countries->replaceCountries($ranges),
+            );
+        }
         foreach (self::CLOUDS as $source => [$url, $file, $name]) {
             $results[] = $this->source(
                 $source,
                 $file,
                 fn (): array => [$url, ($this->fetch)($url)],
                 static fn (string $path): \Generator => self::cloud($path, $name, str_ends_with($file, '.json')),
+                fn (\Generator $ranges): int => $this->store->replaceNetworks($source, $ranges),
             );
         }
+        $results[] = $this->spam();
 
         return $results;
+    }
+
+    /**
+     * A monthly DB-IP file: this month's, or last month's while this month's is not out yet.
+     *
+     * @return array{string, string} [url, body]
+     */
+    private function monthly(string $pattern, \DateTimeImmutable $month): array
+    {
+        $url = sprintf($pattern, $month->format('Y-m'));
+        try {
+            return [$url, ($this->fetch)($url)];
+        } catch (\Throwable $e) {
+            if ($e->getCode() !== 404) {
+                throw $e;
+            }
+            $url = sprintf($pattern, $month->modify('first day of last month')->format('Y-m'));
+
+            return [$url, ($this->fetch)($url)];
+        }
+    }
+
+    /**
+     * The referrer spam list into lists_dir: the file only. It is kept when it holds a host
+     * (segments is the number of hosts); a download without one leaves the last file.
+     *
+     * @return array{source: string, ok: bool, segments: int, detail: string}
+     */
+    private function spam(): array
+    {
+        $part = $this->dir . '/' . self::SPAM_FILE . '.part';
+        try {
+            $body = ($this->fetch)(self::SPAM_URL);
+            $hosts = 0;
+            foreach (preg_split('/\R/', $body) ?: [] as $line) {
+                $line = trim($line);
+                if ($line !== '' && !str_starts_with($line, '#') && preg_match('/^[a-z0-9.-]+$/i', $line) === 1) {
+                    $hosts++;
+                }
+            }
+            if ($hosts === 0) {
+                throw new \RuntimeException(self::SPAM_URL . ' held no host.');
+            }
+            if (!is_dir($this->dir) && !@mkdir($this->dir, 0775, true) && !is_dir($this->dir)) {
+                throw new \RuntimeException("lists_dir {$this->dir} could not be created.");
+            }
+            if (@file_put_contents($part, $body) === false) {
+                throw new \RuntimeException("{$part} could not be written.");
+            }
+            if (!@rename($part, $this->dir . '/' . self::SPAM_FILE)) {
+                throw new \RuntimeException(self::SPAM_FILE . " could not be replaced in {$this->dir}.");
+            }
+
+            return ['source' => 'referrer-spam', 'ok' => true, 'segments' => $hosts, 'detail' => self::SPAM_URL];
+        } catch (\Throwable $e) {
+            if (is_file($part)) {
+                @unlink($part);
+            }
+
+            return ['source' => 'referrer-spam', 'ok' => false, 'segments' => 0, 'detail' => $e->getMessage()];
+        }
     }
 
     /** An address as the 32 hex characters of its 16 bytes (IPv4 as IPv4-mapped IPv6); null if it is none. */
@@ -177,10 +263,11 @@ final class NetworkLists
      * the store and the last file stay as they were.
      *
      * @param \Closure(): array{string, string} $download [url, body]
-     * @param \Closure(string): \Generator<int, array{start_hex: string, end_hex: string, asn: ?int, name: string, datacenter: bool}> $parse
+     * @param \Closure(string): \Generator<int, array<string, mixed>> $parse the file's ranges, one at a time
+     * @param \Closure(\Generator): int $import stores them, returns the count
      * @return array{source: string, ok: bool, segments: int, detail: string}
      */
-    private function source(string $source, string $file, \Closure $download, \Closure $parse): array
+    private function source(string $source, string $file, \Closure $download, \Closure $parse, \Closure $import): array
     {
         $part = $this->dir . '/' . $file . '.part';
         try {
@@ -195,7 +282,7 @@ final class NetworkLists
             if (!$ranges->valid()) {
                 throw new \RuntimeException("{$url} held no network range.");
             }
-            $segments = $this->store->replaceNetworks($source, $ranges);
+            $segments = $import($ranges);
             if (!@rename($part, $this->dir . '/' . $file)) {
                 // Imported; only the copy kept for the next run is the old one.
                 @unlink($part);
@@ -243,6 +330,35 @@ final class NetworkLists
                     'name' => $name === '' ? ($asn !== null ? 'AS' . $asn : 'unknown') : $name,
                     'datacenter' => $this->datacenters->matches($name),
                 ];
+            }
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * DB-IP's country CSV (gzip): start, end, country code. Lines that are no range are passed over.
+     *
+     * @return \Generator<int, array{start_hex: string, end_hex: string, code: string}>
+     */
+    private function country(string $path): \Generator
+    {
+        $handle = @fopen('compress.zlib://' . $path, 'r');
+        if ($handle === false) {
+            throw new \RuntimeException('The DB-IP country file could not be opened.');
+        }
+        try {
+            while (($row = fgetcsv($handle, null, ',', '"', '')) !== false) {
+                if (count($row) < 3 || !is_string($row[0]) || !is_string($row[1]) || !is_string($row[2])) {
+                    continue;
+                }
+                $start = self::hex($row[0]);
+                $end = self::hex($row[1]);
+                $code = strtoupper(trim($row[2]));
+                if ($start === null || $end === null || strcmp($start, $end) > 0 || preg_match('/^[A-Z]{2}$/', $code) !== 1) {
+                    continue;
+                }
+                yield ['start_hex' => $start, 'end_hex' => $end, 'code' => $code];
             }
         } finally {
             fclose($handle);

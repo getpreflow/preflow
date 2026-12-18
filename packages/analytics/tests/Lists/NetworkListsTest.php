@@ -8,6 +8,7 @@ use Preflow\Analytics\Console\ListsCommand;
 use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\Lists\NetworkLists;
 use Preflow\Analytics\Store\AnalyticsStore;
+use Preflow\Analytics\Store\Countries;
 use Preflow\Analytics\Tests\AnalyticsAppTestCase;
 use Preflow\Core\Application;
 
@@ -33,8 +34,8 @@ final class NetworkListsTest extends AnalyticsAppTestCase
 
         $this->assertContains('https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz', $this->fetched);
         $this->assertContains('https://download.db-ip.com/free/dbip-asn-lite-2026-11.csv.gz', $this->fetched);
-        $this->assertSame(['dbip-asn', 'aws', 'google-cloud', 'oracle-cloud', 'digitalocean'], array_column($results, 'source'));
-        $this->assertSame([true, true, true, true, true], array_column($results, 'ok'), json_encode($results, JSON_THROW_ON_ERROR));
+        $this->assertSame(['dbip-asn', 'dbip-country', 'aws', 'google-cloud', 'oracle-cloud', 'digitalocean', 'referrer-spam'], array_column($results, 'source'));
+        $this->assertSame([true, true, true, true, true, true, true], array_column($results, 'ok'), json_encode($results, JSON_THROW_ON_ERROR));
         $this->assertFileExists($this->dir . '/storage/analytics/lists/dbip-asn-lite.csv.gz');
         $this->assertFileExists($this->dir . '/storage/analytics/lists/aws.json');
 
@@ -100,6 +101,9 @@ final class NetworkListsTest extends AnalyticsAppTestCase
         [$code, $out] = $this->command(fail: array_fill_keys([
             'https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz',
             'https://download.db-ip.com/free/dbip-asn-lite-2026-11.csv.gz',
+            'https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz',
+            'https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz',
+            'https://raw.githubusercontent.com/matomo-org/referrer-spam-list/master/spammers.txt',
             'https://ip-ranges.amazonaws.com/ip-ranges.json',
             'https://www.gstatic.com/ipranges/cloud.json',
             'https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json',
@@ -127,19 +131,123 @@ final class NetworkListsTest extends AnalyticsAppTestCase
         $this->assertFileDoesNotExist($dir . '/aws.json.part', 'no part file is left');
     }
 
+    public function test_country_ranges_import_and_lookup(): void
+    {
+        $this->migrate();
+        $results = $this->lists()->update(new \DateTimeImmutable('2026-12-01 03:00:00', new \DateTimeZone('UTC')));
+
+        $this->assertContains('https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz', $this->fetched);
+        $country = array_values(array_filter($results, static fn (array $r): bool => $r['source'] === 'dbip-country'))[0];
+        $this->assertTrue($country['ok'], json_encode($country, JSON_THROW_ON_ERROR));
+        $this->assertSame(3, $country['segments'], 'ZZ and the line that is no range are left out');
+        $this->assertFileExists($this->dir . '/storage/analytics/lists/dbip-country-lite.csv.gz');
+
+        $this->assertSame('CH', $this->country('192.0.2.77'));
+        $this->assertSame('DE', $this->country('198.51.100.255'));
+        $this->assertSame('US', $this->country('2001:db8:1234::9'));
+        $this->assertNull($this->country('203.0.113.5'), 'ZZ is no country');
+        $this->assertNull($this->country('192.0.3.1'));
+        $this->assertNull($this->country('2001:db9::1'));
+    }
+
+    public function test_country_ranges_never_answer_network(): void
+    {
+        $this->migrate();
+        $store = $this->app()->container()->get(AnalyticsStore::class);
+        $this->assertInstanceOf(Countries::class, $store);
+        $store->replaceCountries([['start_hex' => NetworkLists::hex('192.0.2.0'), 'end_hex' => NetworkLists::hex('192.0.2.255'), 'code' => 'ch']]);
+
+        $this->assertSame('CH', $store->country(NetworkLists::hex('192.0.2.1')));
+        $this->assertNull($store->network(NetworkLists::hex('192.0.2.1')));
+
+        // Next to a real network list, and after it is replaced: still the network only.
+        $store->replaceNetworks('dbip-asn', [['start_hex' => NetworkLists::hex('192.0.2.0'), 'end_hex' => NetworkLists::hex('192.0.2.127'), 'asn' => 64500, 'name' => 'Example', 'datacenter' => false]]);
+        $this->assertSame('Example', $store->network(NetworkLists::hex('192.0.2.1'))['name'] ?? null);
+        $this->assertNull($store->network(NetworkLists::hex('192.0.2.200')), 'the country range is no network');
+        $this->assertSame('CH', $store->country(NetworkLists::hex('192.0.2.200')));
+        $this->assertSame(0, $store->replaceCountries([]));
+        $this->assertNull($store->country(NetworkLists::hex('192.0.2.1')));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $store->replaceNetworks('dbip-country', []);
+    }
+
+    public function test_geo_off_skips_country_download_and_lookup(): void
+    {
+        $this->analytics(['enabled' => true, 'geo' => false, 'timezone' => 'Europe/Zurich']);
+        $this->migrate();
+        $results = $this->lists(geo: false)->update(new \DateTimeImmutable('2026-12-01 03:00:00', new \DateTimeZone('UTC')));
+
+        $this->assertNotContains('dbip-country', array_column($results, 'source'));
+        $this->assertSame([], array_values(array_filter($this->fetched, static fn (string $u): bool => str_contains($u, 'country'))));
+        $this->assertFileDoesNotExist($this->dir . '/storage/analytics/lists/dbip-country-lite.csv.gz');
+        $this->assertFalse($this->app()->container()->get(\Preflow\Analytics\AnalyticsConfig::class)->geo);
+
+        [, $out] = $this->command();
+        $this->assertStringNotContainsString('dbip-country', $out);
+    }
+
+    public function test_spam_list_is_written_to_lists_dir(): void
+    {
+        $this->migrate();
+        [$code, $out] = $this->command();
+
+        $this->assertSame(0, $code, $out);
+        $this->assertMatchesRegularExpression('/referrer-spam\s+2 host\(s\) saved/', $out);
+        $this->assertMatchesRegularExpression('/dbip-country\s+3 range\(s\) imported/', $out);
+        $file = $this->dir . '/storage/analytics/lists/referrer-spam.txt';
+        $this->assertFileExists($file);
+        $this->assertFileDoesNotExist($file . '.part');
+        $spam = \Preflow\Analytics\Classify\ReferrerSpam::fromFile($file);
+        $this->assertTrue($spam->matches('www.spam.example/x') || $spam->matches('sub.spam.example/x'));
+        $this->assertTrue($spam->matches('buy-links.example/'));
+        $this->assertFalse($spam->matches('example.org/'));
+
+        // A download with no host keeps the last file.
+        [, $out] = $this->command(fail: ['https://raw.githubusercontent.com/matomo-org/referrer-spam-list/master/spammers.txt' => "# gone\n"]);
+        $this->assertMatchesRegularExpression('/referrer-spam\s+failed: .*held no host/', $out);
+        $this->assertStringContainsString('spam.example', (string) file_get_contents($file));
+    }
+
+    public function test_a_failing_source_does_not_stop_the_others(): void
+    {
+        $this->migrate();
+        [$code, $out] = $this->command(fail: [
+            'https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz' => new \RuntimeException('connection timed out'),
+            'https://raw.githubusercontent.com/matomo-org/referrer-spam-list/master/spammers.txt' => new \RuntimeException('offline'),
+        ]);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertMatchesRegularExpression('/dbip-country\s+failed: .*connection timed out/', $out);
+        $this->assertMatchesRegularExpression('/referrer-spam\s+failed: .*offline/', $out);
+        $this->assertMatchesRegularExpression('/aws\s+\d+ range\(s\) imported/', $out);
+        $this->assertSame('Example Telecom, Inc.', $this->network('198.51.100.7')['name'] ?? null);
+        $this->assertNull($this->country('192.0.2.77'));
+        $this->assertFileDoesNotExist($this->dir . '/storage/analytics/lists/referrer-spam.txt');
+    }
+
+    private function country(string $ip): ?string
+    {
+        $store = $this->app()->container()->get(AnalyticsStore::class);
+        $this->assertInstanceOf(Countries::class, $store);
+
+        return $store->country(NetworkLists::hex($ip));
+    }
+
     /** @return array{name: string, asn: ?int, datacenter: bool}|null */
     private function network(string $ip): ?array
     {
         return $this->app()->container()->get(AnalyticsStore::class)->network(NetworkLists::hex($ip));
     }
 
-    private function lists(): NetworkLists
+    private function lists(bool $geo = true): NetworkLists
     {
         return new NetworkLists(
             $this->app()->container()->get(AnalyticsStore::class),
             $this->dir . '/storage/analytics/lists',
             ['Example Hosting'],
             $this->fetch([]),
+            $geo,
         );
     }
 
@@ -171,6 +279,8 @@ final class NetworkListsTest extends AnalyticsAppTestCase
     {
         $files = [
             'https://download.db-ip.com/free/dbip-asn-lite-2026-11.csv.gz' => 'dbip-asn-lite.csv',
+            'https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz' => 'dbip-country-lite.csv',
+            'https://raw.githubusercontent.com/matomo-org/referrer-spam-list/master/spammers.txt' => 'referrer-spam.txt',
             'https://ip-ranges.amazonaws.com/ip-ranges.json' => 'aws.json',
             'https://www.gstatic.com/ipranges/cloud.json' => 'google-cloud.json',
             'https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json' => 'oracle.json',

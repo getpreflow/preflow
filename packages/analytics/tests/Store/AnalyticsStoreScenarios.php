@@ -15,6 +15,7 @@ use Preflow\Analytics\Hit;
 use Preflow\Analytics\Lists\DatacenterNames;
 use Preflow\Analytics\PageRow;
 use Preflow\Analytics\Sources\Sources;
+use Preflow\Analytics\Store\Countries;
 use Preflow\Analytics\Store\DayIsFinal;
 use Preflow\Analytics\Store\Dimensions;
 use Preflow\Analytics\Store\Schema;
@@ -341,6 +342,31 @@ trait AnalyticsStoreScenarios
         // A new import replaces that source's ranges only.
         $this->assertSame(0, $store->replaceNetworks('cloud', []));
         $this->assertSame(['name' => 'Example Hosting', 'asn' => 64500, 'datacenter' => false], $store->network(self::ipHex('192.0.2.10')));
+    }
+
+    public function test_country_ranges_replace_and_stay_apart_from_networks(): void
+    {
+        $store = $this->store();
+        $this->assertInstanceOf(Countries::class, $store);
+        $this->assertNull($store->country(self::ipHex('192.0.2.10')), 'no country list imported');
+
+        $this->assertSame(3, $store->replaceCountries([
+            ['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'code' => 'ch'],
+            ['start_hex' => self::ipHex('198.51.100.0'), 'end_hex' => self::ipHex('198.51.100.255'), 'code' => 'ZZ'],
+            ['start_hex' => self::ipHex('2001:db8::'), 'end_hex' => self::ipHex('2001:db8:ffff:ffff:ffff:ffff:ffff:ffff'), 'code' => 'US'],
+            ['start_hex' => self::ipHex('203.0.113.0'), 'end_hex' => self::ipHex('203.0.113.255'), 'code' => 'DEU'],
+            ['start_hex' => self::ipHex('203.0.114.0'), 'end_hex' => self::ipHex('203.0.114.255'), 'code' => 'DE'],
+        ]));
+        $this->assertSame('CH', $store->country(self::ipHex('192.0.2.10')));
+        $this->assertSame('US', $store->country(self::ipHex('2001:db8::1')));
+        $this->assertSame('DE', $store->country(self::ipHex('203.0.114.255')), 'the end is inside');
+        $this->assertNull($store->country(self::ipHex('198.51.100.1')), 'ZZ');
+        $this->assertNull($store->country(self::ipHex('203.0.113.1')), 'not two letters');
+        $this->assertNull($store->network(self::ipHex('192.0.2.10')), 'a country range is no network');
+
+        $this->assertSame(1, $store->replaceCountries([['start_hex' => self::ipHex('10.0.0.0'), 'end_hex' => self::ipHex('10.0.0.255'), 'code' => 'FR']]));
+        $this->assertNull($store->country(self::ipHex('192.0.2.10')), 'replaced');
+        $this->assertSame('FR', $store->country(self::ipHex('10.0.0.1')));
     }
 
     public function test_network_lookup_is_exact_past_many_nested_ranges(): void

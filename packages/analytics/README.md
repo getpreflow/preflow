@@ -221,7 +221,9 @@ its end plus 2 hours has passed. A date in the future comes back as a provisiona
 ## Networks, re-scoring and pruning
 
 - `preflow analytics:lists` downloads the network lists into `lists_dir` and imports them:
-  DB-IP's free ASN list (monthly) and the AWS, Google Cloud, Oracle and DigitalOcean ranges. A
+  DB-IP's free ASN list and country list (monthly; the country list only while `geo` is on), the
+  AWS, Google Cloud, Oracle and DigitalOcean ranges, and a public list of referrer spam hosts,
+  which is only saved as `referrer-spam.txt` (the classifier reads it). A
   network is a datacenter when it comes from a cloud list or its name matches a datacenter name
   (the shipped list plus `datacenter_names`). A source that fails keeps its last import. Run it
   monthly, at a quiet hour: each source is imported in one transaction, and on the default
@@ -251,6 +253,7 @@ Every key, with its default:
 | `lists_dir` | `'storage/analytics/lists'` | Where downloaded network lists are kept. |
 | `ai_agents` | `[]` | More AI agent tokens: `'Token' => ['family' => 'Name', 'kind' => 'crawler']` (or `'user'`). |
 | `datacenter_names` | `[]` | More network names that mark a datacenter. |
+| `geo` | `true` | Look up each visitor's country from DB-IP's country list (downloaded by `analytics:lists`). Off, nothing is downloaded or looked up. Only the two-letter country is stored, never the address. |
 | `script` | `false` | The optional page script that measures time on page, see below. |
 | `behaviour` | see below | Thresholds of the behaviour checks. `false` turns all of them off. |
 
@@ -424,7 +427,7 @@ something suspicious, and keeps no address, cookie or session that could follow 
 
 MIT.
 
-IP data by [DB-IP](https://db-ip.com): the DB-IP Lite ASN list, licensed CC BY 4.0. It is
+IP data by [DB-IP](https://db-ip.com): the DB-IP Lite ASN list and the DB-IP Lite Country list, licensed CC BY 4.0. It is
 downloaded by `analytics:lists`, not shipped.
 
 User agents are read with [matomo/device-detector](https://github.com/matomo-org/device-detector)
