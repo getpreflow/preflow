@@ -123,7 +123,7 @@ short signals (`ai:GPTBot`, `dd:Googlebot`, `hdr:no-lang`, ...), so a day can be
 |---|---|---|
 | `ai` | A **declared AI agent**: the user agent names itself as an AI crawler, or as an AI assistant fetching a page for a user. | `GPTBot`, `ClaudeBot`, `PerplexityBot` |
 | `bot` | A client that names itself as a bot or tool: a search engine, a monitor, an SEO tool, an automated browser, a chat link preview, an empty user agent. Also a request whose referrer is on the referrer spam list. | `Googlebot`, an uptime monitor, `HeadlessChrome`, a fake referrer |
-| `suspected` | Not declared, but unlikely to be a person: an outdated or forged browser, a request from a datacenter network, a missing `Accept` or `Accept-Language`, an HTTP library, a very short user agent. | an old IE user agent, a browser request from a cloud provider |
+| `suspected` | Not declared, but unlikely to be a person: an outdated or forged browser, a request from a datacenter network, a missing `Accept` or `Accept-Language`, a very short user agent. | an old IE user agent, a browser request from a cloud provider |
 | `visitor` | Everything else. | a browser |
 
 Only what a client says about itself makes it `ai` or `bot`. A browser that looks outdated or
