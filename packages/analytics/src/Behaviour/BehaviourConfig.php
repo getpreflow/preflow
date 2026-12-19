@@ -22,9 +22,9 @@ namespace Preflow\Analytics\Behaviour;
  *   visitor-days nothing else moved, those with one page view, no referrer, no campaign and no report
  *   back are counted per hour of the analytics timezone; an hour with at least `factor` times the day's
  *   median hourly count (over all 24 hours) and at least `min` of them moves them all. Off by default:
- *   on a real site it also moved real people (a shared link without a campaign brings many one-page
- *   visits in one hour), so a site turns it on knowingly, with `'burst' => []` (the starting values)
- *   or its own values, after a dry run.
+ *   on a real site's copy it moved 23 % of the visitor page views, mostly one crawler storm, but a
+ *   shared link without a campaign brings the same one-page visits in one hour, so a site turns it on
+ *   knowingly, with `'burst' => []` (the starting values) or its own values, after a dry run.
  *
  * @since 0.106.0 burst and the one-page no_script since 0.107.0
  */

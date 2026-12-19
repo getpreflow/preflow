@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-15 (v0.106.0)
+> Last updated: 2026-12-19 (v0.107.0)
 
 ## Current State
 
-**v0.106.0** — 13340 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.107.0** — 13461 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,26 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Analytics: sources, countries, events, CSV (v0.107.0, released 2026-12-19):** where visits come from, which country, what people did on the page, and every table as a CSV.
+  - **Why:** owners asked where their visitors come from and which campaign worked, and the numbers had no way out of the dashboard. A crawler that sends one page per request from home-internet addresses, with the script off, still counted as people.
+  - **Added (analytics):**
+    - Sources per visit, from its first page view: `utm_source`, then `ref`, then the referrer's host grouped by `source_groups` (search engines and social sites under one name), else `(direct)`. Campaigns from `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`. Finalisation works the sources out again with the current groups.
+    - Referrer spam: a request whose referrer is on the Matomo referrer spam list (public domain, downloaded by `analytics:lists`) is a bot named "referrer spam" (`ref:spam`).
+    - Countries (`geo`, on by default): the DB-IP country lite list (CC BY 4.0), downloaded by `analytics:lists`, gives a two-letter country per visitor-day; the address itself is never stored. IPv6 and unmatched addresses count as `unknown`.
+    - Events: `AnalyticsEvents::record($name, $properties)` from the app (any method, component actions, API handlers; at most 50 per request; a call that breaks the rules is dropped with one warning, never thrown), and from the page script: outbound link clicks (`outbound`, host and path, no query) and downloads (`download`, `download_extensions`). An event takes the class of its visitor-day.
+    - The page script moved to a neutral path, `script_path` (default `/--p`: `/--p/s.js` and `/--p/e`).
+    - Behaviour: `no_script` now moves a visitor-day from one page that printed the script and sent nothing back (only with the script on). `burst` (new, off by default, `'burst' => []` turns it on with factor 5 and min 20): in an hour with at least 5 times the day's median and at least 20 bare single views, those views become suspected. Off because on a real site's 19 days it moved 23 % of visitor page views (mostly one crawler storm), far above the 2 % gate.
+    - Reader: `sources()`, `referrers()`, `campaigns()`, `countries()`, `events()`, `eventProperties()`, `availability()`, `export()`, `EXPORT_COLUMNS`. REST: `/sources`, `/referrers`, `/campaigns`, `/countries`, `/events`, `/events/properties`, `/availability`, `/export/{table}.csv`. CLI: `analytics:export`. `Export\Csv` (formula guard) and `Export\CsvStream` (streamed PSR-7 body).
+    - Optional store interfaces `Dimensions`, `Countries`, `EventStore`, `Exports`, `Availability`; schema 4 (hit columns `source`, `utm_*`, `country`; tables `analytics_dimension_days`, `analytics_events`, `analytics_event_days`), migrated in place on SQLite and MySQL.
+  - **Added (folio):** Sources (Sources, Referrers, Campaigns), Countries and Events (Events, Outbound links, Downloads) panels, CSV links in each panel head and under the chart, "Not recorded before <date>" for older periods.
+  - **Fixed (media):** with ImageMagick 7.1.2 an image transparent all over got a black colour; transparency is now read before quantising.
+  - **Removed:** `ScriptRoutes::PREFIX`, `SCRIPT` and `EVENT`, and the `/--analytics/script.js` and `/--analytics/event` paths. Read the prefix from `AnalyticsConfig::$scriptPath`.
+  - **Constraints:** `preflow/folio` conflicts with `preflow/analytics` below `0.107.0`.
+  - **Upgrading:**
+    - `php preflow migrate` (schema 4), then `php preflow analytics:lists`, then `php preflow analytics:rescore <oldest kept day> <yesterday>` (dry-run first) to fill sources of the kept days.
+    - Until the rescore, older page views show source `(not recorded)`; countries and events start on the deploy day.
+    - With the script on, `no_script` may move people whose content blocker stops the script: dry-run first.
+  - **Follow-ups:** keyset paging for exports; `burst` per site after a dry run (owner's choice).
 - **Analytics: declared bots, the page script, behaviour scoring (v0.106.0, released 2026-12-15):** programs that say what they are count as bots, a day's visitors are checked for how they behave before the day is final, and an optional page script measures visit duration and bounce rate.
   - **Why:** a week's comparison with the access logs put the visitor numbers within 5 %, but crawlers that name their own page and plain HTTP libraries still landed in "suspected", and bots with real browser user agents on home-internet networks looked like people on every single request. Only how they behave over a day gives them away. Owners also asked for visit duration and bounce rate, which need the browser to report.
   - **Added (analytics):**
