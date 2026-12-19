@@ -121,17 +121,20 @@ final class ColorExtractor
         if ($image->getImageWidth() > self::SAMPLE || $image->getImageHeight() > self::SAMPLE) {
             $image->thumbnailImage(self::SAMPLE, self::SAMPLE, true);
         }
-        $image->quantizeImage(self::QUANTIZE, \Imagick::COLORSPACE_SRGB, 0, false, false);
         [$w, $h] = [$image->getImageWidth(), $image->getImageHeight()];
-        $pixels = $image->exportImagePixels(0, 0, $w, $h, 'RGBA', \Imagick::PIXEL_CHAR);
+        // Transparency is read before quantising: ImageMagick 7.1.2 makes the pixels of an image
+        // that is transparent all over opaque when it quantises it (same pixels, same order).
+        $alpha = $image->exportImagePixels(0, 0, $w, $h, 'A', \Imagick::PIXEL_CHAR);
+        $image->quantizeImage(self::QUANTIZE, \Imagick::COLORSPACE_SRGB, 0, false, false);
+        $pixels = $image->exportImagePixels(0, 0, $w, $h, 'RGB', \Imagick::PIXEL_CHAR);
         $image->clear();
 
         $counts = [];
-        for ($i = 0, $n = count($pixels); $i < $n; $i += 4) {
-            if ($pixels[$i + 3] < 128) {
+        for ($i = 0, $n = count($alpha); $i < $n; $i++) {
+            if ($alpha[$i] < 128) {
                 continue;
             }
-            $key = ($pixels[$i] << 16) | ($pixels[$i + 1] << 8) | $pixels[$i + 2];
+            $key = ($pixels[3 * $i] << 16) | ($pixels[3 * $i + 1] << 8) | $pixels[3 * $i + 2];
             $counts[$key] = ($counts[$key] ?? 0) + 1;
         }
         $points = [];
