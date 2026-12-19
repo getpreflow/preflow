@@ -226,15 +226,11 @@ final class Dashboard
 
     /**
      * The "Why suspected" rows: a group per row, only those with page views, with a meter width.
-     * A reader of an older analytics package has no suspectedReasons(): null, and the template shows no panel.
      *
-     * @return ?list<array{group: string, views: int, width: string}>
+     * @return list<array{group: string, views: int, width: string}>
      */
-    private function suspected(string $from, string $to): ?array
+    private function suspected(string $from, string $to): array
     {
-        if (!method_exists($this->reader, 'suspectedReasons')) {
-            return null;
-        }
         $rows = [];
         foreach ($this->reader->suspectedReasons($from, $to) as $group => $views) {
             if ($views > 0) {
@@ -242,7 +238,12 @@ final class Dashboard
             }
         }
 
-        return Panels::meter($rows, 'views');
+        $meters = [];
+        foreach (Panels::meter($rows, 'views') as $row) {
+            $meters[] = ['group' => (string) $row['group'], 'views' => (int) $row['views'], 'width' => (string) $row['width']];
+        }
+
+        return $meters;
     }
 
     /** @param array<string, mixed> $more what the reader answered, by name */

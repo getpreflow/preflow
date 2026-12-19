@@ -101,7 +101,11 @@ final class ScriptTokens
         if (!hash_equals($this->mac($payload), $mac)) {
             return null;
         }
-        $expiry = unpack('N', substr($payload, 16, 4))[1];
+        $unpacked = unpack('N', substr($payload, 16, 4));
+        if ($unpacked === false || !is_int($unpacked[1] ?? null)) {
+            return null;
+        }
+        $expiry = $unpacked[1];
         if ($expiry <= ($this->now)()) {
             return null;
         }

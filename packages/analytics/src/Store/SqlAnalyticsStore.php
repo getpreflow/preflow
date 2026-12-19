@@ -1064,7 +1064,11 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                          AND SUM(CASE WHEN h.left_ms IS NOT NULL THEN 1 ELSE 0 END) >= 1) v";
     }
 
-    /** The LIKE patterns of SignalGroups::GROUPS, in order, for signalGroupsSql(). @return list<string> */
+    /**
+     * The LIKE patterns of SignalGroups::GROUPS, in order, for signalGroupsSql().
+     *
+     * @return list<string>
+     */
     private function signalPatterns(): array
     {
         return array_values(array_map(static fn (string $fragment): string => '%' . $fragment . '%', SignalGroups::GROUPS));

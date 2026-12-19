@@ -201,7 +201,7 @@ final class AnalyticsReader
         if ($measured < 1) {
             return null;
         }
-        $visits = self::totals($days)['visitor']['visits'];
+        $visits = array_sum(array_map(static fn (DayTotals $day): int => $day->visits['visitor'] ?? 0, $days));
 
         return [
             'measured_visits' => $measured,
