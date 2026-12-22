@@ -13,6 +13,7 @@ use Preflow\Analytics\Events\EventRules;
 use Preflow\Analytics\Hit;
 use Preflow\Analytics\PageRow;
 use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\SystemClock;
 use Preflow\Data\ExclusiveWrites;
 use Preflow\Data\QuietQueries;
 use Preflow\Data\RunsSql;
@@ -529,6 +530,10 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         if ($source === self::COUNTRY_SOURCE) {
             throw new \InvalidArgumentException('The source "' . self::COUNTRY_SOURCE . '" holds the country ranges (replaceCountries()).');
         }
+        if (str_contains($source, '#') || str_starts_with($source, self::STAGING)) {
+            // The store names a list's generations "<source>#<n>" and stages them under "~…".
+            throw new \InvalidArgumentException('A network source is named without "#" and does not start with "' . self::STAGING . '": the store keeps its imports under such names.');
+        }
 
         return $this->importRanges($source, $ranges, true);
     }
@@ -586,9 +591,12 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
      * leaves its rows too, as a crash would), and one an import still running builds. The
      * running one has been overtaken: it never switches in. Only an import whose generation is
      * still the newest of its list at the switch switches it in; an overtaken one deletes its
-     * rows and claim and throws. So with two imports of a list at once, the one started last
+     * rows and claim and throws. A network list emptied by an import keeps that import's claim
+     * (switched out), so its number is never lost while no generation of the list is in use. So with two imports of a list at once, the one started last
      * wins, and a lookup answers from the old list or the newest one, whole. A claim stays until
-     * its rows are gone and, for one whose import may still run, CLAIM_EXPIRY has passed.
+     * its rows are gone and, for one whose import may still run, CLAIM_EXPIRY has passed (on the
+     * system clock). An import that throws deletes its own rows and claim before it rethrows; one
+     * that dies (a killed process) leaves them to the next import of the list.
      *
      * A list stored by 0.107.0 under its plain name is the generation in use until its first
      * re-import, which deletes it like any other.
@@ -606,7 +614,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                 [(string) $this->generationInUse($list, $listed), ...array_map(strval(...), array_keys($this->claims($list)))],
             );
             $generation = $list . '#' . (max($numbers) + 1);
-            $this->setMeta(self::CLAIM . $generation, (string) Contexts::clock()->now()->getTimestamp());
+            $this->setMeta(self::CLAIM . $generation, (string) self::systemTime());
 
             return $generation;
         });
@@ -622,43 +630,51 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             }
             $this->deleteSource(self::STAGING . $claimed);
             $this->deleteSource($claimed);
-            if ($value === self::SWITCHED_OUT || (int) $value < Contexts::clock()->now()->getTimestamp() - self::CLAIM_EXPIRY) {
+            if ($value === self::SWITCHED_OUT || (int) $value < self::systemTime() - self::CLAIM_EXPIRY) {
                 $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $claimed]);
             }
         }
 
-        // 3. The list as given, under the staging source.
-        $batch = [];
-        $seq = 0;
-        foreach ($ranges as $range) {
-            $start = strtolower($range['start_hex']);
-            $end = strtolower($range['end_hex']);
-            if (!self::isHex($start) || !self::isHex($end) || strcmp($start, $end) > 0) {
-                throw new \InvalidArgumentException("Network range {$seq} of {$list}: start_hex and end_hex are 32 hex characters, start first.");
+        // 3. and 4. On a failure (a broken download, a bad range) this import takes its own rows
+        // and claim away before it rethrows; one that dies leaves them to the next import.
+        try {
+            // 3. The list as given, under the staging source.
+            $batch = [];
+            $seq = 0;
+            foreach ($ranges as $range) {
+                $start = strtolower($range['start_hex']);
+                $end = strtolower($range['end_hex']);
+                if (!self::isHex($start) || !self::isHex($end) || strcmp($start, $end) > 0) {
+                    throw new \InvalidArgumentException("Network range {$seq} of {$list}: start_hex and end_hex are 32 hex characters, start first.");
+                }
+                $batch[] = [$staging, $seq++, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0, DisjointRanges::width($start, $end)];
+                if (count($batch) === self::BATCH) {
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                    $batch = [];
+                }
             }
-            $batch[] = [$staging, $seq++, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0, DisjointRanges::width($start, $end)];
-            if (count($batch) === self::BATCH) {
+            if ($batch !== []) {
                 $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-                $batch = [];
             }
-        }
-        if ($batch !== []) {
-            $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-        }
-        // 4. Read back in order and stored as disjoint segments, so a lookup reads one row.
-        $count = 0;
-        $batch = [];
-        foreach (DisjointRanges::split($this->stagedInOrder($staging)) as $segment) {
-            $batch[] = [$generation, $count++, $segment['start_hex'], $segment['end_hex'], $segment['asn'], $segment['name'], $segment['datacenter'] ? 1 : 0, $segment['width_hex']];
-            if (count($batch) === self::BATCH) {
+            // 4. Read back in order and stored as disjoint segments, so a lookup reads one row.
+            $count = 0;
+            $batch = [];
+            foreach (DisjointRanges::split($this->stagedInOrder($staging)) as $segment) {
+                $batch[] = [$generation, $count++, $segment['start_hex'], $segment['end_hex'], $segment['asn'], $segment['name'], $segment['datacenter'] ? 1 : 0, $segment['width_hex']];
+                if (count($batch) === self::BATCH) {
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                    $batch = [];
+                }
+            }
+            if ($batch !== []) {
                 $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-                $batch = [];
             }
+            $this->deleteSource($staging);
+        } catch (\Throwable $e) {
+            $this->dropGeneration($generation);
+
+            throw $e;
         }
-        if ($batch !== []) {
-            $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-        }
-        $this->deleteSource($staging);
 
         // 5. The switch: the meta rows only, under the lock counting takes (so two imports never
         // write network_sources over each other), and only while this generation is the newest.
@@ -679,7 +695,13 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             } else {
                 $this->setMeta(self::COUNTRY_META, $generation);
             }
-            $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $generation]);
+            if ($listed && $count === 0) {
+                // An emptied network list is in use nowhere: its claim stays (as switched out)
+                // so its number does too, and an older import still under way is overtaken.
+                $this->setMeta(self::CLAIM . $generation, self::SWITCHED_OUT);
+            } else {
+                $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $generation]);
+            }
             if ($inUse !== null) {
                 $this->setMeta(self::CLAIM . $inUse, self::SWITCHED_OUT);
             }
@@ -687,8 +709,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             return $inUse;
         });
         if ($switchedOut === false) {
-            $this->deleteSource($generation);
-            $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $generation]);
+            $this->dropGeneration($generation);
 
             throw new \RuntimeException("A newer import of the list {$list} started while this one ran; the newer one replaces the list.");
         }
@@ -700,6 +721,16 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         }
 
         return $count;
+    }
+
+    /**
+     * The time a claim is stamped and aged with: the system's, not the render context's, so a
+     * context whose clock is set elsewhere (a preview, a test) never takes a running import's
+     * claim for expired. Claims are compared between processes, so they need the real time.
+     */
+    private static function systemTime(): int
+    {
+        return (new SystemClock())->now()->getTimestamp();
     }
 
     /** The generation of list $list in use, or null (a network list not imported, or emptied). */
@@ -779,6 +810,21 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         }
     }
 
+    /**
+     * Deletes generation $generation's staging rows and rows, then its claim, but the claim only
+     * when both deletes went through (else the next import finds the rows by it). A failure here
+     * is not the one that matters: the caller rethrows its own.
+     */
+    private function dropGeneration(string $generation): void
+    {
+        try {
+            $this->deleteSource(self::STAGING . $generation);
+            $this->deleteSource($generation);
+            $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $generation]);
+        } catch (\Throwable) {
+        }
+    }
+
     private function meta(string $name): ?string
     {
         $rows = $this->db->rawQuery('SELECT value FROM analytics_meta WHERE name = ?', [$name]);
@@ -826,9 +872,17 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         if (!self::isHex($ip)) {
             throw new \InvalidArgumentException('network() takes an address as 32 hex characters.');
         }
-        // The address must never reach a query log (the debug toolbar): look it up quietly. The
-        // generations in use and their ranges are read in one transaction (a consistent read on
-        // SQLite and MySQL), so a list switched in meanwhile is read whole or not at all.
+        // The address must never reach a query log (the debug toolbar): look it up quietly.
+        //
+        // The generations in use (network_sources) and their ranges are read in one transaction,
+        // and the answer relies on that being a snapshot read: on InnoDB (REPEATABLE READ, the
+        // default) every read sees the snapshot of the first; on SQLite the transaction holds one
+        // SHARED lock (rollback journal: no writer commits meanwhile) or one WAL snapshot. So a
+        // list switched in meanwhile, and the old generation deleted after the switch, are seen
+        // whole or not at all. A driver at READ COMMITTED would read each statement's own
+        // committed state: a lookup that read network_sources just before a switch could then
+        // read the old generation while it is being deleted and miss a range (one lookup answers
+        // null or a wider network; nothing is stored wrong beyond that one request).
         $read = function () use ($ip): array {
             $holding = [];
             foreach ($this->sources() as $source) {

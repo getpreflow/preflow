@@ -23,7 +23,10 @@ use Preflow\Analytics\Store\EventStore;
 use Preflow\Analytics\Store\Exports;
 use Preflow\Analytics\Store\Schema;
 use Preflow\Analytics\Store\SqlAnalyticsStore;
+use Preflow\Core\Context\Contexts;
+use Preflow\Core\Context\FrozenClock;
 use Preflow\Data\RunsSql;
+use Preflow\Testing\ContextFactory;
 
 /**
  * The store's behaviour, run on SQLite (SqlAnalyticsStoreTest) and on MySQL
@@ -469,7 +472,7 @@ trait AnalyticsStoreScenarios
         $this->assertSame(0, self::networkRowCount($fresh));
     }
 
-    public function test_an_import_that_fails_half_way_keeps_the_old_list_and_the_next_one_cleans_up(): void
+    public function test_an_import_that_fails_half_way_keeps_the_old_list_and_takes_its_rows_away(): void
     {
         $store = $this->store();
         $store->replaceNetworks('asn', [['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64501, 'name' => 'Old', 'datacenter' => false]]);
@@ -494,9 +497,9 @@ trait AnalyticsStoreScenarios
         $this->assertSame('CH', $store->country(self::ipHex('192.0.2.10')), 'the old countries still answer');
         $this->assertNull($store->country(self::ipHex('10.0.0.1')));
         $this->assertTrue($store->hasCountryRanges());
-        $this->assertGreaterThan(2, self::networkRowCount($store), 'the batches stored before the failure are left over (no transaction held them)');
+        $this->assertSame(2, self::networkRowCount($store), 'the failed imports took the batches they had stored away');
+        $this->assertSame([], $store->db()->rawQuery("SELECT name FROM analytics_meta WHERE name LIKE '~import:%'"), 'and their claims');
 
-        // As after a crash: the next import of each list removes what the failed one left.
         $this->assertSame(3, $store->replaceNetworks('asn', self::manyRanges(3, 'Again')));
         $this->assertSame(2, $store->replaceCountries(self::manyRanges(2, 'AT', countries: true)));
         $this->assertSame('Again', $store->network(self::ipHex('10.0.2.1'))['name'] ?? null);
@@ -506,11 +509,6 @@ trait AnalyticsStoreScenarios
         $this->assertSame(5, self::networkRowCount($store), 'only the two new lists are left');
     }
 
-    /**
-     * Two imports of one list at once (a scheduled run and one by hand), each on its own
-     * connection: the one that started last wins, the other one switches nothing in and takes
-     * its rows away. A lookup answers from the old list or the newest one, never from a part.
-     */
     /** @param \Closure(): int $import */
     private function assertOvertaken(\Closure $import): void
     {
@@ -524,6 +522,11 @@ trait AnalyticsStoreScenarios
         $this->assertStringContainsString('newer import', (string) $message);
     }
 
+    /**
+     * Two imports of one list at once (a scheduled run and one by hand), each on its own
+     * connection: the one that started last wins, the other one switches nothing in and takes
+     * its rows away. A lookup answers from the old list or the newest one, never from a part.
+     */
     public function test_overlapping_imports_of_a_list_switch_in_the_newest_whole(): void
     {
         $store = $this->store();
@@ -563,6 +566,53 @@ trait AnalyticsStoreScenarios
         $this->assertNull($store->network(self::ipHex('192.0.2.10')));
         $this->assertSame('Second', $store->network(self::ipHex('10.2.187.1'))['name'] ?? null);
         $this->assertSame(1400, self::networkRowCount($store));
+
+        // A newer import that empties the list: the older one, half-way, is still overtaken.
+        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'Third', at: 650, during: static function () use ($other): void {
+            $other->replaceNetworks('asn', []);
+        })));
+        $this->assertNull($store->network(self::ipHex('10.0.0.1')), 'the empty list stays in use');
+        $this->assertNull($store->network(self::ipHex('10.2.187.1')));
+        $this->assertSame(700, self::networkRowCount($store), 'only the country list is left');
+        $this->assertSame(1, $store->replaceNetworks('asn', self::manyRanges(1, 'Fourth')));
+        $this->assertSame('Fourth', $store->network(self::ipHex('10.0.0.1'))['name'] ?? null);
+    }
+
+    /**
+     * A claim's age is measured on the system clock: a render context whose clock is set days
+     * ahead (a preview, a test) never lets an import take a running import's claim for expired.
+     */
+    public function test_a_shifted_context_clock_never_expires_a_running_claim(): void
+    {
+        $store = $this->store();
+        $other = new SqlAnalyticsStore($this->db(false));
+        $claims = static fn (): array => array_map(static fn (array $r): string => (string) $r['name'], $store->db()->rawQuery("SELECT name FROM analytics_meta WHERE name LIKE '~import:%'"));
+        $seen = [];
+        $ahead = ContextFactory::forTest()->withClock(new FrozenClock(new \DateTimeImmutable('+3 days'))); // clock: stamp
+        $during = static function () use ($other, $ahead, $claims, &$seen): void {
+            Contexts::run($ahead, static fn (): int => $other->replaceNetworks('asn', self::manyRanges(1, 'Second')));
+            $seen = $claims();
+        };
+        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'First', at: 650, during: $during)));
+        $this->assertSame(['~import:asn#1'], $seen, 'the running import keeps its claim');
+        $this->assertSame([], $claims());
+        $this->assertSame(1, self::networkRowCount($store));
+    }
+
+    public function test_a_network_list_name_never_looks_like_a_generation_or_a_staging_source(): void
+    {
+        $store = $this->store();
+        foreach (['asn#2', '#', '~asn'] as $name) {
+            $message = null;
+            try {
+                $store->replaceNetworks($name, []);
+            } catch (\InvalidArgumentException $e) {
+                $message = $e->getMessage();
+            }
+            $this->assertNotNull($message, $name . ' is refused');
+            $this->assertStringContainsString('"#"', (string) $message);
+        }
+        $this->assertSame(0, $store->replaceNetworks('as~n', []), 'a "~" further on is fine');
     }
 
     /**
