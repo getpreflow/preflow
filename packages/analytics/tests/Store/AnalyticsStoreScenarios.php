@@ -616,6 +616,41 @@ trait AnalyticsStoreScenarios
     }
 
     /**
+     * Requirement: no transaction lasts longer than one statement that writes the list's rows.
+     * Every statement of an import is recorded with whether a transaction was open: only the
+     * claim and the switch run in one (they write meta rows), every insert and delete of
+     * analytics_networks runs on its own, through the staging, the split, the staging delete
+     * and the delete of the old generation.
+     */
+    public function test_an_import_writes_the_ranges_outside_any_transaction(): void
+    {
+        $store = $this->store();
+        $store->replaceNetworks('asn', self::manyRanges(450, 'Old'));
+        $store->replaceCountries(self::manyRanges(450, 'CH', countries: true));
+        $spy = new StatementSpy($store->db());
+        $spied = new SqlAnalyticsStore($spy);
+
+        $this->assertSame(700, $spied->replaceNetworks('asn', self::manyRanges(700, 'New')));
+        $this->assertSame(700, $spied->replaceCountries(self::manyRanges(700, 'DE', countries: true)));
+
+        $writes = array_values(array_filter($spy->statements, static fn (array $s): bool => preg_match('/^\s*(INSERT|DELETE|UPDATE)\s.*analytics_networks/is', $s['sql']) === 1));
+        $this->assertGreaterThan(2 * (4 + 4 + 2 + 3), count($writes), 'staging, segments, the staging delete and the old generation delete, in batches');
+        foreach ($writes as $write) {
+            $this->assertNull($write['transaction'], 'no transaction around: ' . $write['sql']);
+        }
+        $this->assertSame(4, $spy->transactions, 'two per import: the claim and the switch');
+        foreach ($spy->statements as $statement) {
+            if ($statement['transaction'] !== null && preg_match('/^\s*(INSERT|UPDATE|DELETE)/i', $statement['sql']) === 1) {
+                $this->assertStringContainsString('analytics_meta', $statement['sql'], 'a transaction writes meta rows only');
+            }
+        }
+        $deletes = array_filter($writes, static fn (array $s): bool => str_starts_with(ltrim($s['sql']), 'DELETE'));
+        $this->assertGreaterThanOrEqual(2 * (4 + 3), count($deletes), 'staging and the old generation deleted a batch at a time');
+        $this->assertSame('New', $store->network(self::ipHex('10.2.187.1'))['name'] ?? null);
+        $this->assertSame('DE', $store->country(self::ipHex('10.2.187.1')));
+    }
+
+    /**
      * Two crashes the next import cleans up after: one between the switch and the end of the old
      * list's delete, and one long ago, whose claim is dropped with its rows. The list's name is
      * all digits, which PHP turns into an int as an array key.
