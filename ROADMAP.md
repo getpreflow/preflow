@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-19 (v0.107.0)
+> Last updated: 2026-12-22 (v0.107.1)
 
 ## Current State
 
-**v0.107.0** — 13461 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.107.1** — 13478 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,10 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **List imports never block counting (v0.107.1, released 2026-12-22):** importing the network and country lists (`analytics:lists`) no longer blocks counting.
+  - **Why:** on 2026-12-19 the country list import (711,225 ranges) ran in one transaction; on SQLite it held the write lock for minutes, a few requests were not counted and the day's finalisation failed with "database is locked".
+  - **Fixed (analytics):** a list is built aside in small batches and switched in at the end with one short meta write, so requests are counted during the import and lookups answer from the old list until the switch. An import that breaks off leaves the old list in use and removes what it wrote; after a killed process the next import cleans up. If a second import of the same list starts before the first has switched, the second replaces the list and the first reports that it was overtaken. Network source names may no longer contain `#` or start with `~`.
+  - **Upgrading:** nothing to do; existing lists keep working and move to the new scheme when they are next imported.
 - **Analytics: sources, countries, events, CSV (v0.107.0, released 2026-12-19):** where visits come from, which country, what people did on the page, and every table as a CSV.
   - **Why:** owners asked where their visitors come from and which campaign worked, and the numbers had no way out of the dashboard. A crawler that sends one page per request from home-internet addresses, with the script off, still counted as people.
   - **Added (analytics):**
