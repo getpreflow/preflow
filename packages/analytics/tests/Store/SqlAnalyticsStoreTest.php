@@ -30,6 +30,38 @@ final class SqlAnalyticsStoreTest extends TestCase
         return SqliteFile::open($this->dir . '/analytics.sqlite');
     }
 
+    /**
+     * A list import holds no transaction longer than one batch: between batches another
+     * connection (a request being counted, with no patience at all) writes to the file.
+     */
+    public function test_a_list_import_never_blocks_another_connection_from_writing(): void
+    {
+        $store = $this->store();
+        $store->replaceNetworks('asn', [['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64501, 'name' => 'Old', 'datacenter' => false]]);
+        $store->replaceCountries([['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'code' => 'CH']]);
+        $other = new \PDO('sqlite:' . $this->dir . '/analytics.sqlite', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_TIMEOUT => 0]);
+        $writes = 0;
+        $write = static function () use ($other, &$writes): void {
+            $writes++;
+            $other->beginTransaction();
+            $other->prepare('INSERT INTO analytics_salts (day, salt) VALUES (?, ?)')->execute(['2026-12-0' . $writes, str_repeat('a', 64)]);
+            $other->commit();
+        };
+
+        $store->replaceNetworks('asn', self::manyRanges(700, 'New', at: 650, during: $write));
+        $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $write));
+        // One that fails half-way, then the next one (which cleans up first).
+        try {
+            $store->replaceCountries(self::manyRanges(700, 'FR', countries: true, at: 650, during: static fn (): never => throw new \RuntimeException('broke off')));
+        } catch (\RuntimeException) {
+        }
+        $store->replaceCountries(self::manyRanges(700, 'AT', countries: true, at: 650, during: $write));
+
+        $this->assertSame(3, $writes);
+        $this->assertSame(3, (int) $store->db()->rawQuery("SELECT COUNT(*) AS n FROM analytics_salts WHERE day LIKE '2026-12-0%'")[0]['n']);
+        $this->assertSame('AT', $store->country(self::ipHex('10.0.0.1')));
+    }
+
     public function test_schema_version_throws_a_database_error_that_is_no_missing_table(): void
     {
         $db = $this->createStub(RunsSql::class);

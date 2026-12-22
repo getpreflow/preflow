@@ -398,6 +398,234 @@ trait AnalyticsStoreScenarios
         $this->assertNull($store->network(self::ipHex('2001:db9::')));
     }
 
+    /**
+     * $count ranges (the lower half of each /24 from 10.0.0.0 up, so none merge), named $name (as network ranges, or with 'code' => $name
+     * as country ranges); $during runs before range $at is yielded (the import is between batches).
+     *
+     * @return \Generator<int, array<string, mixed>>
+     */
+    private static function manyRanges(int $count, string $name, bool $countries = false, int $at = -1, ?\Closure $during = null): \Generator
+    {
+        for ($i = 0; $i < $count; $i++) {
+            if ($i === $at && $during !== null) {
+                $during();
+            }
+            $start = self::ipHex('10.' . intdiv($i, 256) . '.' . ($i % 256) . '.0');
+            $end = self::ipHex('10.' . intdiv($i, 256) . '.' . ($i % 256) . '.127');
+            yield $countries
+                ? ['start_hex' => $start, 'end_hex' => $end, 'code' => $name]
+                : ['start_hex' => $start, 'end_hex' => $end, 'asn' => 64500, 'name' => $name, 'datacenter' => false];
+        }
+    }
+
+    private static function networkRowCount(SqlAnalyticsStore $store): int
+    {
+        return (int) $store->db()->rawQuery('SELECT COUNT(*) AS n FROM analytics_networks')[0]['n'];
+    }
+
+    public function test_lookups_answer_from_the_old_list_until_an_import_is_switched_in(): void
+    {
+        $store = $this->store();
+        $store->replaceNetworks('asn', [['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64501, 'name' => 'Old', 'datacenter' => false]]);
+        $store->replaceCountries([['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'code' => 'CH']]);
+        $seen = [];
+        $look = function () use ($store, &$seen): void {
+            $seen[] = [
+                $store->network(self::ipHex('192.0.2.10'))['name'] ?? null,
+                $store->network(self::ipHex('10.0.0.1'))['name'] ?? null,
+                $store->country(self::ipHex('192.0.2.10')),
+                $store->country(self::ipHex('10.0.0.1')),
+                $store->hasCountryRanges(),
+            ];
+        };
+
+        // 700 ranges: three batches are stored before the lookups run.
+        $this->assertSame(700, $store->replaceNetworks('asn', self::manyRanges(700, 'New', at: 650, during: $look)));
+        $this->assertSame(700, $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $look)));
+
+        $this->assertSame(['Old', null, 'CH', null, true], $seen[0], 'during the network import: the old networks, the countries untouched');
+        $this->assertSame([null, 'New', 'CH', null, true], $seen[1], 'during the country import: the new networks, the old countries');
+        $this->assertNull($store->network(self::ipHex('192.0.2.10')));
+        $this->assertSame('New', $store->network(self::ipHex('10.2.187.1'))['name'] ?? null, 'the last range');
+        $this->assertNull($store->country(self::ipHex('192.0.2.10')));
+        $this->assertSame('DE', $store->country(self::ipHex('10.2.187.1')));
+        $this->assertSame(1400, self::networkRowCount($store), 'the old rows and the staging rows are gone');
+
+        // A list imported first: nothing answers until it is switched in.
+        $fresh = $this->store();
+        $seen = [];
+        $look = function () use ($fresh, &$seen): void {
+            $seen[] = [$fresh->country(self::ipHex('10.0.0.1')), $fresh->hasCountryRanges()];
+        };
+        $fresh->replaceCountries(self::manyRanges(700, 'FR', countries: true, at: 650, during: $look));
+        $this->assertSame([[null, false]], $seen);
+        $this->assertSame('FR', $fresh->country(self::ipHex('10.0.0.1')));
+        $this->assertTrue($fresh->hasCountryRanges());
+
+        // An empty list switched in: nothing answers, and its old rows are gone.
+        $this->assertSame(0, $fresh->replaceCountries([]));
+        $this->assertNull($fresh->country(self::ipHex('10.0.0.1')));
+        $this->assertFalse($fresh->hasCountryRanges());
+        $this->assertSame(0, self::networkRowCount($fresh));
+    }
+
+    public function test_an_import_that_fails_half_way_keeps_the_old_list_and_the_next_one_cleans_up(): void
+    {
+        $store = $this->store();
+        $store->replaceNetworks('asn', [['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64501, 'name' => 'Old', 'datacenter' => false]]);
+        $store->replaceCountries([['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'code' => 'CH']]);
+        $fail = static function (): never {
+            throw new \RuntimeException('the download broke off');
+        };
+
+        foreach ([
+            fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'New', at: 650, during: $fail)),
+            fn (): int => $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $fail)),
+        ] as $import) {
+            try {
+                $import();
+                $this->fail('the import throws');
+            } catch (\RuntimeException $e) {
+                $this->assertSame('the download broke off', $e->getMessage());
+            }
+        }
+        $this->assertSame('Old', $store->network(self::ipHex('192.0.2.10'))['name'] ?? null, 'the old networks still answer');
+        $this->assertNull($store->network(self::ipHex('10.0.0.1')));
+        $this->assertSame('CH', $store->country(self::ipHex('192.0.2.10')), 'the old countries still answer');
+        $this->assertNull($store->country(self::ipHex('10.0.0.1')));
+        $this->assertTrue($store->hasCountryRanges());
+        $this->assertGreaterThan(2, self::networkRowCount($store), 'the batches stored before the failure are left over (no transaction held them)');
+
+        // As after a crash: the next import of each list removes what the failed one left.
+        $this->assertSame(3, $store->replaceNetworks('asn', self::manyRanges(3, 'Again')));
+        $this->assertSame(2, $store->replaceCountries(self::manyRanges(2, 'AT', countries: true)));
+        $this->assertSame('Again', $store->network(self::ipHex('10.0.2.1'))['name'] ?? null);
+        $this->assertNull($store->network(self::ipHex('192.0.2.10')));
+        $this->assertSame('AT', $store->country(self::ipHex('10.0.1.1')));
+        $this->assertNull($store->country(self::ipHex('192.0.2.10')));
+        $this->assertSame(5, self::networkRowCount($store), 'only the two new lists are left');
+    }
+
+    /**
+     * Two imports of one list at once (a scheduled run and one by hand), each on its own
+     * connection: the one that started last wins, the other one switches nothing in and takes
+     * its rows away. A lookup answers from the old list or the newest one, never from a part.
+     */
+    /** @param \Closure(): int $import */
+    private function assertOvertaken(\Closure $import): void
+    {
+        $message = null;
+        try {
+            $import();
+        } catch (\RuntimeException $e) {
+            $message = $e->getMessage();
+        }
+        $this->assertNotNull($message, 'the import that a newer one overtook throws');
+        $this->assertStringContainsString('newer import', (string) $message);
+    }
+
+    public function test_overlapping_imports_of_a_list_switch_in_the_newest_whole(): void
+    {
+        $store = $this->store();
+        $store->replaceCountries([['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'code' => 'CH']]);
+        $other = new SqlAnalyticsStore($this->db(false));
+        $answers = static fn (SqlAnalyticsStore $s): array => [$s->country(self::ipHex('192.0.2.10')), $s->country(self::ipHex('10.0.0.1')), $s->country(self::ipHex('10.2.187.1'))];
+
+        // The second import runs whole while the first is half-way.
+        $this->assertOvertaken(fn (): int => $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: static function () use ($other): void {
+            $other->replaceCountries(self::manyRanges(700, 'AT', countries: true));
+        })));
+        $this->assertSame([null, 'AT', 'AT'], $answers($store));
+        $this->assertSame(700, self::networkRowCount($store), 'no rows of the overtaken import are left');
+
+        // The second import starts while the first is half-way and ends after it.
+        $fiber = new \Fiber(function () use ($other): int {
+            return $other->replaceCountries(self::manyRanges(700, 'FR', countries: true, at: 650, during: static fn () => \Fiber::suspend()));
+        });
+        $midway = [];
+        $start = function () use ($fiber, $store, $answers, &$midway): void {
+            $fiber->start();
+            $midway = $answers($store);
+        };
+        $this->assertOvertaken(fn (): int => $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $start)));
+        $this->assertSame([null, 'AT', 'AT'], $midway, 'both under way: the old list');
+        $this->assertSame([null, 'AT', 'AT'], $answers($store), 'the first one ended without switching');
+        $fiber->resume();
+        $this->assertSame(700, $fiber->getReturn());
+        $this->assertSame([null, 'FR', 'FR'], $answers($store));
+        $this->assertSame(700, self::networkRowCount($store), 'only the newest list is left');
+
+        // Networks the same way.
+        $store->replaceNetworks('asn', [['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64501, 'name' => 'Old', 'datacenter' => false]]);
+        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'First', at: 650, during: static function () use ($other): void {
+            $other->replaceNetworks('asn', self::manyRanges(700, 'Second'));
+        })));
+        $this->assertNull($store->network(self::ipHex('192.0.2.10')));
+        $this->assertSame('Second', $store->network(self::ipHex('10.2.187.1'))['name'] ?? null);
+        $this->assertSame(1400, self::networkRowCount($store));
+    }
+
+    /**
+     * Two crashes the next import cleans up after: one between the switch and the end of the old
+     * list's delete, and one long ago, whose claim is dropped with its rows. The list's name is
+     * all digits, which PHP turns into an int as an array key.
+     */
+    public function test_an_import_cleans_up_after_a_crash_past_the_switch_and_drops_an_expired_claim(): void
+    {
+        $store = $this->store();
+        $db = $store->db();
+        $this->assertSame(1, $store->replaceNetworks('123', self::manyRanges(1, 'Now')));
+        foreach (['123', '123#7', '~123#7'] as $source) {
+            $db->execute(
+                'INSERT INTO analytics_networks (source, seq, start_hex, end_hex, asn, name, datacenter, width_hex) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [$source, 450, self::ipHex('192.0.2.0'), self::ipHex('192.0.2.255'), null, 'Left', 0, '00000000000000000000000000000100'],
+            );
+        }
+        $db->execute('INSERT INTO analytics_meta (name, value) VALUES (?, ?), (?, ?)', ['~import:123', 'out', '~import:123#7', '1000']);
+
+        $this->assertNull($store->network(self::ipHex('192.0.2.10')), 'left rows never answer');
+        $this->assertSame(2, $store->replaceNetworks('123', self::manyRanges(2, 'Next')));
+
+        $this->assertSame('Next', $store->network(self::ipHex('10.0.1.1'))['name'] ?? null);
+        $this->assertSame(2, self::networkRowCount($store));
+        $this->assertSame([], $db->rawQuery("SELECT name FROM analytics_meta WHERE name LIKE '~import:%'"), 'no claim is left');
+    }
+
+    /** Lists as 0.107.0 stored them: under their plain names, network_sources naming them. */
+    public function test_lists_under_their_plain_names_still_answer_and_a_reimport_moves_them(): void
+    {
+        $store = $this->store();
+        $db = $store->db();
+        $row = static fn (string $source, string $from, string $to, string $name): array => [$source, 0, self::ipHex($from), self::ipHex($to), 64501, $name, 0, '00000000000000000000000000000100'];
+        foreach ([
+            $row('asn', '192.0.2.0', '192.0.2.255', 'Plain'),
+            $row('cloud', '198.51.100.0', '198.51.100.255', 'Plain Cloud'),
+            $row('dbip-country', '192.0.2.0', '192.0.2.255', 'CH'),
+        ] as $values) {
+            $db->execute('INSERT INTO analytics_networks (source, seq, start_hex, end_hex, asn, name, datacenter, width_hex) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', $values);
+        }
+        $db->execute('INSERT INTO analytics_meta (name, value) VALUES (?, ?)', ['network_sources', '["asn","cloud"]']);
+
+        $this->assertSame('Plain', $store->network(self::ipHex('192.0.2.10'))['name'] ?? null);
+        $this->assertSame('Plain Cloud', $store->network(self::ipHex('198.51.100.10'))['name'] ?? null);
+        $this->assertSame('CH', $store->country(self::ipHex('192.0.2.10')));
+        $this->assertTrue($store->hasCountryRanges());
+
+        $this->assertSame(1, $store->replaceNetworks('asn', self::manyRanges(1, 'New')));
+        $this->assertSame(1, $store->replaceCountries(self::manyRanges(1, 'DE', countries: true)));
+
+        $this->assertNull($store->network(self::ipHex('192.0.2.10')));
+        $this->assertSame('New', $store->network(self::ipHex('10.0.0.1'))['name'] ?? null);
+        $this->assertSame('Plain Cloud', $store->network(self::ipHex('198.51.100.10'))['name'] ?? null, 'a list not imported again keeps its plain name');
+        $this->assertNull($store->country(self::ipHex('192.0.2.10')));
+        $this->assertSame('DE', $store->country(self::ipHex('10.0.0.1')));
+        $sources = array_map(static fn (array $r): string => (string) $r['source'], $db->rawQuery('SELECT DISTINCT source FROM analytics_networks'));
+        $this->assertNotContains('asn', $sources, 'the plain rows are deleted');
+        $this->assertNotContains('dbip-country', $sources);
+        $this->assertContains('cloud', $sources);
+        $this->assertSame(3, self::networkRowCount($store));
+    }
+
     public function test_pages_agents_bots_and_not_found_read_totals(): void
     {
         $store = $this->store();

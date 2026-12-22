@@ -36,7 +36,8 @@ use Preflow\Data\Transactions;
  *
  * Networks: replaceNetworks() stages a list, then stores it split into disjoint segments
  * (DisjointRanges), so network() reads one row per source and is exact however the list nests
- * or repeats its ranges.
+ * or repeats its ranges. An import never holds up counting: the new list is built aside, a
+ * batch per statement, and switched in at the end (importRanges(), since 0.107.1).
  *
  * Events (EventStore, since 0.107.0) are raw rows too: an event's day counts as a day with raw
  * rows (hasRawRows(), so a day of events only is finalised from them), pruneRawRows() prunes
@@ -92,11 +93,36 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
     private const string DERIVED_UPDATE = self::CLASS_UPDATE . ', source = ?, utm_medium = ?, utm_campaign = ?, utm_content = ?, utm_term = ?';
 
-    /** The source a list is staged under while it is split into disjoint segments. */
-    private const string STAGING = '~import:';
+    /**
+     * Put before a generation's name (see importRanges()): the source its list is staged under
+     * while it is split into disjoint segments. No lookup reads it.
+     */
+    private const string STAGING = '~';
 
-    /** The source of the country ranges in analytics_networks: never listed in network_sources, so network() skips it. */
+    /**
+     * The country list's name: its generations are named after it, and its rows as 0.107.0
+     * stored them carry it as their source. Never listed in network_sources, so network() skips it.
+     */
     private const string COUNTRY_SOURCE = 'dbip-country';
+
+    /** The analytics_meta row naming the country generation in use (without it: COUNTRY_SOURCE). */
+    private const string COUNTRY_META = 'country_source';
+
+    /**
+     * Put before a generation's name: its claim, the analytics_meta row an import writes before
+     * the generation's first row and deletes after its last (see importRanges()). The value is
+     * the time it was claimed, or "out" for a generation switched out of use.
+     */
+    private const string CLAIM = '~import:';
+
+    /** A claim's value once its generation was switched out of use: nothing writes its rows any more. */
+    private const string SWITCHED_OUT = 'out';
+
+    /** Seconds after which a claim whose import never ended (it died) is dropped with its rows. */
+    private const int CLAIM_EXPIRY = 86400;
+
+    /** The country generation in use, as an SQL expression (bind COUNTRY_META, then COUNTRY_SOURCE). */
+    private const string COUNTRY_IN_USE = 'COALESCE((SELECT value FROM analytics_meta WHERE name = ?), ?)';
 
     private const array NETWORK_COLUMNS = ['source', 'seq', 'start_hex', 'end_hex', 'asn', 'name', 'datacenter', 'width_hex'];
 
@@ -527,10 +553,11 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         if (!self::isHex($ip)) {
             throw new \InvalidArgumentException('country() takes an address as 32 hex characters.');
         }
-        // As network(): the address must never reach a query log.
+        // As network(): the address must never reach a query log. One statement reads the
+        // generation in use and its range, so a switch never leaves it between two lists.
         $lookup = fn (): array => $this->db->rawQuery(
-            'SELECT end_hex, name FROM analytics_networks WHERE source = ? AND start_hex <= ? ORDER BY start_hex DESC LIMIT 1',
-            [self::COUNTRY_SOURCE, $ip],
+            'SELECT end_hex, name FROM analytics_networks WHERE source = ' . self::COUNTRY_IN_USE . ' AND start_hex <= ? ORDER BY start_hex DESC LIMIT 1',
+            [self::COUNTRY_META, self::COUNTRY_SOURCE, $ip],
         );
         $rows = $this->db instanceof QuietQueries ? $this->db->quietly($lookup) : $lookup();
         if ($rows === [] || strcmp((string) $rows[0]['end_hex'], $ip) < 0) {
@@ -541,63 +568,227 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     }
 
     /**
-     * Stages $ranges under their own source, stores them split into disjoint segments and drops
-     * the staging rows, in one transaction. $listed: the source is a network source that
-     * network() reads (the country source is not).
+     * Imports $ranges as list $list without holding up counting: the new list is built aside and
+     * switched in at the end, every statement on its own (no transaction lasts longer than one
+     * batch of BATCH rows), so other connections write between any two batches.
+     *
+     * Each import writes a new generation of the list, source "<list>#<n>": the ranges as given
+     * are staged under "~<list>#<n>", read back in order and stored split into disjoint segments
+     * under "<list>#<n>". Lookups read only the generation in use (network_sources, or the
+     * country_source meta row), so until the switch they answer from the old list, after it
+     * from the new one. The switch is one short transaction that writes those meta rows; the
+     * old generation is deleted after it, a batch at a time.
+     *
+     * Every generation that is not in use but may have rows has a claim (CLAIM). An import
+     * claims its generation first, under the lock counting takes, with the next number after
+     * every generation of the list in use or claimed, then deletes the rows of the older claimed
+     * ones: a generation switched out, one an import that died left (an import that throws
+     * leaves its rows too, as a crash would), and one an import still running builds. The
+     * running one has been overtaken: it never switches in. Only an import whose generation is
+     * still the newest of its list at the switch switches it in; an overtaken one deletes its
+     * rows and claim and throws. So with two imports of a list at once, the one started last
+     * wins, and a lookup answers from the old list or the newest one, whole. A claim stays until
+     * its rows are gone and, for one whose import may still run, CLAIM_EXPIRY has passed.
+     *
+     * A list stored by 0.107.0 under its plain name is the generation in use until its first
+     * re-import, which deletes it like any other.
+     *
+     * $listed: a network list that network() reads (the country list is not).
      *
      * @param iterable<array{start_hex: string, end_hex: string, asn: ?int, name: string, datacenter: bool}> $ranges
      */
-    private function importRanges(string $source, iterable $ranges, bool $listed): int
+    private function importRanges(string $list, iterable $ranges, bool $listed): int
     {
-        $staging = self::STAGING . $source;
-        $run = function () use ($source, $staging, $ranges, $listed): int {
-            // 1. The list as given, under a staging source.
-            $this->db->execute('DELETE FROM analytics_networks WHERE source = ? OR source = ?', [$source, $staging]);
-            $batch = [];
-            $seq = 0;
-            foreach ($ranges as $range) {
-                $start = strtolower($range['start_hex']);
-                $end = strtolower($range['end_hex']);
-                if (!self::isHex($start) || !self::isHex($end) || strcmp($start, $end) > 0) {
-                    throw new \InvalidArgumentException("Network range {$seq} of {$source}: start_hex and end_hex are 32 hex characters, start first.");
-                }
-                $batch[] = [$staging, $seq++, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0, DisjointRanges::width($start, $end)];
-                if (count($batch) === self::BATCH) {
-                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-                    $batch = [];
-                }
-            }
-            if ($batch !== []) {
-                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-            }
-            // 2. Read back in order and stored as disjoint segments, so a lookup reads one row.
-            $count = 0;
-            $batch = [];
-            foreach (DisjointRanges::split($this->stagedInOrder($staging)) as $segment) {
-                $batch[] = [$source, $count++, $segment['start_hex'], $segment['end_hex'], $segment['asn'], $segment['name'], $segment['datacenter'] ? 1 : 0, $segment['width_hex']];
-                if (count($batch) === self::BATCH) {
-                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-                    $batch = [];
-                }
-            }
-            if ($batch !== []) {
-                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
-            }
-            $this->db->execute('DELETE FROM analytics_networks WHERE source = ?', [$staging]);
+        // 1. Claimed: the next generation number of the list.
+        $generation = $this->locked(function () use ($list, $listed): string {
+            $numbers = array_map(
+                static fn (string $source): int => self::generationNumber($list, $source),
+                [(string) $this->generationInUse($list, $listed), ...array_map(strval(...), array_keys($this->claims($list)))],
+            );
+            $generation = $list . '#' . (max($numbers) + 1);
+            $this->setMeta(self::CLAIM . $generation, (string) Contexts::clock()->now()->getTimestamp());
 
+            return $generation;
+        });
+        $number = self::generationNumber($list, $generation);
+        $staging = self::STAGING . $generation;
+
+        // 2. The older generations not in use (and their staging rows) deleted.
+        $inUse = $this->generationInUse($list, $listed);
+        foreach ($this->claims($list) as $claimed => $value) {
+            $claimed = (string) $claimed;
+            if ($claimed === $inUse || self::generationNumber($list, $claimed) >= $number) {
+                continue;
+            }
+            $this->deleteSource(self::STAGING . $claimed);
+            $this->deleteSource($claimed);
+            if ($value === self::SWITCHED_OUT || (int) $value < Contexts::clock()->now()->getTimestamp() - self::CLAIM_EXPIRY) {
+                $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $claimed]);
+            }
+        }
+
+        // 3. The list as given, under the staging source.
+        $batch = [];
+        $seq = 0;
+        foreach ($ranges as $range) {
+            $start = strtolower($range['start_hex']);
+            $end = strtolower($range['end_hex']);
+            if (!self::isHex($start) || !self::isHex($end) || strcmp($start, $end) > 0) {
+                throw new \InvalidArgumentException("Network range {$seq} of {$list}: start_hex and end_hex are 32 hex characters, start first.");
+            }
+            $batch[] = [$staging, $seq++, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0, DisjointRanges::width($start, $end)];
+            if (count($batch) === self::BATCH) {
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                $batch = [];
+            }
+        }
+        if ($batch !== []) {
+            $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+        }
+        // 4. Read back in order and stored as disjoint segments, so a lookup reads one row.
+        $count = 0;
+        $batch = [];
+        foreach (DisjointRanges::split($this->stagedInOrder($staging)) as $segment) {
+            $batch[] = [$generation, $count++, $segment['start_hex'], $segment['end_hex'], $segment['asn'], $segment['name'], $segment['datacenter'] ? 1 : 0, $segment['width_hex']];
+            if (count($batch) === self::BATCH) {
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                $batch = [];
+            }
+        }
+        if ($batch !== []) {
+            $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+        }
+        $this->deleteSource($staging);
+
+        // 5. The switch: the meta rows only, under the lock counting takes (so two imports never
+        // write network_sources over each other), and only while this generation is the newest.
+        $switchedOut = $this->locked(function () use ($listed, $list, $generation, $number, $count): string|false|null {
+            $inUse = $this->generationInUse($list, $listed);
+            foreach ([(string) $inUse, ...array_map(strval(...), array_keys($this->claims($list)))] as $source) {
+                if (self::generationNumber($list, $source) > $number) {
+                    return false;
+                }
+            }
             if ($listed) {
-                $sources = array_values(array_diff($this->sources(), [$source]));
+                $sources = array_values(array_filter($this->sources(), static fn (string $source): bool => !self::isGeneration($list, $source)));
                 if ($count > 0) {
-                    $sources[] = $source;
+                    $sources[] = $generation;
                     sort($sources);
                 }
-                $this->add('analytics_meta', 'network_sources', [], ['value' => json_encode($sources, JSON_THROW_ON_ERROR)], replace: true, idColumn: 'name');
+                $this->setMeta('network_sources', json_encode($sources, JSON_THROW_ON_ERROR));
+            } else {
+                $this->setMeta(self::COUNTRY_META, $generation);
+            }
+            $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $generation]);
+            if ($inUse !== null) {
+                $this->setMeta(self::CLAIM . $inUse, self::SWITCHED_OUT);
             }
 
-            return $count;
-        };
+            return $inUse;
+        });
+        if ($switchedOut === false) {
+            $this->deleteSource($generation);
+            $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $generation]);
 
-        return $this->db instanceof Transactions ? $this->db->transaction($run) : $run();
+            throw new \RuntimeException("A newer import of the list {$list} started while this one ran; the newer one replaces the list.");
+        }
+
+        // 6. The old generation, out of use now, deleted a batch at a time.
+        if ($switchedOut !== null) {
+            $this->deleteSource($switchedOut);
+            $this->db->execute('DELETE FROM analytics_meta WHERE name = ?', [self::CLAIM . $switchedOut]);
+        }
+
+        return $count;
+    }
+
+    /** The generation of list $list in use, or null (a network list not imported, or emptied). */
+    private function generationInUse(string $list, bool $listed): ?string
+    {
+        return $listed ? $this->networkGeneration($list) : $this->countryGeneration();
+    }
+
+    /**
+     * The claimed generations of list $list (the meta table holds a few rows).
+     *
+     * @return array<array-key, string> generation => claim value (an all-digit name is an int key)
+     */
+    private function claims(string $list): array
+    {
+        $claims = [];
+        foreach ($this->db->rawQuery('SELECT name, value FROM analytics_meta WHERE name LIKE ?', [self::CLAIM . '%']) as $row) {
+            $name = (string) $row['name'];
+            $generation = substr($name, strlen(self::CLAIM));
+            if (str_starts_with($name, self::CLAIM) && self::isGeneration($list, $generation)) {
+                $claims[$generation] = (string) $row['value'];
+            }
+        }
+
+        return $claims;
+    }
+
+    /** The generation of network list $list in use (as network_sources names it), or null. */
+    private function networkGeneration(string $list): ?string
+    {
+        foreach ($this->sources() as $source) {
+            if (self::isGeneration($list, $source)) {
+                return $source;
+            }
+        }
+
+        return null;
+    }
+
+    /** The country generation in use: the meta row's, else the plain name 0.107.0 stored the list under. */
+    private function countryGeneration(): string
+    {
+        return $this->meta(self::COUNTRY_META) ?? self::COUNTRY_SOURCE;
+    }
+
+    /** Whether $source is a generation of list $list: "<list>#<n>", or the plain name 0.107.0 used. */
+    private static function isGeneration(string $list, string $source): bool
+    {
+        return $source === $list || self::generationNumber($list, $source) > 0;
+    }
+
+    /** n of the generation "<list>#<n>"; 0 for the plain name, null or another list's source. */
+    private static function generationNumber(string $list, ?string $source): int
+    {
+        if ($source === null || !str_starts_with($source, $list . '#')) {
+            return 0;
+        }
+        $n = substr($source, strlen($list) + 1);
+
+        return ctype_digit($n) && $n[0] !== '0' ? (int) $n : 0;
+    }
+
+    /**
+     * Deletes the rows of $source a batch of seq numbers at a time (each statement its own
+     * transaction): by seq ranges on the primary key (source, seq), which SQLite and MySQL both
+     * run without DELETE … LIMIT.
+     */
+    private function deleteSource(string $source): void
+    {
+        $rows = $this->db->rawQuery('SELECT MIN(seq) AS low, MAX(seq) AS high FROM analytics_networks WHERE source = ?', [$source]);
+        if (!isset($rows[0]['low'], $rows[0]['high'])) {
+            return;
+        }
+        $high = (int) $rows[0]['high'];
+        for ($from = (int) $rows[0]['low']; $from <= $high; $from += self::BATCH) {
+            $this->db->execute('DELETE FROM analytics_networks WHERE source = ? AND seq >= ? AND seq < ?', [$source, $from, $from + self::BATCH]);
+        }
+    }
+
+    private function meta(string $name): ?string
+    {
+        $rows = $this->db->rawQuery('SELECT value FROM analytics_meta WHERE name = ?', [$name]);
+
+        return $rows === [] ? null : (string) $rows[0]['value'];
+    }
+
+    private function setMeta(string $name, string $value): void
+    {
+        $this->add('analytics_meta', $name, [], ['value' => $value], replace: true, idColumn: 'name');
     }
 
     /**
@@ -635,8 +826,10 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         if (!self::isHex($ip)) {
             throw new \InvalidArgumentException('network() takes an address as 32 hex characters.');
         }
-        // The address must never reach a query log (the debug toolbar): look it up quietly.
-        $lookup = function () use ($ip): array {
+        // The address must never reach a query log (the debug toolbar): look it up quietly. The
+        // generations in use and their ranges are read in one transaction (a consistent read on
+        // SQLite and MySQL), so a list switched in meanwhile is read whole or not at all.
+        $read = function () use ($ip): array {
             $holding = [];
             foreach ($this->sources() as $source) {
                 $rows = $this->db->rawQuery(
@@ -650,7 +843,9 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
             return $holding;
         };
-        $holding = $this->db instanceof QuietQueries ? $this->db->quietly($lookup) : $lookup();
+        $db = $this->db;
+        $lookup = $db instanceof Transactions ? static fn (): array => $db->transaction($read) : $read;
+        $holding = $db instanceof QuietQueries ? $db->quietly($lookup) : $lookup();
         if ($holding === []) {
             return null;
         }
@@ -971,7 +1166,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
 
     public function hasCountryRanges(): bool
     {
-        return $this->db->rawQuery('SELECT 1 AS found FROM analytics_networks WHERE source = ? LIMIT 1', [self::COUNTRY_SOURCE]) !== [];
+        return $this->db->rawQuery('SELECT 1 AS found FROM analytics_networks WHERE source = ' . self::COUNTRY_IN_USE . ' LIMIT 1', [self::COUNTRY_META, self::COUNTRY_SOURCE]) !== [];
     }
 
     public function firstCountryDay(): ?string
@@ -1527,8 +1722,9 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     }
 
     /**
-     * The network sources imported, read on each lookup (one small row), so a long-lived process
-     * sees a list analytics:lists imported after it started.
+     * The network sources in use (each list's generation, see importRanges()), read on each
+     * lookup (one small row), so a long-lived process sees a list analytics:lists imported
+     * after it started.
      *
      * @return list<string>
      */
