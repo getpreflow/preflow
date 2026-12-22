@@ -1,10 +1,10 @@
 # Preflow Roadmap
 
-> Last updated: 2026-12-22 (v0.107.1)
+> Last updated: 2026-12-22 (v0.107.2)
 
 ## Current State
 
-**v0.107.1** — 13478 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
+**v0.107.2** — 13478 tests, 30 packages, production-validated via the stress-test site (admin CRUD, public forms, HTMX inline validation, custom validators with DB/rate-limiting).
 
 The validation package has been stress-tested end-to-end: model attributes, standalone validation, custom container-resolved rules, ErrorBag with field-level template display, HTMX blur-based inline field validation, and DataManager auto-validation on save.
 
@@ -525,6 +525,10 @@ member pages. Later, as generic mechanisms (a site's own wording and data stay i
       done in 0.59 (one query per 200 ids)
     - Live, every site now answers in ~35 ms of server time (best of 6, minus ~15 ms network), down from 50–130 ms.
       The rest is the host's floor, which only the page cache (step 3) removes.
+- **Faster list imports (v0.107.2, released 2026-12-22):** `analytics:lists` writes 2,000 rows a statement instead of 200.
+  - **Why:** in 0.107.1 every batch commits on its own; on the live server the lists took 588 s instead of 244 s, close to a host's limit for long shell processes.
+  - **Fixed (analytics):** list imports insert, read and delete 2,000 rows a statement (never more than 32,766 bound values, SQLite's limit since 3.32), still each statement on its own: counting goes on between them. Locally the country list imports in 12 s instead of 78 s.
+  - **Upgrading:** nothing to do (SQLite 3.32 or newer, which PHP 8.4 builds bundle).
 - **List imports never block counting (v0.107.1, released 2026-12-22):** importing the network and country lists (`analytics:lists`) no longer blocks counting.
   - **Why:** on 2026-12-19 the country list import (711,225 ranges) ran in one transaction; on SQLite it held the write lock for minutes, a few requests were not counted and the day's finalisation failed with "database is locked".
   - **Fixed (analytics):** a list is built aside in small batches and switched in at the end with one short meta write, so requests are counted during the import and lookups answer from the old list until the switch. An import that breaks off leaves the old list in use and removes what it wrote; after a killed process the next import cleans up. If a second import of the same list starts before the first has switched, the second replaces the list and the first reports that it was overtaken. Network source names may no longer contain `#` or start with `~`.
