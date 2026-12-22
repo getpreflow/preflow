@@ -48,14 +48,14 @@ final class SqlAnalyticsStoreTest extends TestCase
             $other->commit();
         };
 
-        $store->replaceNetworks('asn', self::manyRanges(700, 'New', at: 650, during: $write));
-        $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $write));
+        $store->replaceNetworks('asn', self::manyRanges(self::MANY, 'New', at: self::MIDWAY, during: $write));
+        $store->replaceCountries(self::manyRanges(self::MANY, 'DE', countries: true, at: self::MIDWAY, during: $write));
         // One that fails half-way, then the next one (which cleans up first).
         try {
-            $store->replaceCountries(self::manyRanges(700, 'FR', countries: true, at: 650, during: static fn (): never => throw new \RuntimeException('broke off')));
+            $store->replaceCountries(self::manyRanges(self::MANY, 'FR', countries: true, at: self::MIDWAY, during: static fn (): never => throw new \RuntimeException('broke off')));
         } catch (\RuntimeException) {
         }
-        $store->replaceCountries(self::manyRanges(700, 'AT', countries: true, at: 650, during: $write));
+        $store->replaceCountries(self::manyRanges(self::MANY, 'AT', countries: true, at: self::MIDWAY, during: $write));
 
         $this->assertSame(3, $writes);
         $this->assertSame(3, (int) $store->db()->rawQuery("SELECT COUNT(*) AS n FROM analytics_salts WHERE day LIKE '2026-12-0%'")[0]['n']);

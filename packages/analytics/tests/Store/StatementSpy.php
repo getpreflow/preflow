@@ -17,7 +17,7 @@ use Preflow\Data\Transactions;
  */
 final class StatementSpy implements RunsSql, Transactions, ExclusiveWrites
 {
-    /** @var list<array{sql: string, transaction: ?int}> */
+    /** @var list<array{sql: string, transaction: ?int, bindings: int}> */
     public array $statements = [];
 
     /** Transactions and locks opened, nested ones not counted. */
@@ -29,14 +29,14 @@ final class StatementSpy implements RunsSql, Transactions, ExclusiveWrites
 
     public function rawQuery(string $sql, array $bindings = []): array
     {
-        $this->statements[] = ['sql' => $sql, 'transaction' => $this->open ?? ($this->db instanceof Transactions && $this->db->inTransaction() ? -1 : null)];
+        $this->statements[] = ['sql' => $sql, 'transaction' => $this->open ?? ($this->db instanceof Transactions && $this->db->inTransaction() ? -1 : null), 'bindings' => count($bindings)];
 
         return $this->db->rawQuery($sql, $bindings);
     }
 
     public function execute(string $sql, array $bindings = []): int
     {
-        $this->statements[] = ['sql' => $sql, 'transaction' => $this->open ?? ($this->db instanceof Transactions && $this->db->inTransaction() ? -1 : null)];
+        $this->statements[] = ['sql' => $sql, 'transaction' => $this->open ?? ($this->db instanceof Transactions && $this->db->inTransaction() ? -1 : null), 'bindings' => count($bindings)];
 
         return $this->db->execute($sql, $bindings);
     }

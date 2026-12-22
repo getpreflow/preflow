@@ -48,8 +48,22 @@ use Preflow\Data\Transactions;
  */
 final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Beacons, Engagement, Dimensions, Countries, EventStore, Exports, Availability
 {
-    /** Rows per multi-row INSERT. */
+    /** Rows per multi-row INSERT, and per read of a batched walk. */
     private const int BATCH = 200;
+
+    /**
+     * Rows per statement of a list import (importRanges()): its inserts, its ordered read and its
+     * deletes. Each statement commits on its own, and a commit costs an fsync: with a few
+     * thousand statements fewer, the DB-IP lists import in well under half the time. Each
+     * statement still takes the write lock only for the moment it runs.
+     */
+    private const int IMPORT_BATCH = 2000;
+
+    /**
+     * The most values one statement binds: SQLite's limit (32766 since SQLite 3.32; MySQL and
+     * PostgreSQL take 65535). insertRows() puts no more rows in one INSERT than keep under it.
+     */
+    private const int MAX_BINDINGS = 32766;
 
     /** How close two requests of a visitor are to belong to one visit, in seconds. */
     private const int VISIT_GAP = 1800;
@@ -575,7 +589,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     /**
      * Imports $ranges as list $list without holding up counting: the new list is built aside and
      * switched in at the end, every statement on its own (no transaction lasts longer than one
-     * batch of BATCH rows), so other connections write between any two batches.
+     * statement of IMPORT_BATCH rows), so other connections write between any two batches.
      *
      * Each import writes a new generation of the list, source "<list>#<n>": the ranges as given
      * are staged under "~<list>#<n>", read back in order and stored split into disjoint segments
@@ -648,26 +662,26 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                     throw new \InvalidArgumentException("Network range {$seq} of {$list}: start_hex and end_hex are 32 hex characters, start first.");
                 }
                 $batch[] = [$staging, $seq++, $start, $end, $range['asn'], self::cut($range['name'], 255), $range['datacenter'] ? 1 : 0, DisjointRanges::width($start, $end)];
-                if (count($batch) === self::BATCH) {
-                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                if (count($batch) === self::IMPORT_BATCH) {
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch, self::IMPORT_BATCH);
                     $batch = [];
                 }
             }
             if ($batch !== []) {
-                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch, self::IMPORT_BATCH);
             }
             // 4. Read back in order and stored as disjoint segments, so a lookup reads one row.
             $count = 0;
             $batch = [];
             foreach (DisjointRanges::split($this->stagedInOrder($staging)) as $segment) {
                 $batch[] = [$generation, $count++, $segment['start_hex'], $segment['end_hex'], $segment['asn'], $segment['name'], $segment['datacenter'] ? 1 : 0, $segment['width_hex']];
-                if (count($batch) === self::BATCH) {
-                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                if (count($batch) === self::IMPORT_BATCH) {
+                    $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch, self::IMPORT_BATCH);
                     $batch = [];
                 }
             }
             if ($batch !== []) {
-                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch);
+                $this->insertRows('analytics_networks', self::NETWORK_COLUMNS, $batch, self::IMPORT_BATCH);
             }
             $this->deleteSource($staging);
         } catch (\Throwable $e) {
@@ -805,8 +819,8 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
             return;
         }
         $high = (int) $rows[0]['high'];
-        for ($from = (int) $rows[0]['low']; $from <= $high; $from += self::BATCH) {
-            $this->db->execute('DELETE FROM analytics_networks WHERE source = ? AND seq >= ? AND seq < ?', [$source, $from, $from + self::BATCH]);
+        for ($from = (int) $rows[0]['low']; $from <= $high; $from += self::IMPORT_BATCH) {
+            $this->db->execute('DELETE FROM analytics_networks WHERE source = ? AND seq >= ? AND seq < ?', [$source, $from, $from + self::IMPORT_BATCH]);
         }
     }
 
@@ -849,7 +863,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
         do {
             $rows = $this->db->rawQuery(
                 'SELECT seq, start_hex, end_hex, asn, name, datacenter FROM analytics_networks
-                 WHERE source = ? AND (start_hex > ? OR (start_hex = ? AND seq > ?)) ORDER BY start_hex, seq LIMIT ' . self::BATCH,
+                 WHERE source = ? AND (start_hex > ? OR (start_hex = ? AND seq > ?)) ORDER BY start_hex, seq LIMIT ' . self::IMPORT_BATCH,
                 [$staging, $start, $start, $seq],
             );
             foreach ($rows as $row) {
@@ -863,7 +877,7 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
                     'datacenter' => (int) $row['datacenter'] === 1,
                 ];
             }
-        } while (count($rows) === self::BATCH);
+        } while (count($rows) === self::IMPORT_BATCH);
     }
 
     public function network(string $ipHex): ?array
@@ -1761,13 +1775,16 @@ final class SqlAnalyticsStore implements AnalyticsStore, VisitStats, RawRows, Be
     }
 
     /**
+     * Inserts $rows, $perStatement to a statement, and never more than keep the statement's bound
+     * values within MAX_BINDINGS.
+     *
      * @param list<string> $columns
      * @param array<int, list<mixed>> $rows
      */
-    private function insertRows(string $table, array $columns, array $rows): void
+    private function insertRows(string $table, array $columns, array $rows, int $perStatement = self::BATCH): void
     {
         $placeholders = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
-        foreach (array_chunk($rows, self::BATCH) as $chunk) {
+        foreach (array_chunk($rows, max(1, min($perStatement, intdiv(self::MAX_BINDINGS, max(1, count($columns)))))) as $chunk) {
             $this->db->execute(
                 "INSERT INTO {$table} (" . implode(', ', $columns) . ') VALUES ' . implode(', ', array_fill(0, count($chunk), $placeholders)),
                 array_merge(...$chunk),

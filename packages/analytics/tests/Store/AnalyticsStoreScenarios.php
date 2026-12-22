@@ -39,6 +39,15 @@ trait AnalyticsStoreScenarios
 
     private const string DAY = '2026-11-30';
 
+    /** Ranges of a list import in the import tests: more than two import batches (2000 rows). */
+    private const int MANY = 4500;
+
+    /** Where an import test acts half-way: after two import batches are stored. */
+    private const int MIDWAY = 4200;
+
+    /** An address in the last of manyRanges(self::MANY). */
+    private const string LAST = '10.17.147.1';
+
     /** 2026-11-30 10:00:00 UTC */
     private const int T0 = 1796032800;
 
@@ -442,17 +451,17 @@ trait AnalyticsStoreScenarios
             ];
         };
 
-        // 700 ranges: three batches are stored before the lookups run.
-        $this->assertSame(700, $store->replaceNetworks('asn', self::manyRanges(700, 'New', at: 650, during: $look)));
-        $this->assertSame(700, $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $look)));
+        // More than one import batch is stored before the lookups run.
+        $this->assertSame(self::MANY, $store->replaceNetworks('asn', self::manyRanges(self::MANY, 'New', at: self::MIDWAY, during: $look)));
+        $this->assertSame(self::MANY, $store->replaceCountries(self::manyRanges(self::MANY, 'DE', countries: true, at: self::MIDWAY, during: $look)));
 
         $this->assertSame(['Old', null, 'CH', null, true], $seen[0], 'during the network import: the old networks, the countries untouched');
         $this->assertSame([null, 'New', 'CH', null, true], $seen[1], 'during the country import: the new networks, the old countries');
         $this->assertNull($store->network(self::ipHex('192.0.2.10')));
-        $this->assertSame('New', $store->network(self::ipHex('10.2.187.1'))['name'] ?? null, 'the last range');
+        $this->assertSame('New', $store->network(self::ipHex(self::LAST))['name'] ?? null, 'the last range');
         $this->assertNull($store->country(self::ipHex('192.0.2.10')));
-        $this->assertSame('DE', $store->country(self::ipHex('10.2.187.1')));
-        $this->assertSame(1400, self::networkRowCount($store), 'the old rows and the staging rows are gone');
+        $this->assertSame('DE', $store->country(self::ipHex(self::LAST)));
+        $this->assertSame(2 * self::MANY, self::networkRowCount($store), 'the old rows and the staging rows are gone');
 
         // A list imported first: nothing answers until it is switched in.
         $fresh = $this->store();
@@ -460,7 +469,7 @@ trait AnalyticsStoreScenarios
         $look = function () use ($fresh, &$seen): void {
             $seen[] = [$fresh->country(self::ipHex('10.0.0.1')), $fresh->hasCountryRanges()];
         };
-        $fresh->replaceCountries(self::manyRanges(700, 'FR', countries: true, at: 650, during: $look));
+        $fresh->replaceCountries(self::manyRanges(self::MANY, 'FR', countries: true, at: self::MIDWAY, during: $look));
         $this->assertSame([[null, false]], $seen);
         $this->assertSame('FR', $fresh->country(self::ipHex('10.0.0.1')));
         $this->assertTrue($fresh->hasCountryRanges());
@@ -482,8 +491,8 @@ trait AnalyticsStoreScenarios
         };
 
         foreach ([
-            fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'New', at: 650, during: $fail)),
-            fn (): int => $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $fail)),
+            fn (): int => $store->replaceNetworks('asn', self::manyRanges(self::MANY, 'New', at: self::MIDWAY, during: $fail)),
+            fn (): int => $store->replaceCountries(self::manyRanges(self::MANY, 'DE', countries: true, at: self::MIDWAY, during: $fail)),
         ] as $import) {
             try {
                 $import();
@@ -532,48 +541,48 @@ trait AnalyticsStoreScenarios
         $store = $this->store();
         $store->replaceCountries([['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'code' => 'CH']]);
         $other = new SqlAnalyticsStore($this->db(false));
-        $answers = static fn (SqlAnalyticsStore $s): array => [$s->country(self::ipHex('192.0.2.10')), $s->country(self::ipHex('10.0.0.1')), $s->country(self::ipHex('10.2.187.1'))];
+        $answers = static fn (SqlAnalyticsStore $s): array => [$s->country(self::ipHex('192.0.2.10')), $s->country(self::ipHex('10.0.0.1')), $s->country(self::ipHex(self::LAST))];
 
         // The second import runs whole while the first is half-way.
-        $this->assertOvertaken(fn (): int => $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: static function () use ($other): void {
-            $other->replaceCountries(self::manyRanges(700, 'AT', countries: true));
+        $this->assertOvertaken(fn (): int => $store->replaceCountries(self::manyRanges(self::MANY, 'DE', countries: true, at: self::MIDWAY, during: static function () use ($other): void {
+            $other->replaceCountries(self::manyRanges(self::MANY, 'AT', countries: true));
         })));
         $this->assertSame([null, 'AT', 'AT'], $answers($store));
-        $this->assertSame(700, self::networkRowCount($store), 'no rows of the overtaken import are left');
+        $this->assertSame(self::MANY, self::networkRowCount($store), 'no rows of the overtaken import are left');
 
         // The second import starts while the first is half-way and ends after it.
         $fiber = new \Fiber(function () use ($other): int {
-            return $other->replaceCountries(self::manyRanges(700, 'FR', countries: true, at: 650, during: static fn () => \Fiber::suspend()));
+            return $other->replaceCountries(self::manyRanges(self::MANY, 'FR', countries: true, at: self::MIDWAY, during: static fn () => \Fiber::suspend()));
         });
         $midway = [];
         $start = function () use ($fiber, $store, $answers, &$midway): void {
             $fiber->start();
             $midway = $answers($store);
         };
-        $this->assertOvertaken(fn (): int => $store->replaceCountries(self::manyRanges(700, 'DE', countries: true, at: 650, during: $start)));
+        $this->assertOvertaken(fn (): int => $store->replaceCountries(self::manyRanges(self::MANY, 'DE', countries: true, at: self::MIDWAY, during: $start)));
         $this->assertSame([null, 'AT', 'AT'], $midway, 'both under way: the old list');
         $this->assertSame([null, 'AT', 'AT'], $answers($store), 'the first one ended without switching');
         $fiber->resume();
-        $this->assertSame(700, $fiber->getReturn());
+        $this->assertSame(self::MANY, $fiber->getReturn());
         $this->assertSame([null, 'FR', 'FR'], $answers($store));
-        $this->assertSame(700, self::networkRowCount($store), 'only the newest list is left');
+        $this->assertSame(self::MANY, self::networkRowCount($store), 'only the newest list is left');
 
         // Networks the same way.
         $store->replaceNetworks('asn', [['start_hex' => self::ipHex('192.0.2.0'), 'end_hex' => self::ipHex('192.0.2.255'), 'asn' => 64501, 'name' => 'Old', 'datacenter' => false]]);
-        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'First', at: 650, during: static function () use ($other): void {
-            $other->replaceNetworks('asn', self::manyRanges(700, 'Second'));
+        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(self::MANY, 'First', at: self::MIDWAY, during: static function () use ($other): void {
+            $other->replaceNetworks('asn', self::manyRanges(self::MANY, 'Second'));
         })));
         $this->assertNull($store->network(self::ipHex('192.0.2.10')));
-        $this->assertSame('Second', $store->network(self::ipHex('10.2.187.1'))['name'] ?? null);
-        $this->assertSame(1400, self::networkRowCount($store));
+        $this->assertSame('Second', $store->network(self::ipHex(self::LAST))['name'] ?? null);
+        $this->assertSame(2 * self::MANY, self::networkRowCount($store));
 
         // A newer import that empties the list: the older one, half-way, is still overtaken.
-        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'Third', at: 650, during: static function () use ($other): void {
+        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(self::MANY, 'Third', at: self::MIDWAY, during: static function () use ($other): void {
             $other->replaceNetworks('asn', []);
         })));
         $this->assertNull($store->network(self::ipHex('10.0.0.1')), 'the empty list stays in use');
-        $this->assertNull($store->network(self::ipHex('10.2.187.1')));
-        $this->assertSame(700, self::networkRowCount($store), 'only the country list is left');
+        $this->assertNull($store->network(self::ipHex(self::LAST)));
+        $this->assertSame(self::MANY, self::networkRowCount($store), 'only the country list is left');
         $this->assertSame(1, $store->replaceNetworks('asn', self::manyRanges(1, 'Fourth')));
         $this->assertSame('Fourth', $store->network(self::ipHex('10.0.0.1'))['name'] ?? null);
     }
@@ -593,7 +602,7 @@ trait AnalyticsStoreScenarios
             Contexts::run($ahead, static fn (): int => $other->replaceNetworks('asn', self::manyRanges(1, 'Second')));
             $seen = $claims();
         };
-        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(700, 'First', at: 650, during: $during)));
+        $this->assertOvertaken(fn (): int => $store->replaceNetworks('asn', self::manyRanges(self::MANY, 'First', at: self::MIDWAY, during: $during)));
         $this->assertSame(['~import:asn#1'], $seen, 'the running import keeps its claim');
         $this->assertSame([], $claims());
         $this->assertSame(1, self::networkRowCount($store));
@@ -625,16 +634,22 @@ trait AnalyticsStoreScenarios
     public function test_an_import_writes_the_ranges_outside_any_transaction(): void
     {
         $store = $this->store();
-        $store->replaceNetworks('asn', self::manyRanges(450, 'Old'));
-        $store->replaceCountries(self::manyRanges(450, 'CH', countries: true));
+        $store->replaceNetworks('asn', self::manyRanges(self::MANY, 'Old'));
+        $store->replaceCountries(self::manyRanges(self::MANY, 'CH', countries: true));
         $spy = new StatementSpy($store->db());
         $spied = new SqlAnalyticsStore($spy);
 
-        $this->assertSame(700, $spied->replaceNetworks('asn', self::manyRanges(700, 'New')));
-        $this->assertSame(700, $spied->replaceCountries(self::manyRanges(700, 'DE', countries: true)));
+        $this->assertSame(self::MANY, $spied->replaceNetworks('asn', self::manyRanges(self::MANY, 'New')));
+        $this->assertSame(self::MANY, $spied->replaceCountries(self::manyRanges(self::MANY, 'DE', countries: true)));
 
         $writes = array_values(array_filter($spy->statements, static fn (array $s): bool => preg_match('/^\s*(INSERT|DELETE|UPDATE)\s.*analytics_networks/is', $s['sql']) === 1));
-        $this->assertGreaterThan(2 * (4 + 4 + 2 + 3), count($writes), 'staging, segments, the staging delete and the old generation delete, in batches');
+        // 4500 ranges in import batches of 2000: 3 inserts each for staging and segments, 3 deletes each for staging and the old generation.
+        $this->assertSame(2 * 12, count($writes), 'staging, segments, the staging delete and the old generation delete, a batch per statement');
+        $inserts = array_filter($writes, static fn (array $s): bool => str_starts_with(ltrim($s['sql']), 'INSERT'));
+        $this->assertSame(2000 * 8, max(array_map(static fn (array $s): int => $s['bindings'], $inserts)), 'an insert stores a whole import batch');
+        foreach ($spy->statements as $statement) {
+            $this->assertLessThanOrEqual(32766, $statement['bindings'], 'within every driver\'s limit of bound values');
+        }
         foreach ($writes as $write) {
             $this->assertNull($write['transaction'], 'no transaction around: ' . $write['sql']);
         }
@@ -644,10 +659,8 @@ trait AnalyticsStoreScenarios
                 $this->assertStringContainsString('analytics_meta', $statement['sql'], 'a transaction writes meta rows only');
             }
         }
-        $deletes = array_filter($writes, static fn (array $s): bool => str_starts_with(ltrim($s['sql']), 'DELETE'));
-        $this->assertGreaterThanOrEqual(2 * (4 + 3), count($deletes), 'staging and the old generation deleted a batch at a time');
-        $this->assertSame('New', $store->network(self::ipHex('10.2.187.1'))['name'] ?? null);
-        $this->assertSame('DE', $store->country(self::ipHex('10.2.187.1')));
+        $this->assertSame('New', $store->network(self::ipHex(self::LAST))['name'] ?? null);
+        $this->assertSame('DE', $store->country(self::ipHex(self::LAST)));
     }
 
     /**
