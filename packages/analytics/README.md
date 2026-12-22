@@ -386,8 +386,8 @@ its end plus 2 hours has passed. A date in the future comes back as a provisiona
   monthly. An import builds the new list aside, a small batch at a time, and switches to it at the
   end: requests are counted while it runs, and lookups answer from the old list until the switch.
   An import that breaks off leaves the old list in use, and the next one removes what it left. If
-  two imports of the same list overlap, the one started last replaces the list and the other one
-  reports that it was overtaken.
+  a second import of the same list starts before the first has switched, the second replaces the
+  list and the first reports that it was overtaken.
 - `preflow analytics:rescore <from> [<to>]` (days as `YYYY-MM-DD`) classes the raw rows of those
   days again with the current lists and rules, scores them with the current behaviour checks,
   then rebuilds their totals. A final day stays final. Add `--dry-run` to see what would move
