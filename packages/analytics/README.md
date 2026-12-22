@@ -383,9 +383,11 @@ its end plus 2 hours has passed. A date in the future comes back as a provisiona
   which is only saved as `referrer-spam.txt` (the classifier reads it). A
   network is a datacenter when it comes from a cloud list or its name matches a datacenter name
   (the shipped list plus `datacenter_names`). A source that fails keeps its last import. Run it
-  monthly, at a quiet hour: each source is imported in one transaction, and on the default
-  SQLite file a request counted during the import cannot write (it is not counted, and one
-  warning is logged).
+  monthly. An import builds the new list aside, a small batch at a time, and switches to it at the
+  end: requests are counted while it runs, and lookups answer from the old list until the switch.
+  An import that breaks off leaves the old list in use, and the next one removes what it left. If
+  two imports of the same list overlap, the one started last replaces the list and the other one
+  reports that it was overtaken.
 - `preflow analytics:rescore <from> [<to>]` (days as `YYYY-MM-DD`) classes the raw rows of those
   days again with the current lists and rules, scores them with the current behaviour checks,
   then rebuilds their totals. A final day stays final. Add `--dry-run` to see what would move
